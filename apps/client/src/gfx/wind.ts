@@ -64,10 +64,13 @@ export function makeWind(seed: number) {
     at,
     /**
      * How far downwind the snow drifts for each metre it falls, as the roofs and walls see it: the
-     * flakes' own slant, held under 50° so a porch roof still keeps the snow off what's under it.
+     * flakes' own slant (particles.ts: the air's share of them over their fall, 1.3 m/s), so a flake
+     * driven level in a blizzard stops at the windward wall and the lee behind a house stays clear
+     * for as far as the flakes fly over it. (Under an open porch facing the wind, the snow drives in,
+     * as it does.) Held under 80°.
      */
     slant() {
-      return Math.min(1.2, (speed / 1.3) * 0.5);
+      return Math.min(6, speed / 1.3);
     },
     /** Eases toward the weather: `snowfall` 0..1 (the mood's), a blizzard at 1. */
     update(dt: number, snowfall: number) {

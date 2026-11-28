@@ -28,7 +28,8 @@ async function roomName(secret: string) {
   return Array.from(h.subarray(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export type Profile = { name: string; seed: number };
+/** Who someone is, and what they wear (gear.ts `encode`: checked again where it's drawn). */
+export type Profile = { name: string; seed: number; gear?: string };
 export type Remote = Profile & {
   id: string;
   /** pose history: t, x, y, z, yaw, lantern; newest last */
@@ -39,7 +40,9 @@ const isProfile = (p: unknown): p is Profile =>
   !!p &&
   typeof (p as Profile).name === "string" &&
   (p as Profile).name.length <= 18 &&
-  Number.isInteger((p as Profile).seed);
+  Number.isInteger((p as Profile).seed) &&
+  ((p as Profile).gear === undefined ||
+    (typeof (p as Profile).gear === "string" && (p as Profile).gear!.length <= 400));
 
 export async function openLobby(
   secret: string,
@@ -64,6 +67,7 @@ export async function openLobby(
     const r = people.get(peerId) ?? { id: peerId, name: "", seed: 0, poses: [] };
     r.name = p.name;
     r.seed = p.seed;
+    r.gear = p.gear;
     people.set(peerId, r);
     onChange(people);
   });
@@ -91,6 +95,7 @@ export async function openLobby(
       out[4] = lantern ? 1 : 0;
       void pose.send(outBytes.slice());
     },
+    /** Tells everyone who you are again (a new name, or a change of clothes). */
     rename(p: Profile) {
       me = p;
       void hello.send(me);

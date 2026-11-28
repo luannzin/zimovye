@@ -42,6 +42,18 @@ Sources: [technerdiness, HUD explained](https://www.technerdiness.com/gta/gta-6-
 [bo3.gg](https://bo3.gg/games/articles/gta-6-hud-and-icons-explained-meters-police-profiling-icons-and-minimap-options),
 [F5 Studio's FiveM recreation](https://github.com/F5-Studio-FiveM/GTA-VI-HUD-FIVEM).
 
+## Inventory: Misery
+
+Two frames of Misery's inventory, sent with the brief (not on disk). What they teach (DESIGN.md:
+Kit):
+
+- **The equipment is a body.** Slots sit where they're worn (the mask at the top, the armour and the
+  boots in the middle, the long gun down one side, the pistol the other), and an empty slot shows the
+  outline of what goes there.
+- **Meters in segments**, condition ticks under each worn piece, a weight total against a maximum.
+- **A card for each thing** (name, what it is, its numbers) and quick slots along the bottom.
+- **The same grid** for pockets and containers, things taking blocks of cells.
+
 ## Setting: the zone in winter
 
 | Folder | Steam app | What to take |

@@ -1,6 +1,7 @@
 // What the interface shows, set by the game and read by React. The game never renders UI and the UI
 // never touches the world: they meet here.
 import { useSyncExternalStore } from "react";
+import { type Loadout, SLOTS, type Slot } from "../gear";
 import { type Video, withPreset } from "../video";
 
 /** `entering`: the menu's camera is moving to your shoulder (stage.ts); play starts when it lands */
@@ -39,6 +40,10 @@ export type UIState = {
   vitals: Vitals;
   /** the feed above the minimap, newest last */
   notes: Note[];
+  /** the inventory (`I`): open, what you wear and carry, and each piece's picture (`kind.tone`) */
+  invOpen: boolean;
+  kit: Loadout | null;
+  pictures: Record<string, string>;
 };
 
 let state: UIState = {
@@ -62,6 +67,9 @@ let state: UIState = {
   mapOpen: false,
   vitals: { health: 1, stamina: 1, warmth: 1, rad: 0 },
   notes: [],
+  invOpen: false,
+  kit: null,
+  pictures: {},
 };
 const listeners = new Set<() => void>();
 let noteId = 0;
@@ -91,6 +99,8 @@ export const ui = {
     others: [] as Mark[],
     /** the Column on the map, and how far it is (m) */
     goal: { u: 0.5, v: 0, dist: 0 },
+    /** in the inventory: where on the screen (px) each slot dresses the body */
+    anchors: Object.fromEntries(SLOTS.map(({ slot }) => [slot, [0, 0]])) as Record<Slot, [number, number]>,
   },
   /** Filled in by the game once it can act on them. */
   actions: {
@@ -101,6 +111,16 @@ export const ui = {
     detect: () => {},
     /** the intro is fading: the camera arrives into the menu's shot (stage.ts) */
     arrive: () => {},
+    /** opens or closes the inventory: the camera comes round to face you */
+    inventory: (_open: boolean) => {},
+    /** closes it as its own Close does (what's in the hand put away first, or it stays open) */
+    closeKit: () => ui.actions.inventory(false),
+    /** a new kit, already checked (gear.ts): worn, saved, told to the others */
+    kit: (_k: Loadout) => {},
+    /** the camera looks at what that slot dresses (null: the whole body) */
+    focus: (_slot: Slot | null) => {},
+    /** turns the camera round the body by `dx` pixels dragged, `dz` wheel steps nearer */
+    orbit: (_dx: number, _dz: number) => {},
   },
 };
 

@@ -29,22 +29,65 @@ upward surface, breath in the air.
 
 ### Gear that comes off and goes on
 
-Each slot holds one piece (or nothing). All pieces share one skeleton, so any combination fits. A
-player's loadout is drawn from their seed until there's a screen to choose it.
+Each slot holds one piece (or nothing). All pieces share one skeleton, so any combination fits; each
+is its own mesh in `survivor.glb`, named as `apps/client/src/gear.ts` names it. A player starts in
+their seed's kit (and a few spares in the pack) and changes it in the inventory (`I`); what they
+wear is kept between visits and told to the others, who draw it.
 
 | Slot | Pieces |
 |---|---|
-| Head | Ushanka (flaps down, the tie hanging), knit cap with the hood up, padded tankist's helmet |
-| Face | Wool scarf wound to the eyes, GP-type rubber gas mask with a filter can, a balaclava alone |
-| Eyes | Goggles pushed up on the hat, or none |
-| Back | Canvas rucksack with a bedroll, or a plain sack on a rope |
-| Slung | A bolt-action rifle on its sling, a felling axe through the pack's straps, or nothing |
-| Hand | The hurricane lantern (lit with `F`) |
+| Head | Ushanka (its flaps tied up in the warm, down in the cold), quilted hood, padded tankist's helmet, knit cap with a bobble, steel helmet |
+| Face | Wool scarf wound to the eyes, GP-type rubber gas mask with a filter can, or the balaclava alone |
+| Eyes | Goggles, pushed up on a hat with a brim (ushanka, tankist's, knit cap, steel helmet) |
+| Coat | Telogreika (quilted channels, to mid-thigh), sheepskin polushubok (hide out, fleece at the collar, cuffs and hem, longer), canvas wind smock (funnel neck, chest pocket, drawcord) |
+| Hands | Mittens (knitted backs, leather palms), fur-cuffed leather gauntlets over the sleeves |
+| Legs | Quilted trousers, galife breeches flared at the thigh, canvas work trousers patched at the knee |
+| Feet | Kirza boots, felt valenki with rubber at the toe, fur-rimmed hide unty with a beaded band |
+| Back | A plain sack on a rope (6×4 cells), the rucksack with a bedroll (8×6), an alder frame pack with a tent roll and a kettle (10×7) |
+| Slung | A bolt-action rifle on its sling, a felling axe |
+| Right hand, left hand | The hurricane lantern (lit with `F`), in either |
 
-What moves on its own, from the wind and the walk: the ushanka's flaps and their tie, the scarf's
-tail, the coat's hem, every loose strap end, the bedroll's cords, the lantern on its bail (a
-pendulum on its own bone). The wind is one field (`gfx/wind.ts`): the same gust that bends the
+Left off, a piece shows what's under it: a telnyashka, long johns, wool socks, bare hands. What you
+wear decides how the cold takes you (`body.ts`, the numbers in `gear.ts`):
+
+- **Warmth**: each piece keeps out some of the cold; a good whole kit is what the warmth meter is
+  tuned for, the base layers alone lose heat twice as fast.
+- **Windproof**: what stops the wind takes the edge off a blizzard. The wind smock is thin but stops
+  most of it; the sheepskin is warmest; the telogreika is between. A hood, a mask or a scarf help.
+- **Load**: everything carried weighs something (a sheepskin 4 kg, the rifle 4, a knit cap 150 g).
+  A body carries 14 kg easily, more with a pack (the sack 4 more, the rucksack 10, the frame pack 18);
+  past that, running tires you faster, twice as fast at half again over.
+
+Small things (matches, a compass, a tin of meat) ride in four pockets; for now they do nothing.
+
+### The inventory
+
+You, turned to face the camera on the left, the world going on behind; the kit on the right, after
+Misery's: what's worn laid out as a body (empty slots in outline, pockets at the hips), the pack as a
+grid (Resident Evil's attaché case: each thing takes its own block of cells, turned with `R`, laid
+out by hand), and what it all adds up to. Pick a thing up by clicking or dragging it; put it on a
+cell, a slot, a pocket, or on yourself to wear it; dropped on one other thing, they change places.
+A double click or Shift and a click wears what's packed and packs what's worn; a right click lists
+what can be done with it. A new pack takes what the old one held, if it all fits. A hairline runs
+from the slot under the pointer to what it dresses, and the camera goes there (the head for a hat,
+round the back for a pack); it turns as you drag across yourself. Each piece's picture is drawn from
+its own mesh, alone, by the body's material. DESIGN.md (Kit) has the rest.
+
+What moves on its own, from the wind and the walk: the ushanka's flaps (each on its own hinge
+bone: tied up over the crown in the warm, swinging down when the cold bites or the snow blows, so a
+friend's hat says how cold it is) and their ties, the scarf's tail, the coat's skirt (four bones
+round the hips, pushed out by the thighs, swung by starts and stops, lifted on the lee side and
+pressed flat on the windward), every loose strap end, the bedroll's cords, the lantern on its bail
+(a pendulum on its own bone). The wind is one field (`gfx/wind.ts`): the same gust that bends the
 reeds lifts the scarf.
+
+The wind on the body: past a fresh breeze the survivor leans into it from the hips, further the
+harder it blows, tipped by each gust before catching themselves, and ducks the head into a
+headwind. A headwind holds the walk back and a following one helps it; past a strong blow the
+body is dragged downwind, gently, the feet sliding where they stand (never walked: the drag is
+apart from the walk, so the legs don't step for it), a little more as a hard gust comes on
+(`player.ts`; others' drag is taken out of their measured walk the same way). A wall's lee and a
+drift round the legs hold it.
 
 What the weather does to them: snow builds on everything that faces the sky while it falls (the
 hat, the shoulders, the pack, the tops of the boots) and melts off by the lantern, under rock or

@@ -104,8 +104,9 @@ What Elden Ring does, at a browser's budget:
   every wall that faces it, scoured to the ground in a strip behind, clear under the eaves (world:
   `wind.ts`). Banks are deeper going; the lee is easy.
 - The snow in the air meets the world. Nothing falls under a roof or a crown, and the falling snow's
-  slant leaves the lee of every wall clear (`gfx/cover.ts`); a flake reaching a roof flattens and
-  stops. It parts round a body and leaves a clear wake behind it. Lanterns and lit windows light the
+  slant (its own: a blizzard drives it nearly level) leaves the lee of every wall clear for as far
+  as the flakes fly over it, so none come out through a wall (`gfx/cover.ts`); a flake reaching a
+  roof or a windward wall flattens and stops. Under an open porch facing a blizzard, it drives in. It parts round a body and leaves a clear wake behind it. Lanterns and lit windows light the
   flakes near them: at night in a blizzard the lantern is a warm sphere of moving snow.
 - What the wind drives the snow onto keeps it: the windward side of every trunk, post, rock and wall
   is plastered in streaks running down it, the lee side stays dark (`mood.snowOn`), never so thick
@@ -147,8 +148,37 @@ the corners and fades out when it has nothing to say.
 
 Look: mouse. Move: `W` `A` `S` `D` (a walker's pace, 1.9 m/s). Run: `Shift` (a runner's, 4.6 m/s; uses
 stamina). The paces are a body's, so the motion-captured legs never slide. Jump: `Space`. Lantern: `F` (warms you,
-slowly; lit to begin with). View: `V` (over the shoulder, where play starts, or first person). Map: `Tab`. Menu: `Esc`. Viewpoints: `1` to
+slowly; lit to begin with; it has to be in a hand). View: `V` (over the shoulder, where play starts, or first person). Map: `Tab`. Kit: `I`. Menu: `Esc`. Viewpoints: `1` to
 `9`. Stats: `H`.
+
+## Kit
+
+The inventory (`I`) is the world too: the camera comes round in front of you and holds you in the
+left quarter, the lens softening what's behind; your kit is on the right over a soot veil, in the
+HUD's type, laid out after Misery's (refs: its paper doll and segmented meters). What's worn is a
+body: head, face and eyes at the top, the pack and what's slung either side of the coat, a hand
+either side of the gloves, a pocket at each hip, trousers and boots below. An empty slot shows the
+outline of what goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll
+the pack's grid, and under it three segmented meters: warmth, windproof, load (red and pulsing when
+over what you carry easily). Every name has its Russian under it.
+
+- **One hairline** runs from the slot under the pointer (or the slot what's in your hand would go
+  to) to what it dresses on the body, a ring pulsing where it lands, and the camera moves there.
+- **A card by the pointer** for every thing: its picture, both names, what it's for, warmth,
+  windproof and weight, each against what's worn in its place (green better, red worse).
+- **Every way to move a thing**: click to pick up and click to put down, or drag; a double click or
+  Shift and a click wears what's packed (the old piece goes where the new one lay, or into your hand
+  when there's no room) and packs what's worn; a right click opens its options (wear for what's worn,
+  either hand, to a pocket, into the pack, turn), each greyed with the reason when it can't. R turns
+  what's in the hand; the arrows move it over the pack and Enter places it; Esc puts it back, then
+  closes. Sort lays the pack out again, everything flying to its place.
+- **What's in the hand** follows the pointer, lifted and tilted; slots that take it light up, the rest
+  dim; on the pack, where it would land shows frost (fits), amber (swaps) or the health colour (no).
+  Put down, it settles with a small overshoot and a soft thud; a worn piece buckles on and its slot
+  flashes; a refusal knocks dully, says why in one line and shakes (sounds generated: `ui/sound.ts`).
+- **Button prompts** along the bottom say what the keys do now, and change while something's held.
+
+The body changes as you dress it. Nothing pauses: the snow keeps falling on you while you choose.
 
 ## Deep snow
 

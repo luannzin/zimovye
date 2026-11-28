@@ -20,6 +20,12 @@ export type Exposure = {
   cover: number;
   /** how far out of the wind, in a wall's lee, 0..1 */
   lee: number;
+  /** how much of the cold the clothes keep off (gear.ts `wrapped`: a good whole kit is about 0.75) */
+  wrapped: number;
+  /** how much of the wind they stop (gear.ts `windproof`: a quilted coat and a hat about 0.4) */
+  windproof: number;
+  /** what's carried over what the body takes easily (gear.ts `load` / `capacity`: 1 at the limit) */
+  load: number;
 };
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -49,7 +55,9 @@ export function makeBody() {
     /** Returns true when the body gives out. */
     update(dt: number, e: Exposure) {
       if (e.running) {
-        v.stamina = clamp(v.stamina - 0.07 * (1 + 0.8 * e.deep) * dt);
+        // (past the limit a load makes running dearer: half again at a fifth over, twice at half over)
+        const heavy = 1 + 2.5 * Math.max(0, e.load - 1);
+        v.stamina = clamp(v.stamina - 0.07 * (1 + 0.8 * e.deep) * heavy * dt);
         rested = 0;
         if (v.stamina === 0) spent = true;
       } else {
@@ -59,8 +67,12 @@ export function makeBody() {
       if (spent && v.stamina > 0.33) spent = false;
 
       self.snow = settle(self.snow, dt, e.cold, e.open, e.cover, e.lantern);
-      // the wind takes the heat; a wall's lee keeps most of it off, and snow on the coat chills
-      const chill = e.open * (1 - 0.6 * e.lee) * (0.004 + e.cold * 0.004) + self.snow * 0.002;
+      // the wind takes the heat; a wall's lee keeps most of it off, and snow on the coat chills; the
+      // clothes decide how fast (a good whole kit as tuned, stripped to the base layer twice as fast),
+      // and what stops the wind takes the edge off a blizzard (tuned at a quilted coat and a hat)
+      const wrap = (1.5 - e.wrapped) / 0.75;
+      const gale = (1 - 0.7 * e.windproof) / (1 - 0.7 * 0.4);
+      const chill = (e.open * (1 - 0.6 * e.lee) * (0.004 + e.cold * 0.004 * gale) + self.snow * 0.002) * wrap;
       const heat = (e.lantern ? 0.012 : 0) + (1 - e.open) * 0.003 + (e.running ? 0.002 : 0);
       v.warmth = clamp(v.warmth - (chill - heat) * dt);
       v.rad = clamp(v.rad + (e.bad * 0.006 - 0.002) * dt);

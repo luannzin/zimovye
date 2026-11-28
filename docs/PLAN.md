@@ -60,9 +60,18 @@ The order (November 2026), each step with its gameplay:
    up bare. Grass and sedge in random clumps, mostly buried: how much shows tells how deep the snow
    ahead is (`gfx/grass.ts`). Tree wells (world, `snowDepth`): shallow snow under a big spruce's
    crown, a deep pit at the trunk; shelter from the fall, and a trap.
-2. **Survivor cloth.** The coat's skirt and the ushanka's flaps on bones of their own, swung by
-   `wind.at` like the lantern. The flaps tie down when the cold bites: a friend's hat says how cold
-   they are, with nothing sent.
+2. **Survivor cloth and kit.** Done (November 2026): the coat's skirt and the ushanka's flaps on bones
+   of their own, swung by the stride and `wind.at` like the lantern; the flaps tie up in the warm and
+   down when the cold bites or the snow blows. The body leans into the wind, ducks into a headwind,
+   is held back by one, and is dragged gently downwind in the gusts, its feet sliding. The kit
+   (`gear.ts`, docs/CHARACTERS.md): five hats, three coats, two pairs of gloves, three of trousers,
+   three of boots, three packs, either hand for the lantern, base layers under what's left off,
+   warmth, windproofing and load that count; the inventory on `I` after Misery's (you on the left, a
+   paper doll of what's worn, the pack a grid of cells, meters, a card comparing each thing with what
+   it would replace, a menu, quick moves, generated sounds), kept between visits and sent to the
+   others in `hello`. Left: the survivor file grew to
+   12 MB (every variant, cast occlusion): compress it (meshopt) before it ships; finger poses so
+   five-fingered gloves can come.
 3. **Buildings.** Eaves, heavy roof snow with a cornice curling over, icicles, chimney smoke, window
    light pooling on the snow; the ostrog's bricks at the right size, its gate beam seated
    (`tools/blender/village.py`, `architecture.py`). A lit window marks shelter at night; smoke only

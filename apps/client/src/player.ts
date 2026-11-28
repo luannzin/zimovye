@@ -76,6 +76,8 @@ export function makePlayer(
   canRun: () => boolean,
   footing: (dx: number, dz: number) => number,
   pressed: () => number,
+  /** the wind on a body at (x, z): m/s along x and z into `out` (its gusts, less in a wall's lee) */
+  blow: (x: number, z: number, out: Float32Array) => void,
 ) {
   const obs = index(world);
   const pos = new THREE.Vector3(world.spawn[0], world.spawn[1], world.spawn[2]);
@@ -237,7 +239,15 @@ export function makePlayer(
   let deep = 0,
     sunk = 0,
     moving = 0,
-    camReach = BACK;
+    camReach = BACK,
+    // the wind: its speed last frame, a gust's extra shove (m/s, dying away), the wait before another,
+    // and the drag it puts on the body (m/s along x and z: the feet slide, they don't walk)
+    gale = 0,
+    stagger = 0,
+    braced = 0,
+    slideX = 0,
+    slideZ = 0;
+  const air = new Float32Array(2);
 
   /** Whether a point (the camera) is inside a trunk, a stone or a wall, with a margin. */
   function inside(p: THREE.Vector3) {
@@ -290,7 +300,32 @@ export function makePlayer(
       const ahead = mz > 0 ? (run ? 4.3 : 1.6) : mz < 0 ? 1.05 : 0;
       const aside = run && mz >= 0 ? 4.3 : 1.65;
       const pace = mz && mx ? (ahead + aside) / 2 : mz ? ahead : aside;
-      const speed = pace * (1 - 0.5 * deep) * (wet ? 0.6 : 1) * surge;
+      // the wind leans on the body: a headwind holds the walk back and a following one helps it; past
+      // a strong blow the body is dragged downwind, the feet sliding where they stand (never walked:
+      // `slide` is apart from the walk, so the legs don't step for it), a little more as a hard gust
+      // comes on. Gently: a blizzard's gusts slide you a hand's breadth or two a second. The lee of a
+      // wall keeps it off (`blow`); a drift round the legs holds them.
+      blow(pos.x, pos.z, air);
+      const gust = Math.hypot(air[0], air[1]);
+      const ux = gust > 1e-3 ? air[0] / gust : 0,
+        uz = gust > 1e-3 ? air[1] / gust : 0;
+      const hard = Math.min(1, Math.max(0, (gust - 4) / 9));
+      const against = mx || mz ? -(dx * ux + dz * uz) : 0;
+      const into = 1 - 0.22 * hard * Math.max(0, against) + 0.06 * hard * Math.max(0, -against);
+      let shove = active && onGround ? Math.max(0, gust - 6) ** 2 * 0.006 * (1 - 0.7 * deep) : 0;
+      braced = Math.max(0, braced - dt);
+      if (active && onGround && gust > 11 && (gust - gale) / Math.max(dt, 1e-3) > 3 && braced === 0) {
+        stagger = 0.2 + Math.random() * 0.15;
+        braced = 4;
+      }
+      gale = gust;
+      stagger *= Math.exp(-dt * 2);
+      shove += stagger;
+      // (eased: the drag takes hold and lets go over a second)
+      const ease = Math.min(1, dt * 1.5);
+      slideX += (ux * shove - slideX) * ease;
+      slideZ += (uz * shove - slideZ) * ease;
+      const speed = pace * (1 - 0.5 * deep) * (wet ? 0.6 : 1) * surge * into;
       const wx = dx * speed,
         wz = dz * speed;
       // starting, stopping and turning are slow in a drift: the snow holds the legs
@@ -302,11 +337,13 @@ export function makePlayer(
         vel.y = 6.4;
         onGround = false;
       }
-      const n = Math.ceil((Math.hypot(vel.x, vel.y, vel.z) * dt) / 0.25) || 1;
+      const n = Math.ceil(((Math.hypot(vel.x, vel.y, vel.z) + Math.hypot(slideX, slideZ)) * dt) / 0.25) || 1;
       const was = onGround;
       onGround = false;
       for (let i = 0; i < n; i++) {
         pos.addScaledVector(vel, dt / n);
+        pos.x += (slideX * dt) / n;
+        pos.z += (slideZ * dt) / n;
         push();
         if (rock()) onGround = true;
         const g = ground(pos.x, pos.z, pos.y);
@@ -374,6 +411,7 @@ export function makePlayer(
   function teleport(x: number, z: number, tx: number, ty: number, tz: number, y?: number) {
     pos.set(x, y ?? ground(x, z, 1e4), z);
     vel.set(0, 0, 0);
+    slideX = slideZ = stagger = 0;
     yaw = Math.atan2(-(tx - x), -(tz - z));
     pitch = Math.atan2(ty - (pos.y + EYE), Math.hypot(tx - x, tz - z));
   }
@@ -396,7 +434,7 @@ export function makePlayer(
     get deep() {
       return deep;
     },
-    /** speed over the ground, m/s */
+    /** speed over the ground, m/s (walked: the wind's drag isn't counted) */
     get speed() {
       return moving;
     },

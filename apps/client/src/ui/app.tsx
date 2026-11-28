@@ -21,6 +21,7 @@ import {
   withPreset,
 } from "../video";
 import { Intro } from "./intro";
+import { Inventory } from "./inventory";
 import { Emblem } from "./mark";
 import { type Person, ui, useUI, type Vitals } from "./store";
 
@@ -35,8 +36,9 @@ export function App() {
       {(s.phase === "menu" || s.phase === "entering") && intro !== "on" && (
         <Menu leaving={s.phase === "entering"} />
       )}
-      {s.phase === "playing" && <Hud />}
-      {s.phase === "playing" && s.mapOpen && <WorldMap />}
+      {s.phase === "playing" && !s.invOpen && <Hud />}
+      {s.phase === "playing" && s.mapOpen && !s.invOpen && <WorldMap />}
+      {s.phase === "playing" && s.invOpen && <Inventory />}
       {intro !== "off" && (
         <Intro
           stage={s.stage}
@@ -77,6 +79,7 @@ const CONTROLS: [string[], string][] = [
   [["Shift"], "Run (spends stamina)"],
   [["Space"], "Jump"],
   [["F"], "Lantern (warms you, slowly)"],
+  [["I"], "Kit: what you wear and carry"],
   [["V"], "View: over the shoulder or first person"],
   [["Tab"], "Map"],
   [["Esc"], "Menu"],
@@ -530,6 +533,9 @@ function Hud() {
       >
         <span className="flex items-center gap-1.5">
           <Kbd>Tab</Kbd> map
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Kbd>I</Kbd> kit
         </span>
         <span className="flex items-center gap-1.5">
           <Kbd>Esc</Kbd> menu

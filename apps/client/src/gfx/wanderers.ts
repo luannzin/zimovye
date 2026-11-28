@@ -10,7 +10,6 @@
 import { clone as cloneRig } from "three/addons/utils/SkeletonUtils.js";
 import {
   attribute,
-  color,
   Fn,
   float,
   mix,
@@ -28,6 +27,18 @@ import {
 import * as THREE from "three/webgpu";
 import { partyColor } from "@/lib/party";
 import { settle } from "../body";
+import {
+  type Dye,
+  decode,
+  KIND,
+  type Loadout,
+  lanternIn,
+  meshes,
+  type Slot,
+  starting,
+  TONES,
+  tonesOf,
+} from "../gear";
 import { poseAt, type Remote } from "../net";
 import { bump } from "./bump";
 import type { Rig } from "./models";
@@ -82,67 +93,62 @@ const GAITS = ["walk", "run", "trudge", "back", "left", "right", "run_left", "ru
 /** how far into the jump clip he leaves the ground */
 const TAKEOFF = 0.34;
 
-// the gear in each slot, and the tones a seed picks from (docs/CHARACTERS.md)
-const SLOTS: [string, string[], number[]][] = [
-  ["hat", ["hat_ushanka", "hat_hood", "hat_tankist"], [0.5, 0.25, 0.25]],
-  ["face", ["face_scarf", "face_mask", ""], [0.45, 0.3, 0.25]],
-  ["back", ["back_pack", "back_sack"], [0.65, 0.35]],
-  ["slung", ["slung_rifle", "slung_axe", ""], [0.55, 0.3, 0.15]],
+/** Which worn piece sets each dye, first found first (the one that shows it most). */
+const DYED: [Dye, Slot[]][] = [
+  ["jacket", ["coat"]],
+  ["trousers", ["legs"]],
+  ["fur", ["head", "coat", "hands", "feet"]],
+  ["canvas", ["back"]],
+  ["scarf", ["face", "head", "feet"]],
 ];
-const TONES = {
-  // (linear albedo stays real: dyed cotton 0.05 to 0.12, never black)
-  jacket: [0x46503a, 0x4a4c49, 0x323c52, 0x4f3e2a, 0x2a2a2a],
-  trousers: [0x222222, 0x34372f, 0x262c3a],
-  fur: [0x2a2420, 0x4a3524, 0x5a554e, 0x6e5e48],
-  canvas: [0x2c2c18, 0x4a3a24, 0x0c0c0c],
-  scarf: [0x3e0a0a, 0x7a5410, 0x333333, 0x1a2612],
+
+/**
+ * The cloth's colours for this seed and kit: each dye from the piece that wears it, or the seed's
+ * own. The coat leans a quarter of the way toward the party colour, so a friend reads at a distance.
+ */
+function dyes(seed: number, worn: Loadout["worn"], out: Record<Dye, { value: THREE.Color }>) {
+  const t = tonesOf(seed);
+  for (const [dye, slots] of DYED)
+    for (const s of slots) {
+      const it = worn[s];
+      if (it && KIND.get(it.kind)?.dye === dye) {
+        t[dye] = it.tone % TONES[dye].length;
+        break;
+      }
+    }
+  for (const dye of Object.keys(TONES) as Dye[]) out[dye].value.setHex(TONES[dye][t[dye]]);
+  out.jacket.value.lerp(new THREE.Color(partyColor(seed)).multiplyScalar(0.12), 0.25);
+}
+
+/** The skirt's bones: name, and which way each hangs out from the hips in the figure's space (x left, z front). */
+const SKIRT: [string, number, number][] = [
+  ["skirt_l", 1, 0],
+  ["skirt_f", 0, 1],
+  ["skirt_r", -1, 0],
+  ["skirt_b", 0, -1],
+];
+/** The hat's flaps: name, which way out (x left, z front), and the sign that swings it out about its own z. */
+const FLAPS: [string, number, number, number][] = [
+  ["flap_l", 1, 0, 1],
+  ["flap_r", -1, 0, -1],
+  ["flap_b", 0, -1, 1],
+];
+/** The bone each slot dresses, and how far above it the hairline lands (the inventory's). */
+const ANCHORS: Record<Slot, [string, number]> = {
+  head: ["Head", 0.16],
+  face: ["Head", 0.02],
+  eyes: ["Head", 0.08],
+  coat: ["Spine1", 0],
+  hands: ["RightHand", 0],
+  legs: ["LeftLeg", 0.12],
+  feet: ["LeftFoot", 0.02],
+  back: ["LeftShoulder", 0.02],
+  slung: ["RightShoulder", 0.05],
+  primary: ["lantern", -0.12],
+  secondary: ["LeftHand", 0],
 };
-
-function random(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function pick<T>(r: () => number, items: T[], weights?: number[]) {
-  let x = r() * (weights ? weights.reduce((s, w) => s + w, 0) : items.length);
-  for (let i = 0; i < items.length; i++) {
-    x -= weights ? weights[i] : 1;
-    if (x < 0) return items[i];
-  }
-  return items[items.length - 1];
-}
-
-/** The gear and tones of the survivor with this seed. */
-function lookOf(seed: number) {
-  const r = random(seed * 2654435761);
-  const gear = new Set(["body", "hand_lantern"]);
-  for (const [, items, w] of SLOTS) {
-    const g = pick(r, items, w);
-    if (g) gear.add(g);
-  }
-  // goggles only sit on a hat with a brim
-  if (!gear.has("hat_hood") && r() < 0.45) gear.add("eyes_goggles");
-  const lin = (hex: number) => new THREE.Color(hex);
-  // the coat: a workwear dye (olive, field grey, faded navy, brown, black), leaning a quarter of the
-  // way toward their party colour so a friend reads at a distance
-  const party = new THREE.Color(partyColor(seed)).multiplyScalar(0.12);
-  const jacket = lin(pick(r, TONES.jacket)).lerp(party, 0.25);
-  return {
-    gear,
-    jacket,
-    trousers: lin(pick(r, TONES.trousers)),
-    fur: lin(pick(r, TONES.fur)),
-    canvas: lin(pick(r, TONES.canvas)),
-    scarf: lin(pick(r, TONES.scarf)),
-  };
-}
-
-type Look = ReturnType<typeof lookOf>;
+/** How far the flaps fold up when tied (radians): over, and leaning in against the crown. */
+const TIED = Math.PI + 0.22;
 
 type Figure = {
   root: THREE.Group;
@@ -150,8 +156,17 @@ type Figure = {
   mixer: THREE.AnimationMixer;
   acts: Record<string, THREE.AnimationAction>;
   bones: Record<string, THREE.Bone>;
-  /** the lantern's rest orientation relative to the figure */
-  lanternRest: THREE.Quaternion;
+  meshes: THREE.SkinnedMesh[];
+  /** the ushanka and its ties (shown while its flaps are down) */
+  hat?: THREE.SkinnedMesh;
+  ties?: THREE.SkinnedMesh;
+  seed: number;
+  /** what it wears as the lobby last told it (gear.ts `encode`: to see when it changes) */
+  sent?: string;
+  /** which hand holds the lantern */
+  hand: "right" | "left" | null;
+  /** each lantern's rest orientation relative to the figure */
+  lanternRest: Record<string, THREE.Quaternion>;
   light: THREE.PointLight;
   u: ReturnType<typeof uniforms>;
   tag: HTMLElement;
@@ -179,10 +194,26 @@ type Figure = {
   turnRate: number;
   jumpT: number;
   wasAir: boolean;
+  /** the skirt's panels and the hat's flaps: each angle out from where it hangs, and how fast */
+  skirt: Float32Array;
+  flaps: Float32Array;
+  /** the hips' velocity in the figure's frame last frame (x, z), for the cloth's swing */
+  hipVel: THREE.Vector2;
+  /** leaning into the wind, radians (eased: a gust tips it, it catches itself) */
+  brace: number;
+  braceVel: number;
 };
 
 function uniforms() {
   return {
+    /** the cloth's dyes */
+    dye: {
+      jacket: uniform(new THREE.Color()),
+      trousers: uniform(new THREE.Color()),
+      fur: uniform(new THREE.Color()),
+      canvas: uniform(new THREE.Color()),
+      scarf: uniform(new THREE.Color()),
+    },
     lit: uniform(0),
     /** snow built up on what faces the sky, 0..1 */
     snow: uniform(0.3),
@@ -218,9 +249,12 @@ const MAT = (name: string) =>
     "scarf",
     "skin",
     "eye",
+    "felt",
+    "suede",
+    "paint",
   ].indexOf(name);
 
-function material(look: Look, u: ReturnType<typeof uniforms>, detail: THREE.Texture, mood: MoodState) {
+function material(u: ReturnType<typeof uniforms>, detail: THREE.Texture, mood: MoodState) {
   // physical, for cloth's sheen: the soft bright rim fibres give a coat at a grazing angle
   const m = new THREE.MeshPhysicalNodeMaterial();
   const sway = attribute("sway", "float"),
@@ -254,12 +288,22 @@ function material(look: Look, u: ReturnType<typeof uniforms>, detail: THREE.Text
   const weave = tri(38, "y"),
     grain = tri(9, "x"),
     blotch = tri(2.2, "x");
-  const cloth = is("jacket").add(is("trousers")).add(is("canvas")).add(is("wool")).add(is("scarf"));
-  const base = color(look.jacket)
+  const cloth = is("jacket")
+    .add(is("trousers"))
+    .add(is("canvas"))
+    .add(is("wool"))
+    .add(is("scarf"))
+    .add(is("felt"))
+    .add(is("stripe"));
+  const dyed = u.dye.jacket
     .mul(is("jacket"))
-    .add(color(look.trousers).mul(is("trousers")))
-    .add(color(look.fur).mul(is("fur")))
-    .add(color(look.canvas).mul(is("canvas")))
+    .add(u.dye.trousers.mul(is("trousers")))
+    .add(u.dye.fur.mul(is("fur")))
+    .add(u.dye.canvas.mul(is("canvas")))
+    // felt: grey-white, a little warm; the hide tanned pale; the helmet's olive paint
+    .add(vec3(0.24, 0.22, 0.2).mul(is("felt")))
+    .add(vec3(0.21, 0.12, 0.06).mul(is("suede")))
+    .add(vec3(0.05, 0.06, 0.035).mul(is("paint")))
     .add(vec3(0.045, 0.028, 0.018).mul(is("leather")))
     .add(vec3(0.06, 0.058, 0.055).mul(is("wool")))
     .add(vec3(0.07, 0.07, 0.072).mul(is("iron")))
@@ -274,16 +318,16 @@ function material(look: Look, u: ReturnType<typeof uniforms>, detail: THREE.Text
       ),
     )
     .add(vec3(0.16, 0.13, 0.08).mul(is("rope")))
-    .add(color(look.scarf).mul(is("scarf")))
+    .add(u.dye.scarf.mul(is("scarf")))
     .add(vec3(0.32, 0.2, 0.15).mul(is("skin")))
-    .add(vec3(0.015, 0.012, 0.01).mul(is("eye")))
-    .toVar();
+    .add(vec3(0.015, 0.012, 0.01).mul(is("eye")));
   // cloth: the weave, worn paler in patches, dirtier low down where it's been through the snow and
-  // the mud; leather: scuffed paler on its edges (where the grain is high)
-  base.mulAssign(mix(float(1), weave.mul(0.35).add(0.82).mul(blotch.mul(0.3).add(0.85)), cloth));
+  // the mud; leather: scuffed paler on its edges (where the grain is high). (Built as one expression:
+  // an assign outside a Fn() is dropped.)
+  const woven = dyed.mul(mix(float(1), weave.mul(0.35).add(0.82).mul(blotch.mul(0.3).add(0.85)), cloth));
   const low = smoothstep(0.75, 0.15, P.y).mul(blotch.add(0.4).min(1));
-  base.assign(mix(base, base.mul(vec3(0.62, 0.56, 0.5)), low.mul(cloth.add(is("leather"))).mul(0.6)));
-  base.assign(mix(base, base.mul(1.6), smoothstep(0.62, 0.8, grain).mul(is("leather")).mul(0.5)));
+  const dirty = mix(woven, woven.mul(vec3(0.62, 0.56, 0.5)), low.mul(cloth.add(is("leather"))).mul(0.6));
+  const scuffed = mix(dirty, dirty.mul(1.6), smoothstep(0.62, 0.8, grain).mul(is("leather")).mul(0.5));
 
   // the weather: snow on what faces up, in drifting patches that grow as it builds; caked on the
   // legs after deep snow; frost greying the fur and the wool
@@ -316,7 +360,7 @@ function material(look: Look, u: ReturnType<typeof uniforms>, detail: THREE.Text
   const exposed = float(1).sub(is("glass")).sub(is("lens")).sub(is("eye")).sub(is("skin"));
   const snowK = onTop.max(legs).max(driven).mul(exposed).mul(mood.u.open.mul(0.7).add(0.3)).toVar();
   const fuzzy = is("fur").add(is("wool")).add(is("scarf"));
-  base.assign(mix(base, vec3(0.5, 0.53, 0.58), u.frost.mul(0.35).mul(fuzzy).mul(patch)));
+  const base = mix(scuffed, vec3(0.5, 0.53, 0.58), u.frost.mul(0.35).mul(fuzzy).mul(patch)).toVar();
   m.colorNode = mix(base, mood.SNOW.mul(grain.mul(0.12).add(0.92)), snowK);
 
   const rough = float(0.92)
@@ -399,14 +443,14 @@ export function makeWanderers(
     "jump",
   ] as const;
 
-  function figure(id: string, seed: number): Figure {
-    const look = lookOf(seed);
+  function figure(id: string, seed: number, worn: Loadout["worn"]): Figure {
     const u = uniforms();
-    const mat = material(look, u, detail, mood);
+    const mat = material(u, detail, mood);
     const inner = cloneRig(rig.scene);
     // the file faces +z; the game's figures face -z at no yaw
     inner.rotation.y = Math.PI;
     const bones: Record<string, THREE.Bone> = {};
+    const meshes: THREE.SkinnedMesh[] = [];
     inner.traverse((n) => {
       const sk = n as THREE.SkinnedMesh;
       if ((n as THREE.Bone).isBone) bones[n.name] = n as THREE.Bone;
@@ -414,7 +458,7 @@ export function makeWanderers(
       sk.material = mat;
       sk.castShadow = sk.receiveShadow = true;
       sk.frustumCulled = false;
-      sk.visible = look.gear.has(sk.name);
+      meshes.push(sk);
     });
     const root = new THREE.Group();
     root.add(inner);
@@ -431,13 +475,14 @@ export function makeWanderers(
       a.play();
       acts[name] = a;
     }
-    // the lantern's rest, relative to the figure (before any clip moves the hand)
+    // each lantern's rest, relative to the figure (before any clip moves the hand)
     root.updateMatrixWorld(true);
-    const lanternRest = new THREE.Quaternion();
-    if (bones.lantern) {
-      bones.lantern.getWorldQuaternion(lanternRest);
+    const lanternRest: Record<string, THREE.Quaternion> = {};
+    for (const name of ["lantern", "lantern_l"]) {
+      if (!bones[name]) continue;
+      lanternRest[name] = bones[name].getWorldQuaternion(new THREE.Quaternion());
       root.getWorldQuaternion(q);
-      lanternRest.premultiply(q.invert());
+      lanternRest[name].premultiply(q.invert());
     }
     const tag = document.createElement("span");
     tag.className =
@@ -449,6 +494,11 @@ export function makeWanderers(
       mixer,
       acts,
       bones,
+      meshes,
+      hat: meshes.find((m) => m.name === "hat_ushanka"),
+      ties: meshes.find((m) => m.name === "hat_ushanka_ties"),
+      seed,
+      hand: null,
       lanternRest,
       light,
       u,
@@ -473,9 +523,104 @@ export function makeWanderers(
       turnRate: 0,
       jumpT: -1,
       wasAir: false,
+      skirt: new Float32Array(8),
+      flaps: new Float32Array(6),
+      hipVel: new THREE.Vector2(),
+      brace: 0,
+      braceVel: 0,
     };
     figures.set(id, f);
+    dress(f, worn);
     return f;
+  }
+
+  /** Dresses `f` in `worn`: the meshes it shows, the cloth's dyes, which hand the lantern's in. */
+  function dress(f: Figure, worn: Loadout["worn"]) {
+    const show = meshes(worn);
+    for (const m of f.meshes) m.visible = show.has(m.name);
+    dyes(f.seed, worn, f.u.dye);
+    f.hand = lanternIn(worn);
+  }
+
+  const Z = new THREE.Vector3(0, 0, 1),
+    qInner = new THREE.Quaternion(),
+    thigh = new THREE.Vector3();
+  /** How far a thigh swings ahead (radians) and out to its side, in the figure's frame. */
+  function swingOf(bone: THREE.Bone | undefined, side: number) {
+    if (!bone) return 0;
+    bone.getWorldQuaternion(q);
+    thigh.set(0, 1, 0).applyQuaternion(q).applyQuaternion(qInner);
+    return side ? Math.atan2(thigh.x * side, -thigh.y) : Math.atan2(thigh.z, -thigh.y);
+  }
+
+  /**
+   * The coat's skirt and the hat's flaps: springs about their own hinges, pushed out by the thighs,
+   * swung by the hips' starts and stops, lifted on the lee side by the wind and pressed flat on the
+   * windward; the flaps tied up in the warm and down when the cold bites (or the snow blows).
+   */
+  function cloth(
+    f: Figure,
+    d: Doing,
+    dt: number,
+    ws: number,
+    wdx: number,
+    wdz: number,
+    fall: number,
+    open: number,
+  ) {
+    const b = f.bones;
+    if (!b.skirt_f || dt <= 0) return;
+    f.inner.getWorldQuaternion(qInner).invert();
+    // the air and the hips' acceleration in the figure's frame (x his left, z ahead)
+    const ang = d.yaw + Math.PI;
+    const ax = (wdx * Math.cos(ang) - wdz * Math.sin(ang)) * ws,
+      az = (wdx * Math.sin(ang) + wdz * Math.cos(ang)) * ws;
+    const vx = -f.dirX * f.speed,
+      vz = f.dirY * f.speed;
+    const accX = (vx - f.hipVel.x) / dt,
+      accZ = (vz - f.hipVel.y) / dt;
+    f.hipVel.set(vx, vz);
+    const flutter = Math.sin(f.idleT * 9.7) * 0.5 + Math.sin(f.idleT * 6.1 + 1.3) * 0.5;
+    const ahead = Math.max(swingOf(b.LeftUpLeg, 0), swingOf(b.RightUpLeg, 0));
+    const behind = Math.max(-swingOf(b.LeftUpLeg, 0), -swingOf(b.RightUpLeg, 0));
+    const outL = swingOf(b.LeftUpLeg, 1),
+      outR = swingOf(b.RightUpLeg, -1);
+    for (let i = 0; i < SKIRT.length; i++) {
+      const [name, ox, oz] = SKIRT[i];
+      const bone = b[name];
+      if (!bone) continue;
+      const air = ox * ax + oz * az;
+      // the thigh under it pushes it out; the wind lifts the lee side, presses the windward
+      const legs = oz > 0 ? ahead * 0.9 : oz < 0 ? behind * 0.75 : Math.max(0, ox > 0 ? outL : outR) * 0.8;
+      const target =
+        legs +
+        0.011 * Math.max(0, air) +
+        0.004 * Math.min(0, air) +
+        flutter * 0.004 * ws * (air > 0 ? 1 : 0.3);
+      const k = i * 2;
+      f.skirt[k + 1] +=
+        ((target - f.skirt[k]) * 110 - f.skirt[k + 1] * 10 - (ox * accX + oz * accZ) * 0.06) * dt;
+      f.skirt[k] = THREE.MathUtils.clamp(f.skirt[k] + f.skirt[k + 1] * dt, -0.12, 1.1);
+      q.setFromAxisAngle(Z, -f.skirt[k]);
+      bone.quaternion.multiply(q);
+    }
+    // the flaps: down when it's cold enough to bite or the snow blows, tied up otherwise
+    const want = THREE.MathUtils.smoothstep(Math.max(d.cold * 1.5, fall * open), 0.35, 0.6);
+    for (let i = 0; i < FLAPS.length; i++) {
+      const [name, ox, oz, sign] = FLAPS[i];
+      const bone = b[name];
+      if (!bone) continue;
+      const air = ox * ax + oz * az;
+      const target = TIED * (1 - want) + 0.02 * Math.max(0, air) + flutter * 0.006 * ws;
+      const k = i * 2;
+      f.flaps[k + 1] +=
+        ((target - f.flaps[k]) * 45 - f.flaps[k + 1] * 5 - (ox * accX + oz * accZ) * 0.08) * dt;
+      f.flaps[k] = THREE.MathUtils.clamp(f.flaps[k] + f.flaps[k + 1] * dt, -0.1, TIED + 0.2);
+      q.setFromAxisAngle(Z, sign * f.flaps[k]);
+      bone.quaternion.multiply(q);
+    }
+    // the ties hang only from flaps that are down
+    if (f.ties) f.ties.visible = !!f.hat?.visible && f.flaps[0] < 1;
   }
 
   /** Turns `bone` by `turn` (a world-space rotation) about its own place. */
@@ -488,10 +633,22 @@ export function makeWanderers(
   }
 
   function drive(f: Figure, d: Doing, dt: number, self: boolean) {
+    // someone else's moves are measured from their poses, less what the wind dragged them this frame
+    // (as player.ts drags yours: it slides the feet, it isn't walked)
+    let mx = 0,
+      mz = 0;
+    if (d.speed === undefined) {
+      const g = wind.u.speed.value * wind.at(d.x, d.z) * mood.u.open.value * (1 - 0.8 * d.lee);
+      const drag = Math.max(0, g - 6) ** 2 * 0.006 * (1 - 0.7 * d.deep) * dt;
+      mx = wind.u.dir.value.x * drag;
+      mz = wind.u.dir.value.y * drag;
+    }
     // speed along the ground, measured, eased
     let sp = d.speed ?? 0;
     if (d.speed === undefined)
-      sp = Number.isNaN(f.last.x) ? 0 : Math.hypot(d.x - f.last.x, d.z - f.last.z) / Math.max(dt, 1e-3);
+      sp = Number.isNaN(f.last.x)
+        ? 0
+        : Math.hypot(d.x - f.last.x - mx, d.z - f.last.z - mz) / Math.max(dt, 1e-3);
     f.last.set(d.x, d.y, d.z);
     f.speed += (Math.min(sp, 8) - f.speed) * Math.min(1, dt * 8);
     f.deep += (d.deep - f.deep) * Math.min(1, dt * 3);
@@ -504,8 +661,8 @@ export function makeWanderers(
     let side = d.side,
       ahead = d.ahead;
     if (side === undefined || ahead === undefined) {
-      const vx = d.x - f.prevX,
-        vz = d.z - f.prevZ;
+      const vx = d.x - f.prevX - mx,
+        vz = d.z - f.prevZ - mz;
       side = vx * Math.cos(d.yaw) - vz * Math.sin(d.yaw);
       ahead = -vx * Math.sin(d.yaw) - vz * Math.cos(d.yaw);
     }
@@ -602,10 +759,34 @@ export function makeWanderers(
     // --- on top of the clips
     const b = f.bones;
     f.root.getWorldQuaternion(qRoot);
-    // the head follows where the eyes look (half of it; the neck does the rest)
-    if (b.Head && self) {
+    // the air on the body: the wind (less in a wall's lee, none under rock), its gusts
+    const open = mood.u.open.value,
+      fall = mood.u.snowfall.value;
+    const ws = wind.u.speed.value * wind.at(d.x, d.z) * open * (1 - 0.7 * d.lee);
+    const wdx = wind.u.dir.value.x,
+      wdz = wind.u.dir.value.y;
+    // leaning into it: past a fresh breeze the body tips upwind about the hips, the harder it
+    // blows the more; a gust tips it before it catches itself (a spring, a little under-damped)
+    const leanTo = Math.min(0.24, Math.max(0, ws - 3.5) ** 1.4 * 0.011);
+    f.braceVel += ((leanTo - f.brace) * 26 - f.braceVel * 6.5) * dt;
+    f.brace += f.braceVel * dt;
+    if (b.LowerBack && Math.abs(f.brace) > 1e-3) {
+      // (about the axis across the wind: the top goes upwind)
+      axis.set(-wdz, 0, wdx);
+      q.setFromAxisAngle(axis, f.brace * 0.6);
+      turnWorld(b.LowerBack, q);
+      if (b.Spine1) {
+        q.setFromAxisAngle(axis, f.brace * 0.4);
+        turnWorld(b.Spine1, q);
+      }
+    }
+    // the head follows where the eyes look (half of it; the neck does the rest), and ducks into a
+    // headwind
+    const facing = -Math.sin(d.yaw) * wdx - Math.cos(d.yaw) * wdz;
+    const duck = Math.max(0, -facing) * Math.min(1, Math.max(0, ws - 4) / 6) * 0.3;
+    if (b.Head && (self || duck > 1e-3)) {
       axis.set(1, 0, 0).applyQuaternion(qRoot);
-      q.setFromAxisAngle(axis, d.pitch * 0.45);
+      q.setFromAxisAngle(axis, (self ? d.pitch * 0.45 : 0) - duck);
       turnWorld(b.Head, q);
     }
     // freezing: a fine shiver through the chest, the shoulders and the head
@@ -618,8 +799,9 @@ export function makeWanderers(
     }
     // the lantern: hangs straight from the grip whatever the hand does, swinging as the hand moves
     // and as the wind pushes it (a damped pendulum about the figure's x and z)
-    if (b.lantern) {
-      b.lantern.getWorldPosition(v);
+    const lb = f.hand === "left" ? b.lantern_l : f.hand === "right" ? b.lantern : undefined;
+    if (lb) {
+      lb.getWorldPosition(v);
       if (!Number.isNaN(f.grip.x) && dt > 0) {
         fwd.copy(v).sub(f.grip).divideScalar(dt);
         const ax = (fwd.x - f.gripVel.x) / dt,
@@ -630,8 +812,8 @@ export function makeWanderers(
           sn = Math.sin(d.yaw);
         const lx = ax * c - az * sn,
           lz = ax * sn + az * c;
-        const wx = wind.u.dir.value.x * wind.u.speed.value * wind.at(d.x, d.z),
-          wz = wind.u.dir.value.y * wind.u.speed.value * wind.at(d.x, d.z);
+        const wx = wdx * ws,
+          wz = wdz * ws;
         const fx = wx * c - wz * sn,
           fz = wx * sn + wz * c;
         const sw = f.swing;
@@ -644,40 +826,38 @@ export function makeWanderers(
       f.grip.copy(v);
       e.set(f.swing.x, 0, f.swing.y);
       q.setFromEuler(e);
-      q2.copy(qRoot).multiply(q).multiply(f.lanternRest);
-      (b.lantern.parent as THREE.Object3D).getWorldQuaternion(q);
-      b.lantern.quaternion.copy(q.invert().multiply(q2));
-      b.lantern.updateMatrixWorld(true);
+      q2.copy(qRoot).multiply(q).multiply(f.lanternRest[lb.name]);
+      (lb.parent as THREE.Object3D).getWorldQuaternion(q);
+      lb.quaternion.copy(q.invert().multiply(q2));
+      lb.updateMatrixWorld(true);
       // its light, in the globe
       head.set(0, -0.16, 0);
-      b.lantern.localToWorld(head);
+      lb.localToWorld(head);
       f.root.worldToLocal(head);
       f.light.position.copy(head);
     }
-    const lit = d.lit;
+    cloth(f, d, dt, ws, wdx, wdz, fall, open);
+    const lit = d.lit && !!lb;
     f.light.intensity += ((lit ? 9 : 0) - f.light.intensity) * 0.15;
     f.u.lit.value += ((lit ? 1 : 0) - f.u.lit.value) * 0.15;
 
     // --- the weather on them
-    const open = mood.u.open.value,
-      fall = mood.u.snowfall.value;
     const u = f.u;
-    u.snow.value = d.snow === undefined ? settle(u.snow.value, dt, fall, open, d.cover, d.lit) : d.snow;
+    u.snow.value = d.snow === undefined ? settle(u.snow.value, dt, fall, open, d.cover, lit) : d.snow;
     u.caked.value = THREE.MathUtils.clamp(u.caked.value + dt * (f.deep * speed * 0.05 - 0.004), 0, 1);
     u.frost.value += ((self ? d.cold : fall * 0.4) - u.frost.value) * Math.min(1, dt * 0.2);
-    // the air on them: the wind (less in a wall's lee), and the walk's own draught, turned into the
-    // figure's space (the file's +z is the figure's front: turned by yaw and the half turn)
-    const ws = wind.u.speed.value * wind.at(d.x, d.z) * open * (1 - 0.7 * d.lee);
-    const wx = wind.u.dir.value.x * ws + Math.sin(d.yaw) * speed,
-      wz = wind.u.dir.value.y * ws + Math.cos(d.yaw) * speed;
+    // the air on them: the wind, and the walk's own draught, turned into the figure's space (the
+    // file's +z is the figure's front: turned by yaw and the half turn)
+    const wx = wdx * ws + Math.sin(d.yaw) * speed,
+      wz = wdz * ws + Math.cos(d.yaw) * speed;
     // (world to figure: undo the root's yaw and the inner half turn)
     const ang = d.yaw + Math.PI;
     u.air.value.set(wx * Math.cos(ang) - wz * Math.sin(ang), 0, wx * Math.sin(ang) + wz * Math.cos(ang));
     // the side the snow is driven onto: upwind, in the figure's space, gathered over half a minute of
     // snowfall (so a turn doesn't move it; settle above sheds it under cover)
     const from = Math.min(1, ws / 6),
-      fx = -wind.u.dir.value.x * from,
-      fz = -wind.u.dir.value.y * from;
+      fx = -wdx * from,
+      fz = -wdz * from;
     const k = Math.min(1, dt * fall * open * 0.04);
     const pl = u.plaster.value;
     pl.x += (fx * Math.cos(ang) - fz * Math.sin(ang) - pl.x) * k;
@@ -696,11 +876,18 @@ export function makeWanderers(
   }
 
   let selfT = performance.now();
+  let mine: Loadout["worn"] | null = null;
+  /** Dresses your own body in `worn` (when it changes: the inventory). */
+  function wear(worn: Loadout["worn"]) {
+    mine = worn;
+    const f = figures.get("me");
+    if (f) dress(f, worn);
+  }
   /** Your own body, drawn only when the camera is behind it (third person); no name over it. */
   function self(seed: number, d: Doing, show: boolean) {
     let f = figures.get("me");
     if (!f) {
-      f = figure("me", seed);
+      f = figure("me", seed, mine ?? starting(seed).worn);
       f.tag.remove();
     }
     f.root.visible = show;
@@ -734,7 +921,14 @@ export function makeWanderers(
       }
     for (const r of people.values()) {
       if (!poseAt(r, now, o)) continue;
-      const f = figures.get(r.id) ?? figure(r.id, r.seed);
+      let f = figures.get(r.id);
+      // what they wear, as they told it (or their seed's kit, from someone who doesn't say)
+      if (!f || f.sent !== r.gear) {
+        const worn = decode(r.gear) ?? starting(r.seed).worn;
+        if (!f) f = figure(r.id, r.seed, worn);
+        else dress(f, worn);
+        f.sent = r.gear;
+      }
       s.x = o[0];
       s.y = o[1] - sunk(o[0], o[2]);
       s.z = o[2];
@@ -774,5 +968,182 @@ export function makeWanderers(
       }
     }
   }
-  return { group, update, self, each };
+  /**
+   * Pictures of kit for the inventory (ui/inventory.tsx), keyed `kind.tone`: each piece alone in
+   * its rest pose, drawn by the same material as on the body, lit like a studio still (a warm key
+   * from the front-left, a cold rim behind), turned so its long side runs along its tile, `cell`
+   * pixels to a cell. Drawn once each into a small target, read back and tone mapped here.
+   */
+  async function portraits(
+    renderer: THREE.WebGPURenderer,
+    want: { kind: string; tone: number }[],
+    cell = 96,
+  ) {
+    const out: Record<string, string> = {};
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xdde6ee, 0x302a24, 1.6));
+    const key = new THREE.DirectionalLight(0xfff0dc, 3.4);
+    const rim = new THREE.DirectionalLight(0xa8c4dc, 2.6);
+    scene.add(key, rim);
+    const u = uniforms();
+    // (clean: no snow on a picture)
+    u.snow.value = -0.5;
+    u.lit.value = 0.25;
+    const mat = material(u, detail, mood);
+    const inner = cloneRig(rig.scene);
+    const parts = new Map<string, THREE.SkinnedMesh>();
+    inner.traverse((n) => {
+      const sk = n as THREE.SkinnedMesh;
+      if (!sk.isMesh) return;
+      sk.material = mat;
+      sk.frustumCulled = false;
+      sk.visible = false;
+      parts.set(sk.name, sk);
+    });
+    scene.add(inner);
+    inner.updateMatrixWorld(true);
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 20);
+    const target = new THREE.RenderTarget(cell, cell, { type: THREE.HalfFloatType });
+    const prevTarget = renderer.getRenderTarget();
+    const prevClear = renderer.getClearColor(new THREE.Color()),
+      prevAlpha = renderer.getClearAlpha();
+    const box = new THREE.Box3(),
+      c = new THREE.Vector3(),
+      p = new THREE.Vector3(),
+      right = new THREE.Vector3(),
+      up = new THREE.Vector3(),
+      view = new THREE.Vector3();
+    const flipped = !(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+    try {
+      for (const { kind, tone } of want) {
+        const id = `${kind}.${tone}`;
+        const k = KIND.get(kind),
+          mesh = parts.get(kind);
+        if (!k || !mesh || out[id]) continue;
+        for (const m of parts.values()) m.visible = m === mesh;
+        // its dye (the rest at the first tone)
+        for (const dye of Object.keys(TONES) as Dye[])
+          u.dye[dye].value.setHex(TONES[dye][k.dye === dye ? tone : 0]);
+        // where it is (a pair of gloves: one of them, the other left out of the frame)
+        const pos = mesh.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 2000));
+        const pts: THREE.Vector3[] = [];
+        for (let i = 0; i < pos.count; i += step) {
+          mesh.getVertexPosition(i, p);
+          if (k.slot === "hands" && p.x < 0) continue;
+          pts.push(p.clone().applyMatrix4(mesh.matrixWorld));
+        }
+        box.setFromPoints(pts);
+        box.getCenter(c);
+        // packs and what's slung are seen from behind, the rest from the front, a little from the left
+        // and above (the file's front is +z)
+        const back = k.slot === "back" || k.slot === "slung";
+        view.set(back ? -0.45 : 0.45, 0.35, back ? -1 : 1).normalize();
+        cam.position.copy(c).addScaledVector(view, 5);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(c);
+        cam.updateMatrixWorld();
+        right.setFromMatrixColumn(cam.matrixWorld, 0);
+        up.setFromMatrixColumn(cam.matrixWorld, 1);
+        // a long thing (the rifle, the axe, the scarf) turned so it runs along its tile: its long axis
+        // on the screen from the vertices' spread
+        if (Math.max(k.w, k.h) >= 2 * Math.min(k.w, k.h)) {
+          let sxx = 0,
+            syy = 0,
+            sxy = 0;
+          for (const q of pts) {
+            const x = p.copy(q).sub(c).dot(right),
+              y = p.dot(up);
+            sxx += x * x;
+            syy += y * y;
+            sxy += x * y;
+          }
+          const roll = 0.5 * Math.atan2(2 * sxy, sxx - syy) - (k.h > k.w ? Math.PI / 2 : 0);
+          cam.up.copy(up).applyAxisAngle(view, roll);
+          cam.lookAt(c);
+          cam.updateMatrixWorld();
+          right.setFromMatrixColumn(cam.matrixWorld, 0);
+          up.setFromMatrixColumn(cam.matrixWorld, 1);
+        }
+        let hx = 0,
+          hy = 0;
+        for (const q of pts) {
+          p.copy(q).sub(c);
+          hx = Math.max(hx, Math.abs(p.dot(right)));
+          hy = Math.max(hy, Math.abs(p.dot(up)));
+        }
+        const s = Math.max(hx / k.w, hy / k.h) * 1.16;
+        cam.left = -s * k.w;
+        cam.right = s * k.w;
+        cam.top = s * k.h;
+        cam.bottom = -s * k.h;
+        cam.updateProjectionMatrix();
+        key.position.copy(c).addScaledVector(right, -2).addScaledVector(up, 2.5).addScaledVector(view, 3);
+        key.target.position.copy(c);
+        rim.position.copy(c).addScaledVector(right, 2.5).addScaledVector(up, 1).addScaledVector(view, -3);
+        rim.target.position.copy(c);
+        key.target.updateMatrixWorld();
+        rim.target.updateMatrixWorld();
+        const W = cell * k.w,
+          H = cell * k.h;
+        target.setSize(W, H);
+        renderer.setRenderTarget(target);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        // (compiled as it's drawn: a compileAsync here would race the game's own)
+        renderer.render(scene, cam);
+        const px = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, W, H)) as Uint16Array;
+        out[id] = picture(px, W, H, flipped);
+      }
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClear, prevAlpha);
+      target.dispose();
+      mat.dispose();
+    }
+    return out;
+  }
+
+  /** Where on your own body `slot` dresses it (world, into `out`); false before it's drawn. */
+  function anchor(slot: Slot, out: THREE.Vector3) {
+    const f = figures.get("me");
+    const [bone, up] = ANCHORS[slot];
+    const b = f?.bones[bone] ?? f?.bones.Spine1;
+    if (!b) return false;
+    b.getWorldPosition(out);
+    out.y += up;
+    return true;
+  }
+
+  return { group, update, self, each, wear, portraits, anchor };
+}
+
+/** Half floats (linear light, premultiplied by nothing) to a PNG: ACES-fitted, sRGB. */
+function picture(px: Uint16Array, W: number, H: number, flipped: boolean) {
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const tone = (x: number) => {
+    const v = Math.max(0, x * 1.1);
+    const a = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14);
+    const l = Math.min(1, Math.max(0, a));
+    return Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055));
+  };
+  // (a row of a GPU readback can be padded to 256 bytes)
+  const stride = px.length / H / 4;
+  for (let y = 0; y < H; y++) {
+    const sy = flipped ? H - 1 - y : y;
+    for (let x = 0; x < W; x++) {
+      const i = (sy * stride + x) * 4,
+        o = (y * W + x) * 4;
+      img.data[o] = tone(THREE.DataUtils.fromHalfFloat(px[i]));
+      img.data[o + 1] = tone(THREE.DataUtils.fromHalfFloat(px[i + 1]));
+      img.data[o + 2] = tone(THREE.DataUtils.fromHalfFloat(px[i + 2]));
+      img.data[o + 3] = Math.round(255 * Math.min(1, Math.max(0, THREE.DataUtils.fromHalfFloat(px[i + 3]))));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL("image/png");
 }

@@ -18,10 +18,19 @@
 # deep snow (a slow walk, knees pulled high, leaning in) and cold (hunched, blowing into the hands);
 # the right arm holds the lantern out in each.
 #
-# What's in the file, every mesh skinned to `rig` (facing -y here, the game's forward once turned):
-#   body          jacket, trousers, boots, mittens, balaclava and eyes, belt and kit, the undershirt
-#   hat_ushanka, hat_hood, hat_tankist     face_scarf, face_mask     eyes_goggles
-#   back_pack, back_sack     slung_rifle, slung_axe     hand_lantern (on its own bone, a pendulum)
+# What's in the file, every mesh skinned to `rig` (facing -y here, the game's forward once turned),
+# one per piece of kit (the game's gear.ts names them the same):
+#   head          the balaclava and the eyes (always)
+#   coat_telogreika, coat_tulup, coat_anorak (each with its belt and kit)     base_top (a telnyashka)
+#   legs_quilted, legs_breeches, legs_canvas     base_legs (long johns)
+#   feet_kirza, feet_valenki, feet_unty     base_feet (wool socks)
+#   hands_mittens, hands_gauntlets     base_hands (bare)
+#   hat_ushanka (its flaps on bones of their own), hat_hood, hat_tankist, hat_knit, hat_helmet
+#   face_scarf, face_mask     eyes_goggles     back_pack, back_sack, back_frame
+#   slung_rifle, slung_axe     hand_lantern, hand_lantern_l (each on its own bone, a pendulum)
+#   item_matches, item_compass, item_tin (never worn: their pictures in the inventory)
+# The coats' skirts hang partly from four bones round the hips (skirt_f, _b, _l, _r) that the game
+# swings with the wind and the stride; the base layers show where a piece is left off.
 #
 # COLOR_0: r = how loose it is (the wind and the walk stir it), g = material / 31 (MATS below),
 # b = ambient occlusion baked with Cycles (1 open, 0 shut in).
@@ -67,8 +76,11 @@ MATS = [
     "stripe",  # 12 the telnyashka at the neck
     "rope",  # 13 cord and ties
     "scarf",  # 14 knitted, a seed tone
-    "skin",  # 15 round the eyes, in the balaclava's slit
+    "skin",  # 15 round the eyes, in the balaclava's slit; bare hands
     "eye",  # 16 the eyes
+    "felt",  # 17 valenki
+    "suede",  # 18 the sheepskin coat's hide, fur boots
+    "paint",  # 19 the steel helmet's olive paint
 ]
 M = {n: i / 31 for i, n in enumerate(MATS)}
 
@@ -432,20 +444,23 @@ def wrist_t(co):
     return best
 
 
-def jacket():
+def coat_cut(collar=COLLAR0):
+    """Where a coat is cut from him: the torso and arms, from the hem up to the collar, the sleeves to
+    the wrist; and the cut made clean (the hem level, the collar level, the cuffs square to the
+    forearm)."""
+
     def keep(co, b):
         if b in ARMS:
             return wrist_t(co)[0] < 0
         if co.z < HEM0:
             return False
         if b in TORSO:
-            return co.z < COLLAR0
+            return co.z < collar
         return b == "Hips"
 
     def edges(bm):
-        # the cut made clean: the hem level, the collar level, the cuffs square to the forearm
         snap(bm, lambda co: abs(co.z - HEM0) < 0.06, lambda co: Vector((co.x, co.y, HEM0)))
-        snap(bm, lambda co: abs(co.z - COLLAR0) < 0.04 and abs(co.x) < 0.12, lambda co: Vector((co.x, co.y, COLLAR0)))
+        snap(bm, lambda co: abs(co.z - collar) < 0.04 and abs(co.x) < 0.12, lambda co: Vector((co.x, co.y, collar)))
 
         def to_cuff(co):
             t, _, d, w = wrist_t(co)
@@ -453,10 +468,52 @@ def jacket():
 
         snap(bm, lambda co: abs(wrist_t(co)[0]) < 0.05 and abs(co.x) > 0.3, to_cuff)
 
+    return keep, edges
+
+
+def on_arm(co):
+    t, near = along_arm(co)
+    return near < 0.1 and abs(co.x) > head_of("LeftArm").x * 0.9
+
+
+def cuff_dir(c):
+    """Down the forearm toward the hand, at a cuff's centre `c`."""
+    return (c - Vector((math.copysign(head_of("LeftForeArm").x, c.x), head_of("LeftForeArm").y, head_of("LeftForeArm").z))).normalized()
+
+
+CHEST = lambda co: abs(co.x) < head_of("LeftArm").x * 0.85 and HEM0 < co.z < SHOULDER_Z  # noqa: E731
+HIPS = head_of("Hips")
+# the skirt's bones, round the hips: name, the angle each hangs at (+x his left, -y his front)
+SKIRT = [("skirt_l", 0.0), ("skirt_f", -math.pi / 2), ("skirt_r", math.pi), ("skirt_b", math.pi / 2)]
+
+
+def skirt(ob, length):
+    """The skirt below the hem line handed over, more toward the bottom, from the legs it was cut
+    near to the skirt's own bones (the nearest round the hips), so it hangs and swings instead of
+    stretching with each stride."""
+    gs = {n: ob.vertex_groups.get(n) or ob.vertex_groups.new(name=n) for n, _ in SKIRT}
+    names = {g.index: g.name for g in ob.vertex_groups}
+    for v in ob.data.vertices:
+        if v.co.z >= HEM0 - 0.005:
+            continue
+        t = min(1.0, (HEM0 - v.co.z) / length)
+        share = 0.8 * t * (2 - t)
+        for ge in v.groups:
+            if names[ge.group] in BONE_SET:
+                ge.weight *= 1 - share
+        a = math.atan2(v.co.y - HIPS.y, v.co.x - HIPS.x)
+        ws = [max(0.0, math.cos(a - ai)) ** 2 for _, ai in SKIRT]
+        tot = sum(ws) or 1.0
+        for (n, _), w in zip(SKIRT, ws):
+            if w > 1e-3:
+                gs[n].add([v.index], share * w / tot, "REPLACE")
+
+
+def telogreika():
+    keep, edges = coat_cut()
+
     def thick(co):
-        t, near = along_arm(co)
-        on_arm = near < 0.1 and abs(co.x) > head_of("LeftArm").x * 0.9
-        return 0.026 if on_arm else 0.034
+        return 0.026 if on_arm(co) else 0.034
 
     def extra(bm):
         for vs, c in loops(bm):
@@ -470,11 +527,9 @@ def jacket():
                 hang(bm, vs, c, 1, lambda co, c, k: Vector((c.x + (co.x - c.x) * 1.05, c.y + (co.y - c.y) * 1.05, co.z + 0.04)))
             else:
                 # the cuffs: turned back, thick
-                d = (c - Vector((math.copysign(head_of("LeftForeArm").x, c.x), head_of("LeftForeArm").y, head_of("LeftForeArm").z))).normalized()
-                hang(bm, vs, c, 1, lambda co, c, k, d=d: c + (co - c) * 1.12 + d * 0.012)
+                hang(bm, vs, c, 1, lambda co, c, k, d=cuff_dir(c): c + (co - c) * 1.12 + d * 0.012)
 
-    chest = lambda co: abs(co.x) < head_of("LeftArm").x * 0.85 and HEM0 < co.z < SHOULDER_Z
-    ob = shell("jacket", keep, smooth=(10, 45, chest), thick=thick, extra=extra, subdiv=1, edges=edges)
+    ob = shell("coat_telogreika", keep, smooth=(10, 45, CHEST), thick=thick, extra=extra, subdiv=1, edges=edges)
 
     def quilt(co, n):
         t, near = along_arm(co)
@@ -494,10 +549,132 @@ def jacket():
 
     displace(ob, quilt)
     paint_obj(ob, lambda co, n: (max(0.0, min(1.0, (WAIST - 0.05 - co.z) / 0.15)) * 0.35 + (0.08 if co.z > NECK_Z else 0.0), "jacket"))
+    skirt(ob, 0.28)
     return ob
 
 
-def trousers():
+def tulup():
+    """The polushubok: sheepskin, the hide outside and the fleece turned out at the collar, the cuffs
+    and the hem; thicker than the quilted coat, longer in the skirt, seamed in panels."""
+    keep, edges = coat_cut()
+    skirt_len = 5 * 0.07
+
+    # (no thicker than the quilted coat where the straps cross the chest: they're laid on that one)
+    def thick(co):
+        return 0.034 if on_arm(co) else 0.04
+
+    def extra(bm):
+        for vs, c in loops(bm):
+            if c.z < WAIST:
+                grow = (1.18, 1.07, 1.03, 1.03, 1.04)
+                hang(bm, vs, c, 5, lambda co, c, k: Vector((c.x + (co.x - c.x) * grow[k], c.y + (co.y - c.y) * grow[k], co.z - 0.07)))
+            elif c.z > NECK_Z - 0.06 and abs(c.x) < 0.1:
+                # a deep shawl collar of fleece, out and up round the neck
+                grow, up = (1.1, 1.04), (0.045, 0.025)
+                hang(bm, vs, c, 2, lambda co, c, k: Vector((c.x + (co.x - c.x) * grow[k], c.y + (co.y - c.y) * grow[k], co.z + up[k])))
+            else:
+                # deep fleece cuffs
+                hang(bm, vs, c, 2, lambda co, c, k, d=cuff_dir(c): c + (co - c) * (1.18, 1.04)[k] + d * (0.01, 0.02)[k])
+
+    ob = shell("coat_tulup", keep, smooth=(10, 45, CHEST), thick=thick, extra=extra, subdiv=1, edges=edges)
+    hem_z = HEM0 - skirt_len
+
+    def fleece(co):
+        return co.z > COLLAR0 - 0.005 or co.z < hem_z + 0.035 or (abs(co.x) > 0.3 and wrist_t(co)[0] > -0.03)
+
+    def seams(co, n):
+        if fleece(co):
+            # the wool's curl
+            return noise(co, 90) * 0.003 + noise(co, 35) * 0.003 + 0.004
+        ang = math.atan2(co.y, co.x)
+        panel = abs(((ang / math.tau * 8) % 1.0) - 0.5) * 2
+        d = -0.004 * smooth_band(panel, 0.05) if co.z < NECK_Z - 0.04 and not on_arm(co) else 0.0
+        # the hide creased at the elbows and the waist, soft everywhere
+        t, near = along_arm(co)
+        if near < 0.13 and abs(co.x) > head_of("LeftArm").x * 0.95:
+            d += smooth_band(t - (ARM_L[1] - ARM_L[0]).length, 0.08) * 0.006 * math.sin(math.atan2(co.y, co.z) * 6 + t * 30)
+        d += smooth_band(co.z - (WAIST - 0.02), 0.05) * 0.007 * math.sin(ang * 11)
+        return d + noise(co, 7) * 0.003 + noise(co, 19) * 0.0012
+
+    displace(ob, seams)
+    paint_obj(ob, lambda co, n: (max(0.0, min(1.0, (WAIST - 0.05 - co.z) / 0.2)) * 0.3, "fur" if fleece(co) else "suede"))
+    skirt(ob, skirt_len)
+    return ob
+
+
+def anorak():
+    """A wind smock pulled over everything: tight canvas, a funnel neck, elastic cuffs, a short
+    skirt drawn in by a cord, big soft folds."""
+    keep, edges = coat_cut()
+
+    def thick(co):
+        return 0.022 if on_arm(co) else 0.029
+
+    def extra(bm):
+        for vs, c in loops(bm):
+            if c.z < WAIST:
+                grow = (1.1, 1.03, 0.99)
+                hang(bm, vs, c, 3, lambda co, c, k: Vector((c.x + (co.x - c.x) * grow[k], c.y + (co.y - c.y) * grow[k], co.z - 0.065)))
+            elif c.z > NECK_Z - 0.06 and abs(c.x) < 0.1:
+                # the funnel neck, up to the chin
+                hang(bm, vs, c, 2, lambda co, c, k: Vector((c.x + (co.x - c.x) * 1.02, c.y + (co.y - c.y) * 1.02, co.z + 0.035)))
+            else:
+                # gathered at the wrist
+                hang(bm, vs, c, 1, lambda co, c, k, d=cuff_dir(c): c + (co - c) * 0.94 + d * 0.015)
+
+    ob = shell("coat_anorak", keep, smooth=(10, 45, CHEST), thick=thick, extra=extra, subdiv=1, edges=edges)
+
+    def folds(co, n):
+        ang = math.atan2(co.y, co.x)
+        t, near = along_arm(co)
+        d = noise(co, 5) * 0.006 + noise(co, 13) * 0.002
+        if near < 0.13 and abs(co.x) > head_of("LeftArm").x * 0.95:
+            # bunched at the elbow and the elastic cuff
+            d += smooth_band(t - (ARM_L[1] - ARM_L[0]).length, 0.09) * 0.007 * math.sin(math.atan2(co.y, co.z) * 5 + t * 34)
+            d += smooth_band(wrist_t(co)[0] + 0.04, 0.04) * 0.004 * math.sin(math.atan2(co.y, co.z) * 14)
+        # drawn in at the hem by its cord
+        d += smooth_band(co.z - (HEM0 - 0.17), 0.04) * 0.005 * math.sin(ang * 17)
+        return d
+
+    displace(ob, folds)
+    paint_obj(ob, lambda co, n: (max(0.0, min(1.0, (WAIST - 0.05 - co.z) / 0.15)) * 0.3 + (0.06 if co.z > NECK_Z else 0.0), "jacket"))
+    skirt(ob, 0.2)
+    return ob
+
+
+def anorak_kit(sf):
+    """The smock's chest pocket and its hem's drawcord with toggles."""
+    b = Build()
+    hit = sf.ray_cast(Vector((0, -0.6, WAIST + 0.16)), Vector((0, 1, 0)))
+    if hit[0] is not None:
+        p, n = hit[0], hit[1]
+        rot = n.to_track_quat("-Y", "Z").to_matrix()
+        rounded_box(b, p + n * 0.012, (0.27, 0.028, 0.17), "jacket", 0.02, rot)
+        rounded_box(b, p + n * 0.02 + Vector((0, 0, 0.075)), (0.28, 0.022, 0.05), "jacket", 0.03, rot)
+    z = HEM0 - 0.185
+    pts, _ = ring_on(sf, z, 0.004)
+    b.tube(pts + [pts[0]], 0.0045, 5, "rope", 0.05, caps=False)
+    front = pts[int(len(pts) * 0.75)]
+    for sx in (-1, 1):
+        q = front + Vector((sx * 0.06, -0.01, 0))
+        b.tube([q, q + Vector((sx * 0.01, -0.012, -0.08))], 0.003, 4, "rope", lambda co: 0.6)
+        b.lathe([(0.008, 0.012), (0.009, 0.0), (0.008, -0.012)], 8, "iron", 0.6, axis=Matrix.Translation(q + Vector((sx * 0.01, -0.012, -0.09))))
+    return b.done("anorak_kit")
+
+
+def telnyashka():
+    """What's under the coat: a striped vest's long sleeves, close to him, the neck round."""
+    keep, edges = coat_cut(NECK_Z - 0.01)
+    ob = shell("base_top", keep, smooth=6, thick=lambda co: 0.007, subdiv=1, edges=edges)
+    displace(ob, lambda co, n: noise(co, 14) * 0.0015)
+    paint_obj(ob, lambda co, n: (0.0, "stripe"))
+    return ob
+
+
+def legs_cut():
+    """Trousers are cut from the hips down to below the knee (they tuck into the boots), the cut
+    made level."""
+
     def keep(co, b):
         if b in LEGS:
             return co.z > 0.34
@@ -506,8 +683,13 @@ def trousers():
     def edges(bm):
         snap(bm, lambda co: co.z < 0.4, lambda co: Vector((co.x, co.y, 0.34)))
 
+    return keep, edges
+
+
+def trousers():
+    keep, edges = legs_cut()
     # (slimmer up under the coat, where they'd only push through its hem)
-    ob = shell("trousers", keep, smooth=10, thick=lambda co: 0.032 if co.z < 0.72 else 0.008, subdiv=1, edges=edges)
+    ob = shell("legs_quilted", keep, smooth=10, thick=lambda co: 0.032 if co.z < 0.72 else 0.008, subdiv=1, edges=edges)
 
     def quilt(co, n):
         ring = abs(((co.z / 0.055) % 1.0) - 0.5) * 2
@@ -519,8 +701,60 @@ def trousers():
     return ob
 
 
-def boots():
-    top = 0.44
+def breeches():
+    """Galife: wool, ballooning out at the side of the thigh, tight from the knee into the boot."""
+    keep, edges = legs_cut()
+    ob = shell("legs_breeches", keep, smooth=10, thick=lambda co: 0.02 if co.z < 0.72 else 0.008, subdiv=1, edges=edges)
+    knee_z = head_of("LeftLeg").z
+
+    def flare(co, n):
+        side = 1 if co.x > 0 else -1
+        out = max(0.0, n.x * side + 0.15 * -n.y)
+        bulge = smooth_band(co.z - (knee_z + 0.27), 0.2) * 0.055 * out**1.4
+        crease = smooth_band(co.z - knee_z, 0.05) * 0.004 * math.sin(co.x * 120 + co.y * 80)
+        return bulge + crease + noise(co, 13) * 0.0016
+
+    displace(ob, flare)
+    paint_obj(ob, lambda co, n: (0.0, "trousers"))
+    return ob
+
+
+def canvas_trousers():
+    """Work trousers: canvas, straight, wrinkled behind the knee, a patch sewn on each knee."""
+    keep, edges = legs_cut()
+    ob = shell("legs_canvas", keep, smooth=10, thick=lambda co: 0.022 if co.z < 0.72 else 0.008, subdiv=1, edges=edges)
+    knee_z = head_of("LeftLeg").z
+
+    def wrinkles(co, n):
+        behind = max(0.0, n.y)
+        return smooth_band(co.z - knee_z, 0.09) * 0.006 * behind * math.sin(co.z * 160) + noise(co, 9) * 0.003 + noise(co, 31) * 0.0012
+
+    displace(ob, wrinkles)
+    paint_obj(ob, lambda co, n: (0.0, "trousers"))
+    return ob
+
+
+def knee_patches(sf):
+    b = Build()
+    for sx in (-1, 1):
+        k = head_of("LeftLeg" if sx > 0 else "RightLeg")
+        hit = sf.ray_cast(Vector((k.x, -0.6, k.z + 0.02)), Vector((0, 1, 0)))
+        if hit[0] is not None:
+            rounded_box(b, hit[0] + hit[1] * 0.003, (0.1, 0.012, 0.12), "canvas", rot=hit[1].to_track_quat("-Y", "Z").to_matrix())
+    return b.done("knee_patches")
+
+
+def long_johns():
+    keep, edges = legs_cut()
+    ob = shell("base_legs", keep, smooth=6, thick=lambda co: 0.005, subdiv=1, edges=edges)
+    displace(ob, lambda co, n: noise(co, 20) * 0.001)
+    paint_obj(ob, lambda co, n: (0.0, "wool"))
+    return ob
+
+
+def boot(name, top, thick, smooth, rim, mat, relief):
+    """A boot cut from the shin and foot up to `top`, `thick(co)` out, smoothed `smooth` times; `rim`
+    (grow, rise) per ring at the shaft's top; `mat(co)` paints it, `relief(co, n)` moves it."""
 
     def keep(co, b):
         return (b in {"LeftLeg", "RightLeg"} and co.z < top) or b in FEET
@@ -531,27 +765,84 @@ def boots():
     def extra(bm):
         for vs, c in loops(bm):
             if c.z > top - 0.05:
-                # the shaft's rim, a little loose round the trousers
-                hang(bm, vs, c, 1, lambda co, c, k: Vector((c.x + (co.x - c.x) * 1.12, c.y + (co.y - c.y) * 1.12, co.z + 0.01)))
+                hang(bm, vs, c, len(rim), lambda co, c, k: Vector((c.x + (co.x - c.x) * rim[k][0], c.y + (co.y - c.y) * rim[k][0], co.z + rim[k][1])))
         for v in bm.verts:
-            # the sole flat on the ground, a heel
+            # the sole flat on the ground
             if v.co.z < 0.018:
                 v.co.z = 0.0
 
-    # (the shaft wide enough to take the quilted trousers tucked in)
-    ob = shell("boots", keep, smooth=14, thick=lambda co: 0.016 + 0.018 * smooth_band(co.z - top, 0.3), extra=extra, subdiv=1, edges=edges)
-    displace(ob, lambda co, n: smooth_band(co.z - 0.16, 0.05) * 0.004 * math.sin(co.y * 160 + co.x * 90) + noise(co, 14) * 0.0012)
-    paint_obj(ob, lambda co, n: (0.0, "rubber" if co.z < 0.02 else "leather"))
+    ob = shell(name, keep, smooth=smooth, thick=thick, extra=extra, subdiv=1, edges=edges)
+    displace(ob, relief)
+    paint_obj(ob, lambda co, n: (0.0, mat(co)))
     return ob
 
 
-def mittens():
-    wrists = (head_of("LeftHand"), head_of("RightHand"))
+def boots():
+    # kirza: the shaft wide enough to take the quilted trousers tucked in, a little loose at the rim,
+    # creased at the ankle
+    top = 0.44
+    return boot(
+        "feet_kirza",
+        top,
+        lambda co: 0.016 + 0.018 * smooth_band(co.z - top, 0.3),
+        14,
+        [(1.12, 0.01)],
+        lambda co: "rubber" if co.z < 0.02 else "leather",
+        lambda co, n: smooth_band(co.z - 0.16, 0.05) * 0.004 * math.sin(co.y * 160 + co.x * 90) + noise(co, 14) * 0.0012,
+    )
+
+
+def valenki():
+    # felt to the knee, shapeless, rubber galoshes over the foot
+    top = 0.5
+    return boot(
+        "feet_valenki",
+        top,
+        lambda co: 0.024 + 0.014 * smooth_band(co.z - top, 0.32),
+        24,
+        [(1.04, 0.006)],
+        lambda co: "rubber" if co.z < 0.045 else "felt",
+        lambda co, n: noise(co, 45) * 0.0016 + noise(co, 8) * 0.004 + smooth_band(co.z - 0.2, 0.06) * 0.004 * math.sin(co.y * 120),
+    )
+
+
+def unty():
+    # hide boots, a fur rim turned out at the top, a band of beadwork round the shaft
+    top = 0.42
+    return boot(
+        "feet_unty",
+        top,
+        lambda co: 0.02 + 0.012 * smooth_band(co.z - top, 0.3),
+        18,
+        [(1.16, 0.012), (1.1, 0.022)],
+        lambda co: "fur" if co.z > top - 0.004 else "leather" if co.z < 0.02 else "scarf" if abs(co.z - 0.31) < 0.011 else "suede",
+        lambda co, n: (noise(co, 70) * 0.004 + 0.003 if co.z > top - 0.004 else 0.0) + noise(co, 12) * 0.0018,
+    )
+
+
+def socks():
+    top = 0.46
 
     def keep(co, b):
-        return b in HANDS or (b in {"LeftForeArm", "RightForeArm"} and min((co - w).length for w in wrists) < 0.05)
+        return (b in {"LeftLeg", "RightLeg"} and co.z < top) or b in FEET
 
-    ob = shell("mittens", keep, smooth=30, thick=lambda co: 0.011, subdiv=1)
+    def edges(bm):
+        snap(bm, lambda co: co.z > top - 0.06, lambda co: Vector((co.x, co.y, top)))
+
+    ob = shell("base_feet", keep, smooth=10, thick=lambda co: 0.006, subdiv=1, edges=edges)
+    displace(ob, lambda co, n: noise(co, 40) * 0.001 + math.sin(co.z * 300) * 0.0006 * smooth_band(co.z - (top - 0.03), 0.03))
+    paint_obj(ob, lambda co, n: (0.0, "wool"))
+    return ob
+
+
+WRISTS = (head_of("LeftHand"), head_of("RightHand"))
+
+
+def mittens():
+    def keep(co, b):
+        return b in HANDS or (b in {"LeftForeArm", "RightForeArm"} and min((co - w).length for w in WRISTS) < 0.05)
+
+    ob = shell("hands_mittens", keep, smooth=30, thick=lambda co: 0.011, subdiv=1)
 
     def mat(co, n):
         # the palm in leather, the back knitted
@@ -560,6 +851,36 @@ def mittens():
         return (0.0, "leather" if n.dot(palm) < -0.2 else "wool")
 
     paint_obj(ob, mat)
+    return ob
+
+
+def gauntlets():
+    """Leather mitts with a long cuff flaring over the sleeve, fur at its rim."""
+    reach = 0.15
+
+    def up(co):
+        """How far up the forearm from the wrist, 0..1 of the cuff."""
+        return max(0.0, min(1.0, -wrist_t(co)[0] / reach))
+
+    def keep(co, b):
+        return b in HANDS or (b in {"LeftForeArm", "RightForeArm"} and min((co - w).length for w in WRISTS) < reach + 0.03)
+
+    def extra(bm):
+        for vs, c in loops(bm):
+            hang(bm, vs, c, 1, lambda co, c, k: c + (co - c) * 1.1 + (c - Vector((math.copysign(WRISTS[0].x, c.x), WRISTS[0].y, WRISTS[0].z))).normalized() * 0.012)
+
+    ob = shell("hands_gauntlets", keep, smooth=30, thick=lambda co: 0.013 + 0.03 * up(co) ** 1.5, extra=extra, subdiv=1)
+    displace(ob, lambda co, n: (noise(co, 70) * 0.004 if up(co) > 0.92 else 0.0) + smooth_band(up(co) - 0.2, 0.15) * 0.003 * math.sin(co.z * 200))
+    paint_obj(ob, lambda co, n: (0.15 * up(co), "fur" if up(co) > 0.92 else "leather"))
+    return ob
+
+
+def bare_hands():
+    def keep(co, b):
+        return b in HANDS or (b in {"LeftForeArm", "RightForeArm"} and min((co - w).length for w in WRISTS) < 0.04)
+
+    ob = shell("base_hands", keep, smooth=0, thick=lambda co: 0.0008, subdiv=1)
+    paint_obj(ob, lambda co, n: (0.0, "skin"))
     return ob
 
 
@@ -607,19 +928,75 @@ HEAD_C = Vector((0, sum(p.y for p in HEAD) / len(HEAD), HEAD_TOP - HEAD_HALF * 1
 FIT_HEAD = Matrix.Translation(HEAD_C) @ Matrix.Scale((HEAD_HALF + 0.007) / 0.1, 4) @ Matrix.Translation((0, 0, -1.715))
 
 
+# (the ushanka is a size up on the head: a fur hat is big, and its fur stands off it)
+U_FIT = Matrix.Translation(HEAD_C) @ Matrix.Scale(1.12, 4) @ Matrix.Translation(-HEAD_C) @ FIT_HEAD
+# its flaps' hinges, each on the outer top edge (the side flaps fold up about the front-back axis,
+# the back one about the left-right), fitted to him
+FLAPS = {
+    "flap_l": (U_FIT @ Vector((0.15, 0.005, 1.75)), Vector((0, -1, 0))),
+    "flap_r": (U_FIT @ Vector((-0.15, 0.005, 1.75)), Vector((0, -1, 0))),
+    "flap_b": (U_FIT @ Vector((0, 0.127, 1.755)), Vector((1, 0, 0))),
+}
+
+
 def ushanka():
+    """The crown and the front brim; the side and back flaps apart (each rides its own bone, down in
+    the cold, tied up in the warm); the ties apart too (shown only while the flaps are down)."""
+    fur = lambda ob: displace(ob, lambda co, n: noise(co, 60) * 0.006 + noise(co, 23) * 0.004 + noise(co, 140) * 0.0025)  # noqa: E731
     b = Build()
-    fur_sway = lambda co: max(0.0, (1.74 - co.z) / 0.16) * 0.55
     b.lathe([(0.02, 1.885), (0.075, 1.875), (0.112, 1.84), (0.126, 1.795), (0.128, 1.765)], 24, "fur", centre=(0, 0.004))
     b.lathe([(0.134, 1.8), (0.146, 1.785), (0.148, 1.76), (0.142, 1.74)], 28, "fur", 0.02, centre=(0, 0.004))
     rounded_box(b, (0, -0.128, 1.808), (0.21, 0.035, 0.085), "fur", 0.02, Matrix.Rotation(math.radians(-12), 3, "X"))
+    crown = b.done("hat_ushanka", fit=U_FIT)
+    fur(crown)
+    flaps = []
+    for name, c, s in (("flap_l", (0.133, 0.005, 1.68), (0.034, 0.125, 0.14)), ("flap_r", (-0.133, 0.005, 1.68), (0.034, 0.125, 0.14)), ("flap_b", (0, 0.11, 1.705), (0.2, 0.034, 0.1))):
+        b = Build()
+        rounded_box(b, c, s, "fur", 0.15)
+        ob = b.done(name, fit=U_FIT)
+        fur(ob)
+        flaps.append(ob)
+    b = Build()
     for sx in (-1, 1):
-        rounded_box(b, (sx * 0.133, 0.005, 1.68), (0.034, 0.125, 0.14), "fur", fur_sway)
         b.tube([(sx * 0.14, -0.02, 1.615), (sx * 0.143, -0.03, 1.55), (sx * 0.14, -0.025, 1.49)], 0.004, 4, "rope", lambda co: 0.5 + (1.6 - co.z) * 4)
-    rounded_box(b, (0, 0.11, 1.705), (0.2, 0.034, 0.1), "fur", fur_sway)
-    # (a size up on the head: a fur hat is big, and its fur stands off it)
-    ob = b.done("hat_ushanka", fit=Matrix.Translation(HEAD_C) @ Matrix.Scale(1.12, 4) @ Matrix.Translation(-HEAD_C) @ FIT_HEAD)
-    displace(ob, lambda co, n: noise(co, 60) * 0.006 + noise(co, 23) * 0.004 + noise(co, 140) * 0.0025)
+    ties = b.done("hat_ushanka_ties", fit=U_FIT)
+    return [crown] + flaps, ties
+
+
+def knit_cap():
+    """A knitted cap rolled up at the brim, ribbed, a bobble on top: snug enough for goggles."""
+    b = Build()
+    b.lathe([(0.0, 1.872), (0.055, 1.866), (0.1, 1.84), (0.126, 1.8), (0.134, 1.765), (0.134, 1.74)], 32, "scarf", centre=(0, 0.004))
+    b.lathe([(0.134, 1.712), (0.143, 1.718), (0.146, 1.742), (0.144, 1.77), (0.135, 1.776)], 32, "scarf", centre=(0, 0.004), caps=False)
+    b.sphere((0, 0.004, 1.895), 0.034, "scarf", 0.25, segs=12)
+    ob = b.done("hat_knit", fit=FIT_HEAD)
+
+    def ribs(co, n):
+        a = math.atan2(co.y - HEAD_C.y, co.x - HEAD_C.x)
+        if co.z > HEAD_C.z + 0.165:
+            # the bobble's yarn
+            return noise(co, 160) * 0.003 + noise(co, 60) * 0.002
+        return math.sin(a * 56) * 0.0011 + noise(co, 50) * 0.0009
+
+    displace(ob, ribs)
+    return ob
+
+
+def steel_helmet():
+    """Army steel: a deep dome flaring at the rim, three rivets for the liner, a leather chin strap."""
+    b = Build()
+    dome = [(0.0, 1.905), (0.062, 1.897), (0.102, 1.87), (0.13, 1.83), (0.143, 1.783), (0.149, 1.745), (0.153, 1.716), (0.163, 1.701), (0.168, 1.697)]
+    b.lathe(dome, 36, "paint", centre=(0, 0.008), squash=(0.95, 1.05), caps=False)
+    for a in (0, math.tau / 3, 2 * math.tau / 3):
+        p = Vector((math.sin(a) * 0.141 * 0.95, 0.008 - math.cos(a) * 0.141 * 1.05, 1.79))
+        b.sphere(p, 0.006, "paint", segs=8)
+    for sx in (-1, 1):
+        b.tube([(sx * 0.142, 0.0, 1.71), (sx * 0.12, -0.035, 1.62), (sx * 0.06, -0.075, 1.565), (0, -0.085, 1.555)], 0.009, 5, "leather", 0.15, flat=0.25)
+    ob = b.done("hat_helmet", fit=FIT_HEAD)
+    sol = ob.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = 0.006
+    apply_mods(ob)
+    displace(ob, lambda co, n: noise(co, 25) * 0.0008)
     return ob
 
 
@@ -722,7 +1099,7 @@ def ring_on(surface, z, lift, n=48):
     return pts, nrms
 
 
-def belt_and_kit(js):
+def belt_and_kit(js, name="belt", buttons=True):
     b = Build()
     z = WAIST - 0.035
     pts, nrms = ring_on(js, z, 0.006)
@@ -745,14 +1122,14 @@ def belt_and_kit(js):
     path = on(js, [hp + Vector((-0.01, -0.05, 0.1)), (0.17, -0.16, 1.15), (0.07, -0.19, 1.33), (-0.1, -0.15, 1.46), (-0.16, 0.0, SHOULDER_Z + 0.02), (-0.1, 0.15, 1.4), (0.08, 0.17, 1.2), hp + Vector((-0.01, 0.06, 0.1))], 0.007)
     b.tube(path, 0.017, 6, "canvas", 0.03, flat=0.25)
     # the undershirt at the collar's opening, and buttons down the front
-    for k in range(5):
+    for k in range(5 if buttons else 0):
         zz = NECK_Z - 0.1 - k * 0.11
         hit = js.ray_cast(Vector((0, -0.6, zz)), Vector((0, 1, 0)))
         if hit[0] is not None:
             p = hit[0] + Vector((0, -0.004, 0))
             b.lathe([(0.009, 0.003), (0.009, -0.003)], 8, "iron", axis=Matrix.Translation(p) @ Matrix.Rotation(math.pi / 2, 4, "X"))
     b.lathe([(0.062, NECK_Z + 0.03), (0.07, NECK_Z - 0.01), (0.078, NECK_Z - 0.04)], 20, "stripe", centre=(0, head_of("Neck").y))
-    return b.done("belt")
+    return b.done(name)
 
 
 def patch(js):
@@ -789,23 +1166,55 @@ def pack(js):
         b.lathe([(0.083, 0.015), (0.083, -0.015)], 16, "leather", axis=Matrix.Translation((x, 0.225, 1.5)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
     fit = back_fit(js)
     bmesh.ops.transform(b.bm, matrix=fit, verts=b.bm.verts, space=Matrix.Identity(4))
-    # the shoulder straps, laid on the jacket: over the shoulders, down the chest, under the arms
+    straps(b, js, fit)
+    return b.done("back_pack")
+
+
+def straps(b, js, fit, top=1.43, bottom=1.0):
+    """The shoulder straps, laid on the jacket: over the shoulders, down the chest, under the arms."""
+    sh = head_of("LeftArm")
     for sx in (-1, 1):
-        sh = head_of("LeftArm")
-        path = [
-            fit @ Vector((sx * 0.1, 0.12, 1.43)),
-            Vector((sx * sh.x * 0.62, 0.02, SHOULDER_Z + 0.06)),
-            Vector((sx * sh.x * 0.66, -0.12, SHOULDER_Z - 0.06)),
-            Vector((sx * sh.x * 0.72, -0.17, SHOULDER_Z - 0.2)),
-            Vector((sx * sh.x * 0.88, -0.12, SHOULDER_Z - 0.38)),
-            Vector((sx * sh.x * 0.95, 0.0, SHOULDER_Z - 0.47)),
-            fit @ Vector((sx * 0.15, 0.1, 1.0)),
-        ]
-        path = on(js, path[1:-1], 0.009)
-        path = [fit @ Vector((sx * 0.1, 0.12, 1.43))] + path + [fit @ Vector((sx * 0.15, 0.1, 1.0))]
+        path = on(
+            js,
+            [
+                Vector((sx * sh.x * 0.62, 0.02, SHOULDER_Z + 0.06)),
+                Vector((sx * sh.x * 0.66, -0.12, SHOULDER_Z - 0.06)),
+                Vector((sx * sh.x * 0.72, -0.17, SHOULDER_Z - 0.2)),
+                Vector((sx * sh.x * 0.88, -0.12, SHOULDER_Z - 0.38)),
+                Vector((sx * sh.x * 0.95, 0.0, SHOULDER_Z - 0.47)),
+            ],
+            # (laid on the quilted coat, high enough to clear the sheepskin one)
+            0.015,
+        )
+        path = [fit @ Vector((sx * 0.1, 0.12, top))] + path + [fit @ Vector((sx * 0.15, 0.1, bottom))]
         b.tube(path, 0.022, 6, "leather", 0.0, flat=0.2)
         b.box(path[3] + Vector((0, -0.006, 0)), (0.042, 0.01, 0.03), "iron")
-    return b.done("back_pack")
+
+
+def frame_pack(js):
+    """An alder frame lashed with rope: a tall canvas bag on it, a tent rolled across the top, a
+    kettle hanging at the side."""
+    b = Build()
+    for sx in (-1, 1):
+        b.tube([(sx * 0.16, 0.12, 0.86), (sx * 0.165, 0.16, 1.3), (sx * 0.15, 0.15, 1.78)], [0.016, 0.015, 0.013], 7, "wood")
+    for z in (0.92, 1.4, 1.72):
+        b.tube([(-0.17, 0.15, z), (0.17, 0.15, z)], 0.012, 6, "wood")
+    rounded_box(b, (0, 0.29, 1.22), (0.38, 0.25, 0.6), "canvas", 0.03)
+    rounded_box(b, (0, 0.3, 1.5), (0.36, 0.25, 0.1), "canvas", 0.06, Matrix.Rotation(math.radians(-5), 3, "X"))
+    for z in (1.04, 1.36):
+        b.tube([(-0.2, 0.17, z), (-0.2, 0.42, z), (0.2, 0.42, z), (0.2, 0.17, z)], 0.006, 4, "rope", 0.02)
+    ax = Matrix.Translation((0, 0.26, 1.64)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+    b.lathe([(0.0, 0.33), (0.08, 0.325), (0.095, 0.3), (0.098, -0.3), (0.08, -0.325), (0.0, -0.33)], 18, "canvas", 0.04, axis=ax)
+    for x in (-0.2, 0.2):
+        b.lathe([(0.102, 0.012), (0.102, -0.012)], 18, "rope", axis=Matrix.Translation((x, 0.26, 1.64)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    # the kettle, on a wire bail at his right
+    kx, ky, kz = -0.25, 0.3, 1.0
+    b.lathe([(0.0, kz - 0.06), (0.06, kz - 0.058), (0.065, kz - 0.03), (0.062, kz + 0.04), (0.056, kz + 0.05)], 16, "iron", 0.5, centre=(kx, ky), caps=False)
+    b.tube([(kx - 0.055, ky, kz + 0.045), (kx, ky, kz + 0.11), (kx + 0.055, ky, kz + 0.045)], 0.0025, 4, "iron", 0.6)
+    fit = back_fit(js)
+    bmesh.ops.transform(b.bm, matrix=fit, verts=b.bm.verts, space=Matrix.Identity(4))
+    straps(b, js, fit, top=1.45, bottom=0.94)
+    return b.done("back_frame")
 
 
 def sack(js):
@@ -817,7 +1226,7 @@ def sack(js):
     bmesh.ops.transform(b.bm, matrix=fit, verts=b.bm.verts, space=Matrix.Identity(4))
     for sx in (-1, 1):
         sh = head_of("LeftArm")
-        path = on(js, [Vector((sx * sh.x * 0.55, 0.04, SHOULDER_Z + 0.06)), Vector((sx * sh.x * 0.68, -0.13, SHOULDER_Z - 0.08)), Vector((sx * sh.x * 0.9, -0.12, SHOULDER_Z - 0.35)), Vector((sx * sh.x * 0.9, 0.05, SHOULDER_Z - 0.48))], 0.006)
+        path = on(js, [Vector((sx * sh.x * 0.55, 0.04, SHOULDER_Z + 0.06)), Vector((sx * sh.x * 0.68, -0.13, SHOULDER_Z - 0.08)), Vector((sx * sh.x * 0.9, -0.12, SHOULDER_Z - 0.35)), Vector((sx * sh.x * 0.9, 0.05, SHOULDER_Z - 0.48))], 0.013)
         b.tube([fit @ Vector((sx * 0.02, 0.2, 1.38))] + path + [fit @ Vector((sx * 0.06, 0.2, 1.06))], 0.008, 5, "rope", 0.0)
     ob = b.done("back_sack")
     displace(ob, lambda co, n: noise(co, 18) * 0.006)
@@ -873,11 +1282,12 @@ def axe(js):
 
 # the lantern's grip: in the right mitten, below the hand's bone
 GRIP = head_of("RightHand").lerp(tail_of("RightHandFinger1") if "RightHandFinger1" in BONES else tail_of("RightHand"), 0.45) + Vector((0, 0, -0.035))
+# and in the left (the other hand can carry it)
+GRIP_L = head_of("LeftHand").lerp(tail_of("LeftHandFinger1") if "LeftHandFinger1" in BONES else tail_of("LeftHand"), 0.45) + Vector((0, 0, -0.035))
 
 
-def lantern():
+def lantern(g=GRIP, name="hand_lantern"):
     b = Build()
-    g = GRIP
     c = (g.x, g.y)
     top = g.z - 0.02
     pts = [(g.x + math.sin(a) * 0.07, g.y, top - (1 - math.cos(a)) * 0.07) for a in [(-1.2 + i * 0.2) for i in range(13)]]
@@ -897,7 +1307,33 @@ def lantern():
         b.tube([(g.x + sx * 0.058, g.y, z0 - 0.012), (g.x + sx * 0.068, g.y, gz - 0.06), (g.x + sx * 0.062, g.y, gz - 0.12)], 0.006, 6, "iron")
     tz = gz - 0.112
     b.lathe([(0.04, tz), (0.064, tz - 0.012), (0.068, tz - 0.035), (0.06, tz - 0.05), (0.0, tz - 0.052)], 20, "brass", centre=c)
-    return b.done("hand_lantern")
+    return b.done(name)
+
+
+# --- small things, never worn: drawn for their pictures in the inventory ---------------------------------
+def matches():
+    b = Build()
+    rounded_box(b, (0, 0, 0), (0.052, 0.036, 0.016), "wood", cuts=2)
+    rounded_box(b, (0, 0.0, 0.0085), (0.046, 0.03, 0.002), "canvas", cuts=1)
+    for sx in (-1, 1):
+        b.box((sx * 0.0262, 0, 0), (0.002, 0.03, 0.012), "rubber")
+    return b.done("item_matches")
+
+
+def compass():
+    b = Build()
+    b.lathe([(0.0, 0.0), (0.026, 0.0), (0.028, 0.004), (0.028, 0.012), (0.024, 0.014)], 24, "brass")
+    b.lathe([(0.023, 0.0135), (0.0, 0.0138)], 24, "lens", caps=False)
+    b.box((0, 0.008, 0.0125), (0.003, 0.016, 0.001), "scarf")
+    b.lathe([(0.005, 0.0), (0.005, 0.008)], 8, "brass", axis=Matrix.Translation((0, 0.031, 0.007)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+    return b.done("item_compass")
+
+
+def tin():
+    b = Build()
+    b.lathe([(0.0, 0.0), (0.047, 0.0), (0.05, 0.004), (0.048, 0.008), (0.048, 0.062), (0.05, 0.066), (0.047, 0.07), (0.0, 0.07)], 28, "iron")
+    b.lathe([(0.0487, 0.016), (0.0487, 0.055)], 28, "scarf", caps=False)
+    return b.done("item_tin")
 
 
 # --- skinning ----------------------------------------------------------------------------------------
@@ -934,49 +1370,105 @@ def attach(ob):
 
 
 # --- build everything ----------------------------------------------------------------------------
-J = jacket()
+# (the bones made below, known now so what's skinned like a coat takes its skirt's weights too)
+BONE_SET.update([n for n, _ in SKIRT] + list(FLAPS) + ["lantern", "lantern_l"])
+J = telogreika()
 js = surface_of(J)
+T = tulup()
+A = anorak()
+asf = surface_of(A)
+Q = canvas_trousers()
+hat, ties = ushanka()
 parts = {
-    "body": [J, trousers(), boots(), mittens(), balaclava(), eyes(), belt_and_kit(js), patch(js)],
-    "hat_ushanka": [ushanka()],
+    "head": [balaclava(), eyes()],
+    "coat_telogreika": [J, belt_and_kit(js), patch(js)],
+    "coat_tulup": [T, belt_and_kit(surface_of(T), "belt_tulup")],
+    "coat_anorak": [A, belt_and_kit(asf, "belt_anorak", buttons=False), anorak_kit(asf)],
+    "base_top": [telnyashka()],
+    "legs_quilted": [trousers()],
+    "legs_breeches": [breeches()],
+    "legs_canvas": [Q, knee_patches(surface_of(Q))],
+    "base_legs": [long_johns()],
+    "feet_kirza": [boots()],
+    "feet_valenki": [valenki()],
+    "feet_unty": [unty()],
+    "base_feet": [socks()],
+    "hands_mittens": [mittens()],
+    "hands_gauntlets": [gauntlets()],
+    "base_hands": [bare_hands()],
+    "hat_ushanka": hat,
+    "hat_ushanka_ties": [ties],
     "hat_hood": [hood()],
     "hat_tankist": [tankist()],
+    "hat_knit": [knit_cap()],
+    "hat_helmet": [steel_helmet()],
     "face_scarf": [scarf()],
     "face_mask": [gasmask()],
     "eyes_goggles": [goggles()],
     "back_pack": [pack(js)],
     "back_sack": [sack(js)],
+    "back_frame": [frame_pack(js)],
     "slung_rifle": [rifle(js)],
     "slung_axe": [axe(js)],
     "hand_lantern": [lantern()],
+    "hand_lantern_l": [lantern(GRIP_L, "hand_lantern_l")],
+    "item_matches": [matches()],
+    "item_compass": [compass()],
+    "item_tin": [tin()],
 }
-# skins: garments cut from him keep his; what lies on the jacket takes the jacket's; the rest rides
+# skins: garments cut from him keep his; what lies on a garment takes that garment's; the rest rides
 # one bone
-bala = parts["body"][4]
-for o in parts["body"][6:]:
-    skin_like(o, J)
-for n in ("hat_ushanka", "hat_tankist", "face_mask", "eyes_goggles"):
+bala = parts["head"][0]
+for n in ("coat_telogreika", "coat_tulup", "coat_anorak", "legs_canvas"):
+    for o in parts[n][1:]:
+        skin_like(o, parts[n][0])
+for n in ("hat_tankist", "hat_knit", "hat_helmet", "face_mask", "eyes_goggles"):
     rigid(parts[n][0], "Head")
+rigid(hat[0], "Head")
+for o, n in zip(hat[1:], FLAPS):
+    rigid(o, n)
+# (the ties hang from the side flaps' bottoms)
+skin_like(ties, *hat[1:3])
 for n in ("hat_hood", "face_scarf"):
     skin_like(parts[n][0], J, bala)
-for n in ("back_pack", "back_sack"):
+for n in ("back_pack", "back_sack", "back_frame"):
     skin_like(parts[n][0], J)
 # (the guns ride the chest, not the arms they hang near)
 for n in ("slung_rifle", "slung_axe"):
     rigid(parts[n][0], "Spine1")
+for n in ("item_matches", "item_compass", "item_tin"):
+    rigid(parts[n][0], "Hips")
 
-# the lantern on its own bone, hanging from the grip
+# the bones of their own: each lantern hanging from its grip, the hat's flaps on their hinges, the
+# skirt's four round the hips (each bone's z along the axis the game turns it about)
 bpy.context.view_layer.objects.active = rig
 rig.select_set(True)
 bpy.ops.object.mode_set(mode="EDIT")
-eb = rig.data.edit_bones.new("lantern")
-eb.head, eb.tail = GRIP, GRIP + Vector((0, 0, -0.3))
-eb.parent = rig.data.edit_bones["RightHand"]
+
+
+def new_bone(name, head, tail, parent, z=None):
+    eb = rig.data.edit_bones.new(name)
+    eb.head, eb.tail = head, tail
+    eb.parent = rig.data.edit_bones[parent]
+    if z is not None:
+        eb.align_roll(z)
+    BONES[name] = (head.copy(), tail.copy())
+
+
+new_bone("lantern", GRIP, GRIP + Vector((0, 0, -0.3)), "RightHand")
+new_bone("lantern_l", GRIP_L, GRIP_L + Vector((0, 0, -0.3)), "LeftHand")
+for n, (hinge, axis) in FLAPS.items():
+    new_bone(n, hinge, hinge + Vector((0, 0, -0.12)), "Head", axis)
+hem = [v.co for v in J.data.vertices if abs(v.co.z - HEM0) < 0.01]
+reach = sum(Vector((p.x - HIPS.x, p.y - HIPS.y, 0)).length for p in hem) / max(1, len(hem))
+for n, a in SKIRT:
+    way = Vector((math.cos(a), math.sin(a), 0))
+    h = Vector((HIPS.x, HIPS.y, HEM0)) + way * reach * 0.85
+    new_bone(n, h, h + Vector((0, 0, -0.3)), "Hips", Vector((-way.y, way.x, 0)))
 bpy.ops.object.mode_set(mode="OBJECT")
 rig.select_set(False)
-BONES["lantern"] = (GRIP.copy(), GRIP + Vector((0, 0, -0.3)))
-BONE_SET.add("lantern")
 rigid(parts["hand_lantern"][0], "lantern")
+rigid(parts["hand_lantern_l"][0], "lantern_l")
 
 # --- ambient occlusion, cast from each vertex (b), each piece with the body round it ---------------
 # (rays from each vertex over the hemisphere its normal faces, out to a hand's breadth: how much of
@@ -1025,12 +1517,26 @@ def cast_ao(ob, tree, reach=0.09):
         col.data[i].color = (c[0], c[1], max(0.2, min(1.0, s)), 1.0)
 
 
-body = parts["body"]
-body_tree = occluders(body)
+# each piece is shaded by a whole outfit round it (the quilted coat, trousers, kirza, mittens and the
+# head), less whatever it takes the place of: a coat doesn't shadow the coat it swaps for
+REF = {"head": parts["head"], "coat": parts["coat_telogreika"], "legs": parts["legs_quilted"], "feet": parts["feet_kirza"], "hands": parts["hands_mittens"]}
+
+
+def slot_of(name):
+    for s in ("coat", "legs", "feet", "hands"):
+        if name.startswith(s + "_") or name == {"coat": "base_top", "legs": "base_legs", "feet": "base_feet", "hands": "base_hands"}[s]:
+            return s
+    return "head" if name == "head" else None
+
+
 for name, ps in parts.items():
+    if name.startswith("item_"):
+        tree = occluders(ps)
+    else:
+        s = slot_of(name)
+        tree = occluders([o for k, os in REF.items() if k != s for o in os] + ps)
     for o in ps:
-        # (the body alone for the body: gear that comes off mustn't leave its shadow behind)
-        cast_ao(o, body_tree if name == "body" else occluders(body + [o]))
+        cast_ao(o, tree)
 
 # --- join each slot into one mesh, skinned to the rig ----------------------------------------------
 for name, ps in parts.items():

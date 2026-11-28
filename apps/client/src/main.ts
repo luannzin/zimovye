@@ -7,6 +7,19 @@ import * as THREE from "three/webgpu";
 import { randomName, randomSeed } from "@/lib/party";
 import { makeBody } from "./body";
 import { buildWorld } from "./build";
+import {
+  capacity,
+  encode,
+  type Loadout,
+  lanternIn,
+  load,
+  parse,
+  SLOTS,
+  type Slot,
+  starting,
+  windproof,
+  wrapped,
+} from "./gear";
 import { makeColumn } from "./gfx/column";
 import { makeCover, roofs } from "./gfx/cover";
 import { makeFlora } from "./gfx/flora";
@@ -229,6 +242,14 @@ async function boot() {
   const lantern = new THREE.PointLight(0xffb066, 0, 16, 1.6);
   scene.add(lantern);
   let lanternOn = true;
+  // what you wear and carry (gear.ts; filled in with yours once your seed is known, below)
+  let kit: Loadout = { worn: {}, pockets: [], pack: [] };
+  /** Has the lantern in a hand to light. */
+  const holding = () => lanternIn(kit.worn) !== null;
+  /** how much of the cold the clothes keep off, the wind they stop, the load against the limit (body.ts) */
+  let clothed = 0,
+    sealed = 0,
+    burden = 0;
 
   // how deep the snow is under (x, z), 0..1: the mood's snow on ground that's near level, none on
   // the roads (trodden) or under the mine's rock, banked against walls and bare behind them (the
@@ -269,6 +290,13 @@ async function boot() {
     // a stride ahead, where the next step goes
     (dx, dz) => fresh(player.pos.x + dx * 0.6, player.pos.z + dz * 0.6),
     () => trails.depthAt(player.pos.x, player.pos.z),
+    // the wind on the body: its gusts, less in a wall's lee (what shelters you this frame), none
+    // under rock
+    (x, z, out) => {
+      const s = wind.u.speed.value * wind.at(x, z) * mood.u.open.value * (1 - 0.8 * sheltered[1]);
+      out[0] = wind.u.dir.value.x * s;
+      out[1] = wind.u.dir.value.y * s;
+    },
   );
   const stage = makeStage(camera, (x, z) => heightAt(world.ground.height, x, z));
 
@@ -295,6 +323,43 @@ async function boot() {
   // (dev: a camera held at an offset from the body, for looking at it: __game.look)
   const look = { on: false, ang: 0, dist: 2.5, h: 1.4, at: 1.1 };
   const chest = new THREE.Vector3();
+  // the inventory's camera: it comes round in front of you (eased in over half a second) and holds
+  // you in the left quarter of the frame, the panel on the right; it moves to what a slot dresses as
+  // the pointer finds it, and turns round you as you drag
+  const inv = { k: 0, ang: 0.35, zoom: 1, at: 1.0, dist: 3.1, h: 1.25, turn: 0 };
+  // (each glides there on a critically damped spring, Unity's SmoothDamp: it eases out of where it
+  // was and into where it goes, never overshooting, and a change of mind midway stays smooth)
+  const invV = { at: 0, dist: 0, h: 0, turn: 0 };
+  function glide(key: keyof typeof invV, to: number, time: number, dt: number) {
+    const w = 2 / time,
+      x = w * dt,
+      e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = inv[key] - to,
+      t = (invV[key] + w * change) * dt;
+    invV[key] = (invV[key] - w * t) * e;
+    inv[key] = to + (change + t) * e;
+  }
+  const FRAMES: Partial<Record<Slot | "all", [number, number, number, number]>> = {
+    // at (height looked at), distance, camera height, angle round from the front
+    all: [1.0, 3.1, 1.25, 0],
+    head: [1.62, 1.35, 1.68, 0],
+    face: [1.6, 1.2, 1.64, 0],
+    eyes: [1.68, 1.2, 1.74, 0],
+    coat: [1.25, 2.0, 1.4, 0],
+    hands: [1.0, 1.45, 1.15, 0.5],
+    primary: [1.0, 1.45, 1.15, 0.7],
+    secondary: [1.0, 1.45, 1.15, -0.7],
+    legs: [0.75, 1.9, 0.95, 0],
+    feet: [0.28, 1.45, 0.6, 0.15],
+    back: [1.3, 2.1, 1.5, Math.PI],
+    slung: [1.3, 2.2, 1.5, Math.PI - 0.4],
+  };
+  let invFocus: Slot | "all" = "all";
+  const invEye = new THREE.Vector3(),
+    invAt = new THREE.Vector3(),
+    invQ = new THREE.Quaternion(),
+    invM = new THREE.Matrix4(),
+    invSide = new THREE.Vector3();
   const tick = (dt: number, active: boolean) => {
     player.update(dt, active);
     stage.update(dt, player.pos.x, player.pos.y, player.pos.z, player.yaw, player.behind);
@@ -304,13 +369,39 @@ async function boot() {
       camera.position.set(p.x - Math.sin(a) * look.dist, p.y + look.h, p.z - Math.cos(a) * look.dist);
       camera.lookAt(p.x, p.y + look.at, p.z);
     }
+    inv.k += ((ui.get().invOpen ? 1 : 0) - inv.k) * Math.min(1, dt * 6);
+    if (inv.k > 1e-3) {
+      const [at, dist, h, ang] = FRAMES[invFocus] ?? FRAMES.all!;
+      glide("at", at, 0.6, dt);
+      glide("dist", dist * inv.zoom, 0.6, dt);
+      glide("h", h, 0.6, dt);
+      // (the slot's angle round you, the shorter way, a little slower: going round is a longer move)
+      glide("turn", inv.turn + Math.atan2(Math.sin(ang - inv.turn), Math.cos(ang - inv.turn)), 0.8, dt);
+      const want = inv.ang + inv.turn;
+      const p = player.pos,
+        y = p.y - player.sunk;
+      // (as `look`: at no angle, in front of the body)
+      const a = player.yaw + want;
+      invEye.set(p.x - Math.sin(a) * inv.dist, y + inv.h, p.z - Math.cos(a) * inv.dist);
+      invAt.set(p.x, y + inv.at, p.z);
+      // you in the left third: the camera looks past you, to its right
+      invSide.set(-Math.cos(a), 0, Math.sin(a));
+      const fovX = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+      invAt.addScaledVector(invSide, Math.tan(fovX) * inv.dist * 0.52);
+      invM.lookAt(invEye, invAt, camera.up);
+      invQ.setFromRotationMatrix(invM);
+      const s = inv.k * inv.k * (3 - 2 * inv.k);
+      camera.position.lerp(invEye, s);
+      camera.quaternion.slerp(invQ, s);
+    }
     mood.update(camera.position, dt);
     wind.update(dt, mood.u.snowfall.value);
     d.sky();
     warmSnow();
     d.update();
-    // the lens holds the body sharp (its chest; in first person, the eyes: the world past them softens)
-    chest.set(player.pos.x, player.pos.y - player.sunk + 1.3, player.pos.z);
+    // the lens holds the body sharp (its chest; in first person, the eyes: the world past them softens;
+    // in the inventory, what the camera looks at)
+    chest.set(player.pos.x, player.pos.y - player.sunk + (inv.k > 0.5 ? inv.at : 1.3), player.pos.z);
     post.focus = camera.position.distanceTo(chest);
     post.frame();
     lantern.position.set(
@@ -320,7 +411,7 @@ async function boot() {
     );
     // (over the shoulder, the lantern in the body's hand lights the way instead: wanderers.ts)
     lantern.intensity +=
-      ((lanternOn ? 9 * (1 - player.behind) : 0) - lantern.intensity) * Math.min(1, dt * 6);
+      ((lanternOn && holding() ? 9 * (1 - player.behind) : 0) - lantern.intensity) * Math.min(1, dt * 6);
   };
   tick(0, false);
   await renderer.compileAsync(scene, camera);
@@ -440,10 +531,67 @@ async function boot() {
   const me = {
     name: localStorage.getItem("name") || randomName(),
     seed: Number(localStorage.getItem("seed")) || randomSeed(),
+    gear: "",
   };
   localStorage.setItem("name", me.name);
   localStorage.setItem("seed", String(me.seed));
   let lobby: Lobby | null = null;
+  // --- what you wear and carry: kept between visits, a seed's own kit the first time ---
+  kit = parse(localStorage.getItem("kit")) ?? starting(me.seed);
+  function wearKit(next: Loadout) {
+    const was = me.gear;
+    kit = next;
+    clothed = wrapped(kit);
+    sealed = windproof(kit);
+    burden = load(kit) / capacity(kit);
+    me.gear = encode(kit.worn);
+    localStorage.setItem("kit", JSON.stringify(kit));
+    wanderers.wear(kit.worn);
+    ui.set({ kit });
+    if (me.gear !== was) lobby?.rename(me);
+    if (ui.get().invOpen) void paint();
+  }
+  // each piece's picture, drawn the first time it's in the kit (gfx/wanderers.ts)
+  let painting = false;
+  async function paint() {
+    if (painting) return;
+    const have = ui.get().pictures;
+    const all = [...Object.values(kit.worn), ...kit.pockets, ...kit.pack.map((p) => p.item)];
+    const want = all.filter((it) => it && !have[`${it.kind}.${it.tone}`]) as { kind: string; tone: number }[];
+    if (!want.length) return;
+    painting = true;
+    try {
+      const got = await wanderers.portraits(renderer, want);
+      ui.set({ pictures: { ...ui.get().pictures, ...got } });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      painting = false;
+    }
+  }
+  wearKit(kit);
+  ui.actions.kit = wearKit;
+  ui.actions.focus = (slot) => {
+    invFocus = slot ?? "all";
+  };
+  ui.actions.orbit = (dx, dz) => {
+    inv.ang -= dx * 0.008;
+    inv.zoom = Math.min(1.4, Math.max(0.55, inv.zoom * (1 + dz * 0.08)));
+  };
+  ui.actions.inventory = (open) => {
+    if (open === ui.get().invOpen || (open && phase() !== "playing")) return;
+    if (open) {
+      Object.assign(inv, { ang: 0.35, zoom: 1, turn: 0 });
+      Object.assign(invV, { at: 0, dist: 0, h: 0, turn: 0 });
+      invFocus = "all";
+      ui.set({ invOpen: true, mapOpen: false });
+      document.exitPointerLock();
+      void paint();
+    } else {
+      ui.set({ invOpen: false });
+      Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+    }
+  };
   // who was here last time, to say in the feed who came and who went
   let known = new Map<string, string>();
   const party = () => {
@@ -487,7 +635,7 @@ async function boot() {
   const toMenu = () => {
     stage.go(false);
     document.body.classList.remove("playing");
-    ui.set({ phase: "menu", mapOpen: false });
+    ui.set({ phase: "menu", mapOpen: false, invOpen: false });
   };
   ui.actions.enter = () => {
     if (phase() !== "menu") return;
@@ -497,12 +645,19 @@ async function boot() {
     document.body.classList.add("playing");
     ui.set({ phase: "entering", started: true });
   };
+  // (letting go of the pointer goes to the menu, except to use it in the inventory)
   document.addEventListener("pointerlockchange", () => {
-    if (!document.pointerLockElement && phase() !== "menu") toMenu();
+    if (!document.pointerLockElement && phase() !== "menu" && !ui.get().invOpen) toMenu();
   });
   addEventListener("keydown", (e) => {
     const playing = phase() === "playing";
-    if (e.code === "Escape" && phase() !== "menu" && !document.pointerLockElement) toMenu();
+    const open = ui.get().invOpen;
+    if (e.code === "Escape" && phase() !== "menu" && !document.pointerLockElement && !open) toMenu();
+    if (e.code === "KeyI" && playing && !e.repeat) {
+      if (open) ui.actions.closeKit();
+      else ui.actions.inventory(true);
+    }
+    if (open) return;
     const i = Number(e.key) - 1;
     if (playing && i >= 0 && i < VIEWS.length) {
       const p = VIEWS[i];
@@ -510,8 +665,11 @@ async function boot() {
     }
     if (e.code === "KeyH") showStats = !showStats;
     if (e.code === "KeyF" && playing) {
-      lanternOn = !lanternOn;
-      ui.note(lanternOn ? "Lantern lit" : "Lantern out", lanternOn ? "warm" : undefined);
+      if (!holding()) ui.note("No lantern in hand");
+      else {
+        lanternOn = !lanternOn;
+        ui.note(lanternOn ? "Lantern lit" : "Lantern out", lanternOn ? "warm" : undefined);
+      }
     }
     // in play, Tab would walk the focus through the page: there it opens the map
     if (e.code === "Tab" && playing) {
@@ -579,10 +737,13 @@ async function boot() {
       deep: player.deep,
       open: mood.u.open.value,
       cold: mood.u.snowfall.value,
-      lantern: lanternOn,
+      lantern: lanternOn && holding(),
       bad: mood.u.fireflies.value,
       cover: sheltered[0],
       lee: sheltered[1],
+      wrapped: clothed,
+      windproof: sealed,
+      load: burden,
     });
     if (down) {
       body.reset();
@@ -655,7 +816,7 @@ async function boot() {
     // the move into play has landed: the controls are yours
     if (phase() === "entering" && stage.k >= 1) ui.set({ phase: "playing" });
     const playing = phase() === "playing";
-    tick(dt, playing);
+    tick(dt, playing && !ui.get().invOpen);
     // what's over you and upwind of you, for the snow on the coat and the cold
     shelterAt(player.pos.x, player.pos.y - player.sunk, player.pos.z, sheltered);
     if (playing) {
@@ -683,14 +844,25 @@ async function boot() {
     doing.ahead = player.ahead;
     doing.air = !player.grounded && stage.k >= 1;
     doing.deep = player.deep;
-    doing.lit = lanternOn;
+    doing.lit = lanternOn && holding();
     doing.cold = Math.max(0, 1 - body.v.warmth / 0.4);
     doing.pitch = player.pitch;
     doing.spent = Math.max(1 - body.v.stamina, player.running ? 0.6 : 0);
     doing.cover = sheltered[0];
     doing.lee = sheltered[1];
     doing.snow = body.snow;
-    wanderers.self(me.seed, doing, player.behind > 0.3 || stage.k < 0.75);
+    wanderers.self(me.seed, doing, player.behind > 0.3 || stage.k < 0.75 || inv.k > 0.01);
+    // in the inventory, where on the screen each slot dresses you (the hairline from a slot to you)
+    if (inv.k > 0.01) {
+      camera.updateMatrixWorld();
+      for (const { slot } of SLOTS) {
+        const a = ui.live.anchors[slot];
+        if (!wanderers.anchor(slot, at)) continue;
+        at.project(camera);
+        a[0] = ((at.x + 1) / 2) * innerWidth;
+        a[1] = ((1 - at.y) / 2) * innerHeight;
+      }
+    }
     live();
     marksT += dt;
     if (marksT > 0.1) {
@@ -702,7 +874,7 @@ async function boot() {
       sendT += dt;
       if (sendT > 1 / 15) {
         sendT = 0;
-        lobby.send(player.pos.x, player.pos.y, player.pos.z, player.yaw, lanternOn);
+        lobby.send(player.pos.x, player.pos.y, player.pos.z, player.yaw, lanternOn && holding());
       }
     }
     // the cold, seen: frost over the view as the warmth runs out (gone in the menu's shot)
@@ -726,6 +898,10 @@ async function boot() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       __game: {
+        world,
+        get kit() {
+          return kit;
+        },
         player,
         camera,
         mood,
