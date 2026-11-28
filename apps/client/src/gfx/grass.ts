@@ -1,8 +1,11 @@
 // Grass: clumps of curved blades around the camera, after abyssal-garden's kelp. Each blade is a
 // strip that bends along a circular arc (curvature from its seed plus the wind), tapers to a tip,
 // twists a little, and carries a normal that follows the arc and rounds across its width. Clumps sit
-// on a grid that follows the camera in whole cells, so a blade keeps its spot in the world.
-import { HALF, SIZE } from "@zimovye/world";
+// on a grid that follows the camera in whole cells, so a blade keeps its spot in the world, and most
+// cells stand empty: the field grows in tussocks. Every blade is rooted under the snow as deep as it
+// lies (the depth the legs sink to), so the short grass is mostly buried and how much of the tall
+// sedge stands out of it says how deep the going is ahead.
+import { DRIFT, HALF, SIZE, WELL_CELL } from "@zimovye/world";
 import {
   attribute,
   cameraPosition,
@@ -20,6 +23,7 @@ import {
   normalize,
   positionWorld,
   pow,
+  select,
   sin,
   smoothstep,
   texture,
@@ -38,6 +42,8 @@ import type { GroundTex } from "./textures";
 import type { Trails } from "./trails";
 
 const ROWS = 5;
+/** The snow's own depth in metres (as deep as a trench goes at depth 1: trails.ts). */
+const DEEP = 0.42;
 /** the clump lattice's turn off the world axes */
 const TC = Math.cos(0.5),
   TS = Math.sin(0.5);
@@ -138,16 +144,50 @@ export function makeGrass(
   const L = (dx: number, dz: number) => textureLoad(tex.height, ivec2(int(ix.add(dx)), int(iz.add(dz)))).x;
   const ground = mix(mix(L(0, 0), L(1, 0), u0), mix(L(0, 1), L(1, 1), u0), v0);
   const dist = vec2(cx, cz).sub(cameraPosition.xz).length();
-  // under the snow most of the field is buried: it stands through in patches where the drift is thin
-  const thin = smoothstep(
-    0.48,
-    0.72,
-    texture(detail, vec2(cx, cz).div(61)).level(float(0)).y.add(float(1).sub(mood.u.snow).mul(0.8)),
+  // the field grows in tussocks: drifts of clumps with bare snow between, the odd lone stem out in
+  // it; little under the crowns (none on a spruce's needles). One fetch of the noise serves the
+  // tussocks and the blades' length: this runs for every vertex of every clump
+  const patch = texture(detail, vec2(cx, cz).div(23)).level(float(0));
+  const shade = texture(tex.canopy, guv).level(float(0)).x;
+  const tuft = smoothstep(0.5, 0.64, patch.y.mul(0.8).add(patch.z.mul(0.35)).sub(0.08)).max(
+    select(c1.greaterThan(0.985), float(1), float(0)),
   );
+  // (a big spruce's cell in the wells' grid: one load, no well's own)
+  const nearWell = textureLoad(
+    tex.wellGrid,
+    ivec2(int(cx.add(HALF).div(WELL_CELL)), int(cz.add(HALF).div(WELL_CELL))),
+  ).x;
   const keep = smoothstep(reach, reach * 0.62, dist)
     .mul(allowed)
-    .mul(thin)
+    .mul(tuft)
+    .mul(smoothstep(1.1, 0.7, shade))
+    .mul(select(nearWell.greaterThan(0.5), float(0), float(1)))
     .mul(smoothstep(0.2, 0.5, c2.add(allowed.mul(0.5))));
+  // how deep the snow lies here (as main.ts's snowDepth reads it), metres: the bottom of every blade
+  // is under it, so how much of a tall sedge shows is how deep the going is
+  const roadW = g1.y;
+  const depth = mood.u.snow
+    .mul(mood.u.open)
+    .mul(smoothstep(0.75, 0.92, ny))
+    .mul(float(1).sub(roadW))
+    .mul(
+      texture(
+        tex.drift,
+        vec2(cx, cz)
+          .add(HALF + 0.5)
+          .div(SIZE),
+      )
+        .level(float(0))
+        .r.mul(255 / DRIFT),
+    )
+    .min(1)
+    .mul(DEEP);
+  // a third of the clumps are sedge: tall, stiff and pale, standing through snow the grass is under
+  const sedge = select(
+    hash(c2.mul(13.1).add(c1.mul(3.7))).lessThan(g0.y.mul(0.35).add(g0.w.mul(0.15)).add(0.25)),
+    float(1),
+    float(0),
+  );
 
   // --- the blade
   const bi = attribute("blade", "float"),
@@ -160,7 +200,11 @@ export function makeGrass(
   const lod = smoothstep(reach * 0.35, reach * 0.7, dist);
   const shown = keep.mul(float(1).sub(lod.mul(smoothstep(1.5, 2.5, bi))));
   const a = r1.mul(6.2832),
-    rr = r2.sqrt().mul(step * 0.9);
+    // (a sedge tussock grows from one base, its blades fanning out of it)
+    rr = r2
+      .sqrt()
+      .mul(mix(float(step * 0.5), float(step * 1.2), hash(c1.mul(7.7))))
+      .mul(sedge.mul(-0.82).add(1));
   const bx = cx.add(a.cos().mul(rr)),
     bz = cz.add(a.sin().mul(rr));
   // where someone has walked the snow is pressed down (trails.ts): the blades stand in the trench's
@@ -174,18 +218,19 @@ export function makeGrass(
         .div(ny),
     )
     .sub(0.04)
+    .sub(depth)
     .sub(pressed.mul(trails.deepest));
   // a few clumps flower: one stem each, a head at its tip (more in the highlands' meadows)
   const flowerP = g0.w.mul(0.09).add(g0.x.mul(0.035)).add(g0.z.mul(0.02));
   const flower = c2.greaterThan(float(1).sub(flowerP)).and(bi.lessThan(0.5)).select(float(1), float(0));
-  const patchLen = texture(detail, vec2(cx, cz).div(23)).level(float(0)).x.mul(0.9).add(0.55);
-  const len = tall
-    .mul(mix(float(0.5), float(1.15), r3))
-    .mul(patchLen)
-    .mul(flower.mul(0.35).add(1))
-    // the snow's depth hides the bottom of every blade
-    .mul(float(1).sub(mood.u.snow.mul(0.3)))
-    // and where someone has walked, it lies trodden flat
+  const patchLen = patch.x.mul(0.9).add(0.55);
+  const len = mix(
+    tall.mul(mix(float(0.5), float(1.15), r3)).mul(patchLen),
+    mix(float(0.55), float(0.95), r3),
+    sedge,
+  )
+    .mul(flower.mul(0.15).add(1))
+    // where someone has walked, it lies trodden flat
     .mul(float(1).sub(smoothstep(0.01, 0.2, pressed).mul(0.85)))
     .mul(shown);
   // the wind has combed the field: most blades lean its way, a few any way
@@ -194,7 +239,7 @@ export function makeGrass(
     float(0.64).add(r2.sub(0.5).mul(1.6)),
     r1.greaterThan(0.3).select(float(0.75), float(0)),
   );
-  const tilt = r3.mul(0.5).add(0.18);
+  const tilt = r3.mul(0.5).add(mix(float(0.12), float(0.2), sedge));
   const d = vec3(sin(tilt).mul(cos(az)), cos(tilt), sin(tilt).mul(sin(az)));
   const pe = vec3(cos(tilt).mul(cos(az)), sin(tilt).negate(), cos(tilt).mul(sin(az)));
   const sd = vec3(sin(az).negate(), 0, cos(az));
@@ -220,7 +265,8 @@ export function makeGrass(
           .add(0.4),
       ),
     );
-  const ka = max(k.mul(flower.mul(-0.6).add(1)), 0.06),
+  // (sedge is stiff: it bends a third as far)
+  const ka = max(k.mul(flower.mul(-0.6).add(1)).mul(sedge.mul(-0.65).add(1)), 0.06),
     sK = sin(ka.mul(v)),
     cK = cos(ka.mul(v));
   const centre = vec3(bx, by, bz).add(
@@ -236,11 +282,11 @@ export function makeGrass(
   const head = smoothstep(0.78, 0.9, v).mul(float(1).sub(smoothstep(0.97, 1.0, v)));
   // (through deep snow only the thin dry stems stand: a blade's width would read as a dark spike)
   const width = mix(
-    mix(float(0.014), float(0.028), r2)
-      .mul(float(1).sub(mood.u.snow.mul(0.55)))
+    mix(mix(float(0.014), float(0.028), r2).mul(float(1).sub(mood.u.snow.mul(0.55))), float(0.009), sedge)
       .max(dist.mul(0.0011))
       .mul(taper),
-    float(0.008).add(head.mul(0.05)).max(dist.mul(0.0012)),
+    // (a head the width of a thumb: any more and above the snow it reads as a lollipop)
+    float(0.006).add(head.mul(0.022)).max(dist.mul(0.0012)),
     flower,
   ).mul(shown);
   const tw = r1.sub(0.5).mul(1.4).mul(v);
@@ -270,10 +316,11 @@ export function makeGrass(
     vv = varying(v);
   // the field's own colour (shared with the ground under it), a little brighter in the blades
   // (above the snow it's bleached straw, paler the deeper the winter)
+  // (sedge bleached paler still)
   const tint = mix(
-    fieldTint(vec2(cx, cz), g0, detail, true).mul(1.3),
-    vec3(0.3, 0.25, 0.16),
-    mood.u.snow.mul(0.55),
+    mix(fieldTint(vec2(cx, cz), g0, detail, true).mul(1.3), vec3(0.3, 0.25, 0.16), mood.u.snow.mul(0.55)),
+    vec3(0.36, 0.3, 0.19),
+    sedge.mul(0.7),
   );
   const dry = vec3(0.24, 0.2, 0.13);
   const tintV = varying(tint);
@@ -281,7 +328,7 @@ export function makeGrass(
   const fh = hash(c2.mul(31.7));
   const petal = mix(
     mix(vec3(0.42, 0.38, 0.3), vec3(0.26, 0.13, 0.05), smoothstep(0.3, 0.35, fh)),
-    mix(vec3(0.2, 0.15, 0.09), vec3(0.04, 0.035, 0.03), smoothstep(0.85, 0.9, fh)),
+    mix(vec3(0.2, 0.15, 0.09), vec3(0.09, 0.07, 0.05), smoothstep(0.85, 0.9, fh)),
     smoothstep(0.6, 0.65, fh),
   );
   const petalV = varying(petal),
@@ -295,7 +342,7 @@ export function makeGrass(
   // matte: a sky-blue sheen on every blade reads as plastic
   m.roughnessNode = float(0.82);
   // the sky reaches the tips, barely the roots, and less of it under the trees
-  const canopy = varying(texture(tex.canopy, guv).level(float(0)).x);
+  const canopy = varying(shade);
   m.aoNode = vv
     .mul(0.6)
     .add(0.4)

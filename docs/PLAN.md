@@ -52,14 +52,27 @@ The order (November 2026), each step with its gameplay:
    survivor the snow is driven onto the side held to the wind, gathered in the figure's own space
    over half a minute of snowfall so a turn doesn't move it (`gfx/wanderers.ts`). The white side of
    a pole is the compass in a white-out; the dark side is the shelter.
-1. **Trees and ground cover.** Spruces read as stacked tiers, and each pine card's one normal turns
-   the whole up-tilted card white: a "ghost twin" beside the tree (`gfx/flora.ts`, `gfx/shapes.ts`).
-   Want drooping layered boughs with gaps, snow as its own geometry on the boughs, a barked trunk
-   flaring into the snow, LODs and an impostor (`tools/blender/trees.py`); oaks with limbs under the
-   clumps, holding dead brown leaves. Brushing a spruce or a gust drops snow off a bough, which springs
-   up bare. Grass and sedge in random clumps, mostly buried: how much shows tells how deep the snow
-   ahead is (`gfx/grass.ts`). Tree wells (world, `snowDepth`): shallow snow under a big spruce's
-   crown, a deep pit at the trunk; shelter from the fall, and a trap.
+1. **Trees and ground cover.** Done (November 2026). Spruces are built bough by bough in
+   `tools/blender/trees.py`: whorls of drooping boughs, each a run of spray cards overlapping like
+   shingles with sprays hanging off its flanks, dark gaps between the layers, a narrow spire and a
+   leader; the snow lies along every bough as its own lumpy ridge, and in clumps on the branchlets
+   (keyed white in the atlas, shown on the side that faces up). The barked trunk flares into lobes
+   under the snow and sits in its crown's shade. Two levels of detail, then an impostor: each
+   variant baked from eight sides at load (albedo and normal, `gfx/impostor.ts`) and drawn as a
+   camera-facing quad, lit by the scene, fading in by a dither. The pine cards and their white
+   "ghost twin" are gone. Oaks show their limbs under smaller clumps of dead brown oak leaves, held
+   low and inside the crown; their limbs catch little driven snow inside it. Oaks get impostors too.
+   Brushing a spruce's bough, or a hard gust, lets its snow go (`gfx/boughs.ts`): lumps and a
+   curtain of powder (`puffs.shed`), a cascade down the boughs under it, the bough springing up and
+   bouncing, bare until the snowfall lays it back (a texel a bough, read by the spruce shaders). What
+   falls on you is snow on the coat (`body.snow`); a friend pushing through knocks it off too. Tree
+   wells are the world's (`buildWells`, `wellAt`): snow thin under every spruce (thinnest on the lee
+   side), a ridge at the drip line, and round each big spruce a pit to a metre deep, drawn exactly
+   on the snow layer and the ground (`terrain.ts`, `wellDip`). Down in one you're out of the wind
+   (`Shelter`), but its walls are loose snow: they give under a foot and slide you back, so walking
+   out stalls on the steep part and you run or jump out (`player.ts`). The crowns still roof the
+   cover map. Grass grows in tussocks, rooted under the snow as deep as it lies; the sedge stands
+   stiff and pale, and how much of it shows is how deep the going is (`gfx/grass.ts`).
 2. **Survivor cloth and kit.** Done (November 2026): the coat's skirt and the ushanka's flaps on bones
    of their own, swung by the stride and `wind.at` like the lantern; the flaps tie up in the warm and
    down when the cold bites or the snow blows. The body leans into the wind, ducks into a headwind,
@@ -69,9 +82,8 @@ The order (November 2026), each step with its gameplay:
    warmth, windproofing and load that count; the inventory on `I` after Misery's (you on the left, a
    paper doll of what's worn, the pack a grid of cells, meters, a card comparing each thing with what
    it would replace, a menu, quick moves, generated sounds), kept between visits and sent to the
-   others in `hello`. Left: the survivor file grew to
-   12 MB (every variant, cast occlusion): compress it (meshopt) before it ships; finger poses so
-   five-fingered gloves can come.
+   others in `hello`. Left: the survivor file grew to 12 MB (every variant, cast occlusion): compress
+   it (meshopt) before it ships; finger poses so five-fingered gloves can come.
 3. **Buildings.** Eaves, heavy roof snow with a cornice curling over, icicles, chimney smoke, window
    light pooling on the snow; the ostrog's bricks at the right size, its gate beam seated
    (`tools/blender/village.py`, `architecture.py`). A lit window marks shelter at night; smoke only
@@ -108,5 +120,7 @@ The sky is drawn last so its clouds are paid only where it shows; its image-base
 only when the blend of moods has moved.
 
 On a Ryzen 5700U's integrated GPU at 1280x720: Low holds 60; Medium runs 41 to 60 fps across the
-nine viewpoints at its lowest render scale; High 28 to 51. Next for the forest: a third, impostor
-level for far oaks and pines.
+nine viewpoints at its lowest render scale; High 28 to 51. Far oaks and spruces are impostors
+(from 150 m and 90 m on Medium). After step 1 (on the dev machine, Medium, 1280x720, timing each
+viewpoint with the trees shown and hidden): the new trees cost what the old ones did, within the
+noise; not yet timed on the 5700U.

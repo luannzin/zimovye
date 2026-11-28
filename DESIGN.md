@@ -116,8 +116,17 @@ What Elden Ring does, at a browser's budget:
   your lantern; a coat of it chills you, and standing in a wall's lee keeps the wind off. The side
   you held to the wind whitens first, and stays white when you turn.
 - Roads are trodden: grey slush with ruts and the soil showing.
-- Grass is last summer's: straw, rust and reed heads standing out of the snow.
-- Pines keep their dark needles with snow on the upper side; oaks keep their dead brown leaves.
+- Grass is last summer's: straw, rust and reed heads standing out of the snow, in tussocks with bare
+  snow between. Every blade is buried as deep as the snow lies, so the pale sedge is a gauge: tall
+  stems ahead, shallow going; only their tips, deep.
+- Spruces are dark blue-green in drooping layers with dark gaps between them, each bough carrying
+  its own rounded ridge of snow and white on the top of every branchlet, never on the underside;
+  the trunk is dark in its crown's shade. Brush one and its snow comes down on you, the bough
+  springing up bare; a hard gust does the same, high boughs first. Under a spruce the snow is thin
+  and the needles show; round a big one's trunk it falls away into a tree well: out of the wind,
+  and hard to climb out of.
+- Oaks hold their dead leaves in rust-brown clumps, low and inside the crown, the dark limbs showing
+  between them with a line of snow along their tops.
 
 ## HUD: contextual, like GTA VI
 

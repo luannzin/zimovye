@@ -38,11 +38,23 @@ function rayBox(x: number, z: number, dx: number, dz: number, hx: number, hz: nu
   return slab(x, dx, -hx, hx) && slab(z, dz, -hz, hz) ? span[0] : -1;
 }
 
+/** How wide a spruce's crown is at its foot, times its scale (the model's lowest boughs: trees.py). */
+export const CROWN = 3.1;
+
 /**
  * The drifts, one byte a metre (DRIFT is the snow's own depth): banked up against every wall that
- * faces the wind, scoured bare in a strip behind it, and clear under the houses' eaves.
+ * faces the wind, scoured bare in a strip behind it, and clear under the houses' eaves. Under a
+ * spruce the boughs caught the fall, so the snow lies thin there (thinnest on the lee side, where
+ * none was blown in) and thinner still round the trunk; what slid off the bough tips stands in a low
+ * ridge at the drip line.
  */
-export function buildDrift(height: Float32Array, solid: Float32Array, houses: Float32Array, seed: number) {
+export function buildDrift(
+  height: Float32Array,
+  solid: Float32Array,
+  houses: Float32Array,
+  pine: Float32Array,
+  seed: number,
+) {
   const [wx, wz] = prevailing(seed);
   // extra snow on the windward side (in snow depths) and how much is left on the lee (0..1)
   const bank = new Float32Array(SIZE * SIZE),
@@ -127,9 +139,109 @@ export function buildDrift(height: Float32Array, solid: Float32Array, houses: Fl
         keep[k] = 0;
     });
   }
+  for (let i = 0; i < pine.length; i += 5) {
+    const x = pine[i],
+      z = pine[i + 2],
+      rc = CROWN * pine[i + 4];
+    region(x, z, rc + 1.5, (k, px, pz) => {
+      const dx = px - x,
+        dz = pz - z,
+        d = Math.hypot(dx, dz);
+      // the drip line: a ridge a metre wide just past the crown's edge
+      const ridge = 1 - ((d - rc - 0.2) / 0.9) ** 2;
+      if (ridge > 0) bank[k] = Math.max(bank[k], 0.3 * ridge);
+      if (d >= rc) return;
+      // what the wind drove in under the boughs lies on the upwind side
+      const upwind = d > 0.01 ? clamp01(-(dx * wx + dz * wz) / d) : 0;
+      const t = clamp01((d - 0.45 * rc) / (0.55 * rc));
+      const thin = 0.35 + 0.3 * upwind + (0.65 - 0.3 * upwind) * t * t * (3 - 2 * t);
+      // and at the trunk the needles show
+      const left = thin * (0.25 + 0.75 * clamp01((d - 0.4) / 1.2));
+      if (left < keep[k]) keep[k] = left;
+    });
+  }
   const out = new Uint8Array(SIZE * SIZE);
   for (let k = 0; k < out.length; k++) out[k] = Math.min(255, Math.round((1 + bank[k]) * keep[k] * DRIFT));
   return out;
+}
+
+/** Floats per tree well: x, z, how deep its pit is at the trunk (m), how far out its rim is (m). */
+export const WELL = 4;
+/** The well grid: 2 m a cell, each holding the well (index + 1) whose rim is nearest, 0 for none. */
+export const WELL_CELL = 2,
+  WELL_N = SIZE / WELL_CELL;
+/** Out to here from the trunk the pit's floor is level (the trunk and the needles round it). */
+export const WELL_FLOOR = 0.45;
+
+/**
+ * The tree wells: round every big spruce (scale 1 and up) the boughs kept the snow from the ground
+ * by the trunk, and the snow round it stands in a pit, its walls loose. Down to a metre at the
+ * biggest; no two pits touch (the smaller of two close spruces has none). Shelter from the fall and
+ * the wind, and a trap: the walls give under a foot going up them (player.ts).
+ */
+export function buildWells(pine: Float32Array, seed: number) {
+  const order: number[] = [];
+  for (let i = 0; i < pine.length; i += 5) if (pine[i + 4] >= 1) order.push(i);
+  order.sort((a, b) => pine[b + 4] - pine[a + 4] || a - b);
+  const list: number[] = [];
+  // the wells taken so far, in 16 m cells, to keep the pits apart
+  const near = new Map<number, number[]>();
+  const key = (x: number, z: number) => Math.floor((z + HALF) / 16) * 1024 + Math.floor((x + HALF) / 16);
+  for (const i of order) {
+    const x = pine[i],
+      z = pine[i + 2],
+      s = pine[i + 4];
+    const depth = 0.55 + 1.3 * (s - 1) + 0.15 * hash2(i, 7, seed),
+      rim = 1 + s + 0.3 * hash2(i, 11, seed);
+    let free = true;
+    for (let dz = -16; dz <= 16 && free; dz += 16)
+      for (let dx = -16; dx <= 16 && free; dx += 16)
+        for (const o of near.get(key(x + dx, z + dz)) ?? [])
+          if (Math.hypot(list[o] - x, list[o + 1] - z) < list[o + 3] + rim + 3) free = false;
+    if (!free) continue;
+    const k = key(x, z),
+      e = near.get(k);
+    if (e) e.push(list.length);
+    else near.set(k, [list.length]);
+    list.push(x, z, depth, rim);
+  }
+  const wells = new Float32Array(list);
+  // each cell keeps the well whose rim is nearest its centre: with 3 m between rims, every point in a
+  // pit lands in a cell that names its own well
+  const grid = new Uint16Array(WELL_N * WELL_N),
+    best = new Float32Array(WELL_N * WELL_N).fill(Infinity);
+  for (let w = 0; w < wells.length; w += WELL) {
+    const x = wells[w],
+      z = wells[w + 1],
+      reach = wells[w + 3] + 1.5;
+    const i0 = Math.max(0, Math.floor((x - reach + HALF) / WELL_CELL)),
+      i1 = Math.min(WELL_N - 1, Math.floor((x + reach + HALF) / WELL_CELL)),
+      j0 = Math.max(0, Math.floor((z - reach + HALF) / WELL_CELL)),
+      j1 = Math.min(WELL_N - 1, Math.floor((z + reach + HALF) / WELL_CELL));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const c = j * WELL_N + i,
+          d = Math.hypot((i + 0.5) * WELL_CELL - HALF - x, (j + 0.5) * WELL_CELL - HALF - z) - wells[w + 3];
+        if (d < 1.5 && d < best[c]) {
+          best[c] = d;
+          grid[c] = w / WELL + 1;
+        }
+      }
+  }
+  return { wells, grid };
+}
+
+/** How far the snow's surface dips into a tree well at (x, z), metres (0 out of every pit). */
+export function wellAt(wells: Float32Array, grid: Uint16Array, x: number, z: number) {
+  const i = Math.floor((x + HALF) / WELL_CELL),
+    j = Math.floor((z + HALF) / WELL_CELL);
+  if (i < 0 || j < 0 || i >= WELL_N || j >= WELL_N) return 0;
+  const w = grid[j * WELL_N + i];
+  if (!w) return 0;
+  const o = (w - 1) * WELL;
+  const t = clamp01((Math.hypot(x - wells[o], z - wells[o + 1]) - WELL_FLOOR) / (wells[o + 3] - WELL_FLOOR));
+  // steepest halfway down, level at the floor and at the rim
+  return wells[o + 2] * (1 - t) * (1 - t) * (1 + 2 * t);
 }
 
 /** Floats per shelter item: kind (0 box, 1 crown), x, y0, z, y1, half x / radius, half z, yaw, how much it stops. */
@@ -145,12 +257,17 @@ const CELL = 16,
 export class Shelter {
   private items: Float32Array;
   private cells = new Map<number, number[]>();
+  private wells: Float32Array;
+  private grid: Uint16Array;
 
   constructor(world: {
     ground: { height: Float32Array };
     solid: Float32Array;
     props: { oak: Float32Array; pine: Float32Array };
+    wells: { wells: Float32Array; grid: Uint16Array };
   }) {
+    this.wells = world.wells.wells;
+    this.grid = world.wells.grid;
     const list: number[] = [];
     const add = (x: number, z: number, r: number) => {
       const id = list.length / ITEM - 1;
@@ -179,7 +296,7 @@ export class Shelter {
         add(p[i], p[i + 2], r * s);
       }
     };
-    crowns(world.props.pine, 3, 2.5, 20, 0.75);
+    crowns(world.props.pine, CROWN, 1.6, 17, 0.75);
     crowns(world.props.oak, 5, 3.5, 11, 0.5);
     this.items = new Float32Array(list);
   }
@@ -234,7 +351,7 @@ export class Shelter {
   /**
    * For a body standing at (x, y, z), the wind blowing along (wx, wz) and the snow falling `slant`
    * metres downwind for each metre down: out[0] how much is overhead against the snow, out[1] how
-   * far out of the wind it stands (in the lee of a wall), each 0..1.
+   * far out of the wind it stands (in the lee of a wall, or down in a tree well), each 0..1.
    */
   at(x: number, y: number, z: number, wx: number, wz: number, slant: number, out: Float32Array) {
     // the snow comes from up and upwind: three heights on the body, averaged
@@ -248,7 +365,11 @@ export class Shelter {
         this.cast(x, y + 1.7, z, dx, dy, dz, 14)) /
       3;
     // the wind: level, from upwind, at the chest; a wall within 4 m keeps it off
-    out[1] = this.cast(x, y + 1.2, z, -wx, 0, -wz, 4);
+    // and a tree well's walls keep it off whoever is down in the pit
+    out[1] = Math.max(
+      this.cast(x, y + 1.2, z, -wx, 0, -wz, 4),
+      clamp01(wellAt(this.wells, this.grid, x, z) / 0.9),
+    );
     return out;
   }
 }

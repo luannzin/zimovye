@@ -2,7 +2,9 @@
 import {
   BLOCK,
   buildDrift,
+  buildWells,
   buildWorld,
+  CROWN,
   caveAt,
   DRIFT,
   HALF,
@@ -21,6 +23,8 @@ import {
   Shelter,
   SIZE,
   WATER_Y,
+  WELL,
+  wellAt,
 } from "./src";
 
 const assert = (c: unknown, m: string) => {
@@ -128,7 +132,7 @@ for (let o = 0; o < S.length; o += BLOCK) {
 // the drifts: the same every build, bare under the roofs, banked where the wind meets a house and
 // scoured behind it; and a body in a house's lee is out of the wind
 const D = w.drift;
-const again = buildDrift(height, w.solid, V.houses, SEED);
+const again = buildDrift(height, w.solid, V.houses, w.props.pine, SEED);
 assert(
   again.every((v, i) => v === D[i]),
   "deterministic drifts",
@@ -158,4 +162,54 @@ assert(
   banked > nh * 0.6 && scoured > nh * 0.6 && lee > nh * 0.6,
   "the wind shapes the snow round the houses",
 );
+
+// the tree wells: the same every build; every big spruce that has one stands in a pit at its trunk
+// with a level rim beyond, under a crown whose snow is thin, a body down in it out of the wind and the
+// fall; no two pits touch, and the open snow between the spruces is as deep as ever
+const { wells: Wl, grid: Wg } = w.wells;
+const twice = buildWells(w.props.pine, SEED);
+assert(
+  twice.wells.every((v, i) => v === Wl[i]) && twice.grid.every((v, i) => v === Wg[i]),
+  "deterministic wells",
+);
+const nw = Wl.length / WELL;
+assert(nw > 200, `tree wells (${nw})`);
+let pits = 0,
+  thin = 0,
+  calm = 0;
+for (let i = 0; i < Wl.length; i += WELL) {
+  const x = Wl[i],
+    z = Wl[i + 1],
+    rim = Wl[i + 3];
+  assert(Wl[i + 2] >= 0.5 && Wl[i + 2] <= 1.3, "a well is half a metre to a metre deep");
+  if (Math.abs(wellAt(Wl, Wg, x + 0.2, z) - Wl[i + 2]) < 1e-6 && wellAt(Wl, Wg, x + rim + 0.3, z) === 0)
+    pits++;
+  // under the crown, a step out from the trunk, less snow than the drift's own
+  if (depth(x + (wx + wz) * 1.2, z + (wz - wx) * 1.2) < 0.8) thin++;
+  if (
+    shelter.at(x + 0.6, heightAt(height, x + 0.6, z) - wellAt(Wl, Wg, x + 0.6, z), z, wx, wz, 0.5, sh)[1] >
+    0.5
+  )
+    calm++;
+  for (let j = i + WELL; j < Wl.length; j += WELL)
+    assert(Math.hypot(Wl[j] - x, Wl[j + 1] - z) > rim + Wl[j + 3] + 2.9, "tree wells keep apart");
+}
+let open = 0,
+  far = 0;
+for (let k = 0; k < 4000; k++) {
+  const x = Math.sin(k * 3.17) * (HALF - 60),
+    z = Math.cos(k * 7.31) * (HALF - 60);
+  let near = false;
+  const P = w.props.pine;
+  for (let i = 0; i < P.length && !near; i += 5)
+    if (Math.hypot(P[i] - x, P[i + 2] - z) < CROWN * P[i + 4] + 2) near = true;
+  if (near) continue;
+  open++;
+  if (wellAt(Wl, Wg, x, z) === 0) far++;
+}
+console.log(
+  `wells       ${nw} pits, ${pits} at their trunks, ${thin} thin underneath, ${calm} out of the wind`,
+);
+assert(pits === nw && thin > nw * 0.9 && calm > nw * 0.9, "a big spruce stands in a tree well");
+assert(far === open, "no pit out in the open snow");
 console.log("ok");

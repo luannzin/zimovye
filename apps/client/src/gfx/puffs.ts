@@ -22,11 +22,13 @@ import type { MoodState } from "./mood";
 import { behindWorld } from "./overlay";
 import type { Wind } from "./wind";
 
-const N = 640;
-/** kinds: a clod of snow, a cloud of powder, a breath */
+const N = 768;
+/** kinds: a clod of snow, a cloud of powder, a breath, a lump off a bough, powder sifting down off one */
 const CLOD = 0,
   POWDER = 1,
-  BREATH = 2;
+  BREATH = 2,
+  LUMP = 3,
+  SIFT = 4;
 
 export function makePuffs(mood: MoodState, wind: Wind) {
   // x, y, z, start time; vx, vy, vz, kind
@@ -43,9 +45,16 @@ export function makePuffs(mood: MoodState, wind: Wind) {
   const A = attribute("puffA", "vec4"),
     B = attribute("puffB", "vec4");
   const kind = B.w;
-  const isClod = kind.lessThan(0.5),
-    isBreath = kind.greaterThan(1.5);
-  const life = select(isClod, float(0.75), select(isBreath, float(2.2), float(1.6)));
+  const isLump = kind.greaterThan(2.5).and(kind.lessThan(3.5)),
+    isSift = kind.greaterThan(3.5);
+  // (lumps fly like clods; sifting powder hangs like breath)
+  const isClod = kind.lessThan(0.5).or(isLump),
+    isBreath = kind.greaterThan(1.5).and(isLump.not());
+  const life = select(
+    isLump,
+    float(1.8),
+    select(isSift, float(2.6), select(isClod, float(0.75), select(isBreath, float(2.2), float(1.6)))),
+  );
   const age = now.sub(A.w);
   const t = age.div(life);
   const alive = t.greaterThanEqual(0).and(t.lessThan(1));
@@ -65,18 +74,31 @@ export function makePuffs(mood: MoodState, wind: Wind) {
       select(
         isClod,
         p.add(v.mul(age)).add(vec3(0, age.mul(age).mul(-4.2), 0)),
-        p
-          .add(v.mul(coast))
-          .add(air.mul(age).mul(select(isBreath, float(0.45), float(0.3))))
-          .add(vec3(0, select(isBreath, age.mul(0.12), age.mul(-0.08)), 0)),
+        select(
+          isSift,
+          // a curtain of powder off a bough: it falls at its own pace and the wind takes it
+          p.add(v.mul(age)).add(air.mul(age).mul(0.55)),
+          p
+            .add(v.mul(coast))
+            .add(air.mul(age).mul(select(isBreath, float(0.45), float(0.3))))
+            .add(vec3(0, select(isBreath, age.mul(0.12), age.mul(-0.08)), 0)),
+        ),
       ),
     );
     return p;
   })();
   const size = select(
-    isClod,
-    mix(float(0.025), float(0.055), s),
-    select(isBreath, mix(float(0.07), float(0.5), t.sqrt()), mix(float(0.18), float(0.7), t.sqrt())),
+    isLump,
+    mix(float(0.05), float(0.13), s),
+    select(
+      isSift,
+      mix(float(0.3), float(1.3), t.sqrt()),
+      select(
+        isClod,
+        mix(float(0.025), float(0.055), s),
+        select(isBreath, mix(float(0.07), float(0.5), t.sqrt()), mix(float(0.18), float(0.7), t.sqrt())),
+      ),
+    ),
   ).mul(select(alive, float(1), float(0)));
   // drawn over the settled image, tested against the world's depth by hand (overlay.ts)
   const m = new THREE.MeshBasicNodeMaterial({
@@ -92,7 +114,11 @@ export function makePuffs(mood: MoodState, wind: Wind) {
   const opacity = select(
     isClod,
     float(1).sub(t.mul(t)).mul(0.95),
-    select(isBreath, float(1).sub(t).pow(1.5).mul(0.28), float(1).sub(t).pow(1.2).mul(0.38)),
+    select(
+      isSift,
+      float(1).sub(t).pow(1.3).mul(0.3),
+      select(isBreath, float(1).sub(t).pow(1.5).mul(0.28), float(1).sub(t).pow(1.2).mul(0.38)),
+    ),
   ).mul(fadeIn);
   m.opacityNode = shape.mul(opacity).mul(behindWorld(select(isClod, float(0.05), float(0.35))));
   // lit as the snow on the ground is: the sky and a little sun; breath a shade greyer
@@ -109,13 +135,13 @@ export function makePuffs(mood: MoodState, wind: Wind) {
   let next = 0,
     clock = 0;
   const rnd = () => Math.random() * 2 - 1;
-  function emit(k: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+  function emit(k: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, delay = 0) {
     const i = next;
     next = (next + 1) % N;
     a.array[i * 4] = x;
     a.array[i * 4 + 1] = y;
     a.array[i * 4 + 2] = z;
-    a.array[i * 4 + 3] = clock;
+    a.array[i * 4 + 3] = clock + delay;
     b.array[i * 4] = vx;
     b.array[i * 4 + 1] = vy;
     b.array[i * 4 + 2] = vz;
@@ -153,6 +179,40 @@ export function makePuffs(mood: MoodState, wind: Wind) {
           0.35 + hard * 0.3,
           fz * (0.6 + hard) + rnd() * 0.2,
         );
+    },
+    /**
+     * A bough's snow let go along it, from (x, y, z) to (x + dx, y + dy, z + dz): lumps that tumble
+     * off it and a curtain of powder sifting down after them. `load` how much lay there (0..1).
+     */
+    shed(x: number, y: number, z: number, dx: number, dy: number, dz: number, load: number) {
+      // (the tip lets go first, the rest after it within a fifth of a second, scattered)
+      const n = Math.round(4 + 8 * load);
+      for (let i = 0; i < n; i++) {
+        const t = 0.15 + Math.random() * 0.85;
+        emit(
+          LUMP,
+          x + dx * t + rnd() * 0.35,
+          y + dy * t + Math.random() * 0.1,
+          z + dz * t + rnd() * 0.35,
+          rnd() * 0.6,
+          Math.random() * 1.1 - 0.2,
+          rnd() * 0.6,
+          (1 - t) * 0.15 + Math.random() * 0.08,
+        );
+      }
+      for (let i = 0; i < Math.round(2 + 3 * load); i++) {
+        const t = 0.2 + Math.random() * 0.8;
+        emit(
+          SIFT,
+          x + dx * t + rnd() * 0.2,
+          y + dy * t,
+          z + dz * t + rnd() * 0.2,
+          rnd() * 0.25,
+          -1.4 - Math.random() * 0.8,
+          rnd() * 0.25,
+          Math.random() * 0.2,
+        );
+      }
     },
     /** A breath out of a mouth at (x, y, z) facing (fx, fz); `heavy` 1 out of breath. */
     breathe(x: number, y: number, z: number, fx: number, fz: number, heavy: number) {

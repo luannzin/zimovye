@@ -2,7 +2,19 @@
 // doing, then runs behind the menu, framed on you standing in it, so shaders compile and resolution
 // settles before anyone walks in (DESIGN.md: the world is the menu).
 import "./style.css";
-import { COLUMN, DRIFT, HALF, HOLLOW, heightAt, Land, NREG, REGIONS, Shelter, SIZE } from "@zimovye/world";
+import {
+  COLUMN,
+  DRIFT,
+  HALF,
+  HOLLOW,
+  heightAt,
+  Land,
+  NREG,
+  REGIONS,
+  Shelter,
+  SIZE,
+  wellAt,
+} from "@zimovye/world";
 import * as THREE from "three/webgpu";
 import { randomName, randomSeed } from "@/lib/party";
 import { makeBody } from "./body";
@@ -20,6 +32,7 @@ import {
   windproof,
   wrapped,
 } from "./gear";
+import { makeBoughs } from "./gfx/boughs";
 import { makeColumn } from "./gfx/column";
 import { makeCover, roofs } from "./gfx/cover";
 import { makeFlora } from "./gfx/flora";
@@ -144,6 +157,8 @@ async function boot() {
   const trails = makeTrails();
   const puffs = makePuffs(mood, wind);
   overlay.add(puffs.mesh);
+  // the snow on the spruces' boughs, bough by bough (gfx/boughs.ts)
+  const boughs = makeBoughs(world, models, puffs);
   overlay.fogNode = mood.fogNode;
   const wanderers = makeWanderers(
     camera,
@@ -173,7 +188,15 @@ async function boot() {
   function dress(v: Details) {
     const atlas = foliageAtlas(v.textures > 0 ? 1024 : 512);
     const terrain = makeTerrain(tex, detail, mood, v.shadows, trails, v.distance);
-    const flora = makeFlora(world, { ground0: tex.ground0, detail, atlas }, mood, v.distance, models);
+    const flora = makeFlora(
+      world,
+      { ground0: tex.ground0, detail, atlas },
+      mood,
+      v.distance,
+      models,
+      renderer,
+      boughs,
+    );
     const grass = v.grass > 0 ? makeGrass(tex, detail, mood, v.grass, trails) : null;
     const particles = makeParticles(tex.height, mood, wind, v.effects, cover);
     const group = new THREE.Group().add(
@@ -217,6 +240,7 @@ async function boot() {
             (m.material as THREE.Material).dispose();
           });
         atlas.dispose();
+        flora.dispose();
         envRT?.dispose();
         pmrem?.dispose();
         scene.environment = null;
@@ -773,10 +797,14 @@ async function boot() {
     if (!trails.walk(id, x, z, heading, depth) || depth < 0.25) return;
     const px = trails.print[0],
       pz = trails.print[1];
-    const y = heightAt(world.ground.height, px, pz) - trails.depthAt(px, pz) * 0.6;
+    const y =
+      heightAt(world.ground.height, px, pz) -
+      wellAt(world.wells.wells, world.wells.grid, px, pz) -
+      trails.depthAt(px, pz) * 0.6;
     puffs.kick(px, y, pz, Math.sin(heading), -Math.cos(heading), depth, hard);
   }
-  let frost = 0;
+  let frost = 0,
+    inWell = false;
   const doing: Doing = {
     x: 0,
     y: 0,
@@ -829,8 +857,31 @@ async function boot() {
     if (lobby) {
       const t = performance.now() - 100;
       for (const r of lobby.people.values())
-        if (poseAt(r, t, pose)) step(r.id, pose[0], pose[2], -pose[3], 0);
+        if (poseAt(r, t, pose)) {
+          step(r.id, pose[0], pose[2], -pose[3], 0);
+          // a friend pushing through a spruce knocks its snow off too
+          boughs.brush(pose[0], pose[1], pose[2], 1);
+        }
     }
+    // down in a tree well: out of the wind, but its loose walls hold you (player.ts)
+    const dip = wellAt(world.wells.wells, world.wells.grid, player.pos.x, player.pos.z);
+    if (playing && dip > 0.5 && !inWell) ui.note("A tree well: the walls give underfoot", "cold");
+    inWell = dip > 0.5 || (inWell && dip > 0.1);
+    // the spruces' boughs: what you brush through, and what the gusts shake loose, falls on your coat
+    body.snow = Math.min(
+      1,
+      body.snow +
+        boughs.update(
+          dt,
+          player.pos.x,
+          player.pos.y - player.sunk,
+          player.pos.z,
+          player.speed,
+          mood.u.snowfall.value,
+          wind.at,
+          wind.u.speed.value,
+        ),
+    );
     puffs.update(dt, camera);
     trails.update(dt, camera.position.x, camera.position.z, mood.u.snowfall.value);
     // your body: in the menu's shot and over the shoulder, gone once the camera is behind your eyes
@@ -898,7 +949,6 @@ async function boot() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       __game: {
-        world,
         get kit() {
           return kit;
         },
@@ -920,6 +970,8 @@ async function boot() {
         overlay,
         wind,
         look,
+        world,
+        boughs,
         /** Draws a frame and saves it at full resolution as shots/<name>.png (vite.config.ts). */
         async shot(name: string) {
           post.pipe.render();

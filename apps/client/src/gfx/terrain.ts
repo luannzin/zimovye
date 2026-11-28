@@ -2,7 +2,7 @@
 // the vertex shader lifts from the height texture. Every grid vertex lands on a whole metre, so it
 // reads one texel exactly. Skirts hide the cracks between levels. Shading reads the ground
 // textures: region weights, roads, the normal, and the shared detail noise.
-import { DRIFT, HALF, SIZE, WATER_Y } from "@zimovye/world";
+import { DRIFT, HALF, SIZE, WATER_Y, WELL_CELL, WELL_FLOOR, WELL_N } from "@zimovye/world";
 import {
   cameraPosition,
   Fn,
@@ -25,12 +25,13 @@ import {
   textureLoad,
   time,
   transformNormalToView,
+  varying,
   vec2,
   vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import type { MoodState } from "./mood";
-import type { GroundTex } from "./textures";
+import { type GroundTex, WELL_ROW } from "./textures";
 import type { Trails } from "./trails";
 
 type Node1 = THREE.Node<"float">;
@@ -151,9 +152,15 @@ export function makeTerrain(
   distance: number,
 ) {
   const group = new THREE.Group();
-  // the drifts banked against the walls stand up out of the ground (vertex stage; world: wind.ts)
+  // the drifts banked against the walls stand up out of the ground, and round the big spruces' trunks
+  // the snow falls away into a tree well (vertex stage; world: wind.ts)
   const lift = (x: Node1, z: Node1) =>
-    driftAt(tex, vec2(x, z), 0, 0).sub(1).max(0).mul(BANK).mul(mood.u.snow);
+    driftAt(tex, vec2(x, z), 0, 0)
+      .sub(1)
+      .max(0)
+      .mul(BANK)
+      .mul(mood.u.snow)
+      .sub(wellDip(tex, vec2(x, z)).dip);
   // a march along the sun over the height texture, with a penumbra that widens with distance
   const far = Fn(() => {
     const L = mood.u.sunDir;
@@ -260,7 +267,7 @@ export function makeTerrain(
     m.roughnessNode = shade.rough;
     // under the trees the ground sees less sky; past the shadow map's box, the canopy stands in for
     // the leaves' own shadows
-    const canopy = texture(tex.canopy, positionWorld.xz.add(HALF).div(SIZE)).x;
+    const canopy = shade.canopy;
     m.aoNode = shade.ao.mul(float(1).sub(canopy.mul(0.65)));
     m.metalnessNode = float(0);
     const beyond = smoothstep(75, 105, positionWorld.sub(cameraPosition).length());
@@ -317,6 +324,42 @@ function driftAt(tex: GroundTex, xz: Node2, dx: number, dz: number) {
   return texture(tex.drift, xz.add(vec2(HALF + 0.5 + dx, HALF + 0.5 + dz)).div(SIZE))
     .level(float(0))
     .r.mul(255 / DRIFT);
+}
+
+/**
+ * The tree well at `xz` (world: wind.ts, `wellAt`, the same profile): how far the snow's surface dips
+ * there, metres, and its slope (rising outward, metres a metre). One fetch of the grid, one of the
+ * well; exact at any scale, so the pit is as smooth on the fine snow layer as the CPU's.
+ */
+export function wellDip(tex: GroundTex, xz: Node2) {
+  const cell = ivec2(
+    int(
+      xz.x
+        .add(HALF)
+        .div(WELL_CELL)
+        .clamp(0, WELL_N - 1),
+    ),
+    int(
+      xz.y
+        .add(HALF)
+        .div(WELL_CELL)
+        .clamp(0, WELL_N - 1),
+    ),
+  );
+  const id = textureLoad(tex.wellGrid, cell).x;
+  const k = int(id.sub(1).max(0));
+  const w = textureLoad(tex.wells, ivec2(k.mod(WELL_ROW), k.div(WELL_ROW)));
+  const rel = xz.sub(w.xy);
+  const d = rel.length().max(1e-4);
+  const span = w.w.sub(WELL_FLOOR);
+  const t = d.sub(WELL_FLOOR).div(span).clamp(0, 1);
+  const on = select(id.greaterThan(0.5), float(1), float(0));
+  const dip = w.z.mul(float(1).sub(t).pow(2)).mul(t.mul(2).add(1)).mul(on);
+  const slope = rel
+    .div(d)
+    .mul(w.z.mul(6).mul(t).mul(float(1).sub(t)).div(span))
+    .mul(on);
+  return { dip, slope };
 }
 
 /** Albedo, normal (view space) and roughness of the ground at positionWorld. */
@@ -469,11 +512,21 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
       .add(vec2(time.mul(0.0035), time.mul(0.0012))),
   );
   const shade = mix(float(1), float(0.45), smoothstep(0.5, 0.62, cs.x).mul(mood.u.clouds));
-  // silt is pale and fine, a stream bed dark and damp
+  // silt is pale and fine, a stream bed dark and damp; under the crowns, a floor of fallen needles
+  // and leaves, rust and black, where the thin snow lets it show
+  // (read per vertex: the canopy is 4 m a texel, and every fragment of the ground pays for a fetch)
+  const canopy = varying(texture(tex.canopy, wp.xz.add(HALF).div(SIZE)).level(float(0)).x);
+  const needles = mix(vec3(0.075, 0.042, 0.024), vec3(0.03, 0.024, 0.018), smoothstep(0.4, 0.7, D.x)).mul(
+    grain,
+  );
   const ground = mix(
-    mix(regional, vec3(0.13, 0.115, 0.088).mul(grain), silt.mul(float(1).sub(rk)).mul(0.7)),
-    regional.mul(0.55),
-    channel.mul(0.6),
+    mix(
+      mix(regional, vec3(0.13, 0.115, 0.088).mul(grain), silt.mul(float(1).sub(rk)).mul(0.7)),
+      regional.mul(0.55),
+      channel.mul(0.6),
+    ),
+    needles,
+    smoothstep(0.15, 0.6, canopy).mul(float(1).sub(rk)),
   );
   // snow: wind-packed, a little darker in the drifts' lee; on the roads it's trodden to grey slush
   // with the soil showing in the ruts; stones and the odd tussock break through where it's thin
@@ -495,14 +548,20 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
   // the drifts: none under the eaves, scoured thin in the lee of every wall, banked on its windward
   // side (the bank's own slope, read here, shades it as the mesh lifts it)
   const dr = driftAt(tex, wp.xz, 0, 0);
+  // (the well too, per vertex: the snow layer's vertices are 13 to 40 cm apart, finer than the pit)
+  const w0 = wellDip(tex, wp.xz);
+  const well = { dip: varying(w0.dip), slope: varying(w0.slope) };
+  // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
   const cover = snow
     .mul(float(1).sub(channel.mul(0.5)))
-    .mul(smoothstep(0.12, 0.55, dr))
+    .mul(smoothstep(0.12, 0.55, dr.add(B.y.sub(0.5).mul(0.4)).add(C.x.sub(0.5).mul(0.15))))
     .toVar();
   const bank = (dx: number, dz: number) => driftAt(tex, wp.xz, dx, dz).sub(1).max(0);
-  const bankN = vec2(bank(1, 0).sub(bank(-1, 0)), bank(0, 1).sub(bank(0, -1))).mul(
-    mood.u.snow.mul(BANK * 0.5),
-  );
+  const bankN = vec2(bank(1, 0).sub(bank(-1, 0)), bank(0, 1).sub(bank(0, -1)))
+    .mul(mood.u.snow.mul(BANK * 0.5))
+    // a tree well's walls, exactly (the pit is lowered in the vertex stage)
+    .add(well.slope)
+    .toVar();
   // trails (trails.ts), on the snow layer: the trench and its prints, the floor packed and in shade,
   // the rim heaped beside it. The surface itself is displaced (makeTerrain); here its slope is read
   // finer than the mesh can hold, so a print's edge is crisp. Only where the snow lies.
@@ -627,8 +686,10 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
     )
     .mul(mix(C.y.mul(0.3).add(0.75), float(1), cover.mul(0.7)))
     // (snow is translucent and bright: a print is shaded, never a dark hole)
-    .mul(float(1).sub(hollow.mul(0.9).min(0.25)));
-  return { color: albedo, normal: transformNormalToView(n), rough, ao };
+    .mul(float(1).sub(hollow.mul(0.9).min(0.25)))
+    // down in a tree well the walls and the boughs hide the sky
+    .mul(float(1).sub(smoothstep(0, 1.1, well.dip).mul(0.4)));
+  return { color: albedo, normal: transformNormalToView(n), rough, ao, canopy };
 }
 
 /**
