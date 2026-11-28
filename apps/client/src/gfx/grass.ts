@@ -229,7 +229,7 @@ export function makeGrass(
     mix(float(0.55), float(0.95), r3),
     sedge,
   )
-    .mul(flower.mul(0.35).add(1))
+    .mul(flower.mul(0.15).add(1))
     // where someone has walked, it lies trodden flat
     .mul(float(1).sub(smoothstep(0.01, 0.2, pressed).mul(0.85)))
     .mul(shown);
@@ -285,7 +285,8 @@ export function makeGrass(
     mix(mix(float(0.014), float(0.028), r2).mul(float(1).sub(mood.u.snow.mul(0.55))), float(0.009), sedge)
       .max(dist.mul(0.0011))
       .mul(taper),
-    float(0.008).add(head.mul(0.05)).max(dist.mul(0.0012)),
+    // (a head the width of a thumb: any more and above the snow it reads as a lollipop)
+    float(0.006).add(head.mul(0.022)).max(dist.mul(0.0012)),
     flower,
   ).mul(shown);
   const tw = r1.sub(0.5).mul(1.4).mul(v);
@@ -327,7 +328,7 @@ export function makeGrass(
   const fh = hash(c2.mul(31.7));
   const petal = mix(
     mix(vec3(0.42, 0.38, 0.3), vec3(0.26, 0.13, 0.05), smoothstep(0.3, 0.35, fh)),
-    mix(vec3(0.2, 0.15, 0.09), vec3(0.04, 0.035, 0.03), smoothstep(0.85, 0.9, fh)),
+    mix(vec3(0.2, 0.15, 0.09), vec3(0.09, 0.07, 0.05), smoothstep(0.85, 0.9, fh)),
     smoothstep(0.6, 0.65, fh),
   );
   const petalV = varying(petal),

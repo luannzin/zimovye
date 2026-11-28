@@ -25,6 +25,7 @@ import {
   textureLoad,
   time,
   transformNormalToView,
+  varying,
   vec2,
   vec3,
 } from "three/tsl";
@@ -266,7 +267,7 @@ export function makeTerrain(
     m.roughnessNode = shade.rough;
     // under the trees the ground sees less sky; past the shadow map's box, the canopy stands in for
     // the leaves' own shadows
-    const canopy = texture(tex.canopy, positionWorld.xz.add(HALF).div(SIZE)).x;
+    const canopy = shade.canopy;
     m.aoNode = shade.ao.mul(float(1).sub(canopy.mul(0.65)));
     m.metalnessNode = float(0);
     const beyond = smoothstep(75, 105, positionWorld.sub(cameraPosition).length());
@@ -513,7 +514,8 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
   const shade = mix(float(1), float(0.45), smoothstep(0.5, 0.62, cs.x).mul(mood.u.clouds));
   // silt is pale and fine, a stream bed dark and damp; under the crowns, a floor of fallen needles
   // and leaves, rust and black, where the thin snow lets it show
-  const canopy = texture(tex.canopy, wp.xz.add(HALF).div(SIZE)).x;
+  // (read per vertex: the canopy is 4 m a texel, and every fragment of the ground pays for a fetch)
+  const canopy = varying(texture(tex.canopy, wp.xz.add(HALF).div(SIZE)).level(float(0)).x);
   const needles = mix(vec3(0.075, 0.042, 0.024), vec3(0.03, 0.024, 0.018), smoothstep(0.4, 0.7, D.x)).mul(
     grain,
   );
@@ -546,7 +548,9 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
   // the drifts: none under the eaves, scoured thin in the lee of every wall, banked on its windward
   // side (the bank's own slope, read here, shades it as the mesh lifts it)
   const dr = driftAt(tex, wp.xz, 0, 0);
-  const well = wellDip(tex, wp.xz);
+  // (the well too, per vertex: the snow layer's vertices are 13 to 40 cm apart, finer than the pit)
+  const w0 = wellDip(tex, wp.xz);
+  const well = { dip: varying(w0.dip), slope: varying(w0.slope) };
   // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
   const cover = snow
     .mul(float(1).sub(channel.mul(0.5)))
@@ -685,7 +689,7 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
     .mul(float(1).sub(hollow.mul(0.9).min(0.25)))
     // down in a tree well the walls and the boughs hide the sky
     .mul(float(1).sub(smoothstep(0, 1.1, well.dip).mul(0.4)));
-  return { color: albedo, normal: transformNormalToView(n), rough, ao };
+  return { color: albedo, normal: transformNormalToView(n), rough, ao, canopy };
 }
 
 /**

@@ -324,6 +324,9 @@ def spruce(seed):
         cards = random.Random(77 + seed)
         for b in boughs:
             bid, th, P, T, S, U, L = b
+            # (far off every other bough below the spire, its neighbours' sprays widened to cover it)
+            if lod == 1 and bid % 2 and th < 0.8:
+                continue
             idc = (bid + 1.5) / 256
             W = 0.3 + 0.32 * L
             sprays(leaves_m, b, lod, cards, crown_out, ao_at, idc)
@@ -417,7 +420,7 @@ def sprays(m, b, lod, rng, crown_out, ao_at, idc):
     for drop, ao_k, sag in layers:
         for k in range(n if drop == 0 else max(1, n - 1)):
             sc = 0.22 + 0.8 * (k + 0.5) / n + rng.uniform(-0.06, 0.06)
-            card(m, b, sc, lc, lc * rng.uniform(0.6, 0.8), rng.uniform(-0.5, 0.5), rng.uniform(-0.3, 0.3),
+            card(m, b, sc, lc, lc * rng.uniform(0.6, 0.8) * (1.0 if lod == 0 else 1.4), rng.uniform(-0.5, 0.5), rng.uniform(-0.3, 0.3),
                  drop + rng.uniform(-0.05, 0.05), 0.0, sag, rows, ao_k, crown_out, ao_at, idc)
     if lod == 0 and th < 0.7:
         # branchlets hanging off the bough's flanks: from the side a bough is a mass, not a board
