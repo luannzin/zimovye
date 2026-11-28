@@ -1,7 +1,10 @@
 // Every texture is made here at load: the ground data from the world build, one tileable detail
 // noise that every material samples at several scales, and a foliage atlas drawn on a canvas.
-import { prevailing, rng, SIZE, WEAR, type World } from "@zimovye/world";
+import { prevailing, rng, SIZE, WEAR, WELL, WELL_N, type World } from "@zimovye/world";
 import * as THREE from "three/webgpu";
+
+/** Tree wells per row of the wells' data texture. */
+export const WELL_ROW = 64;
 
 export function groundTextures(w: World) {
   const height = new THREE.DataTexture(w.ground.height, SIZE, SIZE, THREE.RedFormat, THREE.FloatType);
@@ -26,12 +29,28 @@ export function groundTextures(w: World) {
   drift.magFilter = THREE.LinearFilter;
   drift.minFilter = THREE.LinearFilter;
   drift.needsUpdate = true;
+  // the tree wells (world: wind.ts): which well each 2 m cell lies in (index + 1), and each well's
+  // centre, depth and rim, a texel apiece in rows of WELL_ROW
+  const nearest = (t: THREE.DataTexture) => {
+    t.magFilter = t.minFilter = THREE.NearestFilter;
+    t.needsUpdate = true;
+    return t;
+  };
+  const wellGrid = nearest(
+    new THREE.DataTexture(Float32Array.from(w.wells.grid), WELL_N, WELL_N, THREE.RedFormat, THREE.FloatType),
+  );
+  const rows = Math.max(1, Math.ceil(w.wells.wells.length / WELL / WELL_ROW));
+  const wd = new Float32Array(WELL_ROW * rows * 4);
+  wd.set(w.wells.wells);
+  const wells = nearest(new THREE.DataTexture(wd, WELL_ROW, rows, THREE.RGBAFormat, THREE.FloatType));
   return {
     height,
     ground0: rgba(w.ground.ground0),
     ground1: rgba(w.ground.ground1),
     wear,
     drift,
+    wellGrid,
+    wells,
     /** the prevailing wind, downwind (x, z): the snow's ripples lie across it */
     wind: prevailing(w.seed),
     canopy: canopyTexture(w),
@@ -209,8 +228,9 @@ export function stoneTexture() {
 }
 
 /**
- * 2 x 2 atlas: broadleaf twigs, pine spray, fern frond, hanging moss. Drawn in 512-unit cells and
- * scaled to `cell` pixels (1024 on Medium and up, so a leaf near the eye is still a leaf).
+ * 2 x 2 atlas: dead oak leaves on their twigs, a spruce spray seen from above (its snow keyed white),
+ * (a cell free), hanging moss. Drawn in 512-unit cells and scaled to `cell` pixels
+ * (1024 on Medium and up, so a leaf near the eye is still a leaf).
  */
 export function foliageAtlas(cell = 1024) {
   const S = 512,
@@ -220,144 +240,184 @@ export function foliageAtlas(cell = 1024) {
   g.scale(cell / S, cell / S);
   const r = rng(11);
   const hsl = (h: number, s: number, l: number, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
-  /** A leaf from its stalk at (x, y): lit on one side, a pale midrib, a darker edge. */
-  const leaf = (
-    x: number,
-    y: number,
-    len: number,
-    wid: number,
-    ang: number,
-    h: number,
-    s: number,
-    l: number,
-  ) => {
+  /** A dead oak leaf from its stalk at (x, y): lobed, its edges curled, tan to rust. */
+  const oakLeaf = (x: number, y: number, len: number, wid: number, ang: number, l: number) => {
     g.save();
     g.translate(x, y);
     g.rotate(ang);
+    // curled leaves show as narrow slivers, their pale undersides out
+    const curl = r() < 0.35;
+    g.scale(1, curl ? 0.45 : 1);
+    const h = 22 + r() * 14,
+      s = 30 + r() * 25;
     const grd = g.createLinearGradient(0, -wid, 0, wid);
-    grd.addColorStop(0, hsl(h, s, l + 9));
-    grd.addColorStop(0.55, hsl(h, s, l));
-    grd.addColorStop(1, hsl(h + 4, s + 6, l - 8));
+    grd.addColorStop(0, hsl(h + 4, s, l + (curl ? 14 : 8)));
+    grd.addColorStop(0.5, hsl(h, s, l));
+    grd.addColorStop(1, hsl(h - 4, s + 8, l - 7));
     g.fillStyle = grd;
     g.beginPath();
     g.moveTo(0, 0);
-    g.bezierCurveTo(len * 0.22, -wid * 1.15, len * 0.72, -wid * 0.95, len, 0);
-    g.bezierCurveTo(len * 0.7, wid * 0.95, len * 0.28, wid * 1.1, 0, 0);
+    // the lobes, four a side, deepest in the middle
+    const lobes = 4;
+    for (const side of [-1, 1]) {
+      for (let k = 0; k <= lobes; k++) {
+        const t = (k + 0.5) / (lobes + 1),
+          bulge = Math.sin(Math.PI * Math.min(1, t * 1.1)) * wid * (0.85 + r() * 0.3),
+          sinus = bulge * (0.45 + r() * 0.15);
+        g.quadraticCurveTo(len * (t - 0.08), side * bulge * 1.25, len * t, side * bulge);
+        g.lineTo(len * (t + 0.06), side * sinus);
+      }
+      g.lineTo(len, 0);
+      if (side < 0) g.moveTo(0, 0);
+    }
     g.fill();
-    g.strokeStyle = "rgba(0,0,0,0.22)";
-    g.lineWidth = 0.8;
+    g.strokeStyle = "rgba(20,10,4,0.35)";
+    g.lineWidth = 1;
     g.stroke();
-    g.strokeStyle = hsl(h - 10, s - 10, l + 16, 0.5);
-    g.lineWidth = 1.1;
+    g.strokeStyle = hsl(h + 6, s - 10, l + 14, 0.45);
     g.beginPath();
     g.moveTo(0, 0);
-    g.lineTo(len * 0.88, 0);
-    for (let v = 0.2; v < 0.8; v += 0.15) {
-      g.moveTo(len * v, 0);
-      g.lineTo(len * (v + 0.12), -wid * 0.6);
-      g.moveTo(len * v, 0);
-      g.lineTo(len * (v + 0.12), wid * 0.6);
-    }
+    g.lineTo(len * 0.9, 0);
     g.stroke();
     g.restore();
   };
-  // broadleaf: seven twigs fanning up from the card's foot, leaves alternating along them, drawn
-  // back to front so the nearer leaves are lighter (the card reads as a little volume)
+  // dead oak leaves, held through the winter: twigs fanning up from the card's foot, the leaves
+  // bunched toward their ends, drawn back to front so the nearer ones are lighter
   for (const depth of [0, 1, 2])
-    for (let i = 0; i < 7; i++) {
-      const a = -Math.PI / 2 + (i - 3) * 0.33 + (r() - 0.5) * 0.25,
-        L = 300 + r() * 150;
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i - 2.5) * 0.4 + (r() - 0.5) * 0.25,
+        L = 260 + r() * 150;
       const x0 = S / 2 + (r() - 0.5) * 60,
         y0 = S - 20;
-      const cx = x0 + Math.cos(a) * L * 0.5 + (r() - 0.5) * 60,
+      const cx = x0 + Math.cos(a) * L * 0.5 + (r() - 0.5) * 70,
         cy = y0 + Math.sin(a) * L * 0.5,
         ex = x0 + Math.cos(a) * L,
         ey = y0 + Math.sin(a) * L;
       if (depth === 0) {
-        g.strokeStyle = hsl(28, 22, 16);
-        g.lineWidth = 3.2;
+        g.strokeStyle = hsl(25, 18, 13);
+        g.lineWidth = 3.5;
         g.beginPath();
         g.moveTo(x0, y0);
         g.quadraticCurveTo(cx, cy, ex, ey);
         g.stroke();
       }
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < 9; k++) {
         if ((k + i) % 3 !== depth) continue;
-        const t = 0.18 + k * 0.085,
+        const t = 0.35 + k * 0.075,
           u = 1 - t;
         const x = u * u * x0 + 2 * u * t * cx + t * t * ex,
           y = u * u * y0 + 2 * u * t * cy + t * t * ey;
         const side = k % 2 ? 1 : -1;
-        leaf(
-          x,
-          y,
-          50 + r() * 28 - k * 1.5,
-          15 + r() * 6,
-          a + side * (0.55 + r() * 0.55),
-          84 + r() * 26,
-          34 + r() * 22,
-          20 + depth * 6 + r() * 12,
-        );
+        oakLeaf(x, y, 62 + r() * 30, 17 + r() * 7, a + side * (0.5 + r() * 0.8), 20 + depth * 7 + r() * 10);
       }
     }
-  // pine spray: a branch with needle tufts
+  // the spruce's spray seen from above (cell 1, 0): an axis from the cell's foot (the trunk end) to
+  // its top, branchlets alternating off it toward the tip, needles all round each. The snow lying
+  // on every branchlet is keyed white (no needle is near that light): the game shows it on the top
+  // side only, as much as the weather has laid, and off a bough that's been shaken bare
+  const SNOWY = "rgb(232,238,246)";
   g.save();
   g.translate(S, 0);
-  for (let b = 0; b < 5; b++) {
-    const y0 = 60 + b * 95,
-      a0 = -0.15 + r() * 0.3;
-    g.strokeStyle = hsl(25, 30, 16);
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(20, y0);
-    g.lineTo(20 + Math.cos(a0) * 470, y0 + Math.sin(a0) * 470);
-    g.stroke();
-    // a dark core under the needles keeps the spray solid in the small mips, so far pines don't
-    // dissolve into dots
-    g.fillStyle = hsl(150, 30, 10, 0.85);
-    g.beginPath();
-    g.ellipse(20 + Math.cos(a0) * 235, y0 + Math.sin(a0) * 235, 220, 26, a0, 0, Math.PI * 2);
-    g.fill();
-    for (let k = 0; k < 280; k++) {
+  const needles = (x0: number, y0: number, ang: number, len: number, n: number, lw: number) => {
+    for (let k = 0; k < n; k++) {
       const t = r(),
-        x = 20 + Math.cos(a0) * 470 * t,
-        y = y0 + Math.sin(a0) * 470 * t;
-      const ang = a0 + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.9);
-      g.strokeStyle = hsl(140 + r() * 30, 30 + r() * 20, 14 + r() * 16);
-      g.lineWidth = 3;
+        x = x0 + Math.cos(ang) * len * t,
+        y = y0 + Math.sin(ang) * len * t;
+      const a = ang + (r() < 0.5 ? -1 : 1) * (0.7 + r() * 0.7);
+      const nl = (13 + r() * 9) * (1.1 - t * 0.4);
+      g.strokeStyle = hsl(135 + r() * 30, 22 + r() * 22, 9 + r() * 15);
+      g.lineWidth = lw;
       g.beginPath();
       g.moveTo(x, y);
-      g.lineTo(
-        x + Math.cos(ang) * (30 + r() * 26) * (1.1 - t * 0.5),
-        y + Math.sin(ang) * (30 + r() * 26) * (1.1 - t * 0.5),
-      );
+      g.lineTo(x + Math.cos(a) * nl, y + Math.sin(a) * nl);
       g.stroke();
     }
+  };
+  // the branchlets: alternating off the axis toward the tip, curving forward, their twigs off them
+  const branchlets: [number, number, number, number][] = [];
+  for (let k = 0; k < 26; k++) {
+    const t = 0.03 + (k / 26) * 0.93,
+      y = S - 8 - t * (S - 24),
+      side = k % 2 ? 1 : -1;
+    const len = 215 * Math.sin(Math.PI * (0.1 + t * 0.85)) ** 0.8 * (0.75 + r() * 0.4);
+    const ang = -Math.PI / 2 + side * (1.0 - t * 0.4 + (r() - 0.5) * 0.25);
+    branchlets.push([S / 2 + (r() - 0.5) * 6, y, ang, len]);
   }
-  g.restore();
-  // fern frond: a curved rachis with paired pinnae
-  g.save();
-  g.translate(0, S);
-  g.strokeStyle = hsl(90, 35, 20);
-  g.lineWidth = 4;
+  const twigs: [number, number, number, number][] = [];
+  for (const [x, y, ang, len] of branchlets) {
+    for (const tt of [0.3, 0.55, 0.78])
+      if (len * (1 - tt) > 40 && r() < 0.85) {
+        const fwd = ang + (Math.cos(ang) > 0 ? -1 : 1) * (0.55 + r() * 0.3);
+        twigs.push([
+          x + Math.cos(ang) * len * tt,
+          y + Math.sin(ang) * len * tt,
+          fwd,
+          len * (0.32 + r() * 0.15),
+        ]);
+      }
+  }
+  // a faint shade along each branchlet keeps the spray whole in the small mips; the gaps between
+  // the branchlets stay open, so a bough is feathered, not a plank
+  g.strokeStyle = hsl(150, 30, 7, 0.55);
+  g.lineCap = "round";
+  for (const [x, y, ang, len] of branchlets) {
+    g.lineWidth = 22 * (1 - (S - y) / S / 2);
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(ang) * len * 0.92, y + Math.sin(ang) * len * 0.92);
+    g.stroke();
+  }
+  g.strokeStyle = hsl(25, 30, 15);
+  g.lineWidth = 5;
   g.beginPath();
-  g.moveTo(S / 2, S - 10);
-  g.quadraticCurveTo(S / 2 + 30, S / 2, S / 2, 14);
+  g.moveTo(S / 2, S - 4);
+  g.lineTo(S / 2, 12);
   g.stroke();
-  for (let k = 0; k < 30; k++) {
-    const t = k / 30,
-      y = S - 10 - t * (S - 24),
-      x = S / 2 + 30 * 2 * t * (1 - t) * 1.2;
-    const len = 150 * Math.sin(Math.PI * (0.12 + t * 0.85)) + 12;
-    for (const side of [-1, 1]) {
-      g.save();
-      g.translate(x, y);
-      g.rotate(side > 0 ? -0.35 : Math.PI + 0.35);
-      for (let q = 0; q < 9; q++)
-        leaf((q * len) / 9, 0, len / 6, 6, side * 0.9, 95 + r() * 20, 40, 22 + r() * 14);
-      g.restore();
+  for (const [x, y, ang, len] of [...branchlets, ...twigs]) {
+    g.strokeStyle = hsl(28, 28, 16);
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    g.stroke();
+    needles(x, y, ang, len, Math.round(len * 0.62), 2.3);
+  }
+  needles(S / 2, S - 4, -Math.PI / 2, S - 14, 180, 2.6);
+  // the snow caught on the branchlets: dabs and short lumps, more toward the axis, gaps between
+  g.strokeStyle = SNOWY;
+  g.fillStyle = SNOWY;
+  // (each a cluster of overlapping blobs, so no two read alike and no row of them reads as a pattern)
+  for (const [x, y, ang, len] of branchlets) {
+    if (r() < 0.3) continue;
+    let t = 0.04 + r() * 0.2;
+    while (t < 0.8) {
+      const cx = x + Math.cos(ang) * len * t,
+        cy = y + Math.sin(ang) * len * t,
+        size = (6 + r() * 7) * (1.15 - t * 0.7);
+      for (let k = 2 + Math.floor(r() * 3); k > 0; k--) {
+        const o = (r() - 0.5) * size * 2.2;
+        g.beginPath();
+        g.ellipse(
+          cx + Math.cos(ang) * o + (r() - 0.5) * size * 0.6,
+          cy + Math.sin(ang) * o + (r() - 0.5) * size * 0.6,
+          size * (0.7 + r() * 0.6),
+          size * (0.45 + r() * 0.35),
+          ang + (r() - 0.5) * 0.8,
+          0,
+          Math.PI * 2,
+        );
+        g.fill();
+      }
+      t += 0.16 + r() * 0.32;
     }
   }
+  for (let k = 0; k < 9; k++) {
+    const y = S - 40 - (k / 9) * (S - 90) + (r() - 0.5) * 20;
+    g.beginPath();
+    g.ellipse(S / 2 + (r() - 0.5) * 8, y, 7 + r() * 5, 14 + r() * 16, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.lineCap = "butt";
   g.restore();
   // hanging moss: grey-green strands
   g.save();

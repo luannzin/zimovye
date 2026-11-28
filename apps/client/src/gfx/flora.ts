@@ -1,21 +1,25 @@
 // Everything that stands on the ground, drawn as instanced fields. Each frame a field keeps only the
 // instances in view (plus everything near enough to cast a shadow into view), splits them into near
-// and far detail, and uploads that list. Wind bends each shape by its `sway`.
+// and far detail (and, for the trees, an impostor far off: impostor.ts), and uploads that list. Wind
+// bends each shape by its `sway`; a spruce's boughs also spring as their snow lets go (boughs.ts).
 import { HALF, type Kind, SIZE, type World } from "@zimovye/world";
 import {
   attribute,
   cameraPosition,
   color,
   cos,
+  cross,
   dFdx,
   dFdy,
   dot,
+  exp,
   Fn,
-  faceDirection,
   float,
   fract,
   hash,
   instancedDynamicBufferAttribute,
+  int,
+  ivec2,
   log2,
   max,
   mix,
@@ -24,47 +28,98 @@ import {
   positionLocal,
   positionWorld,
   pow,
+  select,
   sin,
   smoothstep,
   texture,
+  textureLoad,
   time,
   transformNormalToView,
   uv,
+  varying,
   vec2,
   vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import { BOUGHS, type Boughs, ROWS } from "./boughs";
 import { bump } from "./bump";
 import { COVER } from "./cover";
+import { BAND, type Bake, bakeImpostors, bakeMaterials, impostorMaterial } from "./impostor";
 import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
 import * as S from "./shapes";
 
+type Node1 = THREE.Node<"float">;
 type Node3 = ReturnType<typeof vec3>;
 type Node2 = THREE.Node<"vec2">;
 type Node4 = THREE.Node<"vec4">;
 type Tex = { ground0: THREE.Texture; detail: THREE.Texture; atlas: THREE.Texture };
 
-/** Instance attributes for one (variant, detail) pair, and the TSL that places a vertex with them. */
+/**
+ * Instance attributes for one (variant, detail) pair, and the TSL that places a vertex with them:
+ * x, y, z, yaw; scale and `aux` (a spruce's row in the boughs' texture, an impostor's fade).
+ */
 function slot(n: number) {
   const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  const b = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage);
+  const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage);
   const inst = instancedDynamicBufferAttribute(a, "vec4") as unknown as ReturnType<typeof vec3> & {
     w: Node3["x"];
   };
-  const sc = instancedDynamicBufferAttribute(b, "float") as unknown as Node3["x"];
-  return { a, b, inst, sc, count: 0 };
+  const sb = instancedDynamicBufferAttribute(b, "vec2") as unknown as Node2;
+  return { a, b, inst, sc: sb.x as unknown as Node3["x"], aux: sb.y as unknown as Node3["x"], count: 0 };
 }
 type Slot = ReturnType<typeof slot>;
 
-function placed(s: Slot, wind: number, flutter: number) {
+/** Where a vertex is and which way it faces: placed by an instance, or (baking) as the model stands. */
+type Place = {
+  position: THREE.Node<"vec3"> | null;
+  normal: THREE.Node<"vec3">;
+  world: THREE.Node<"vec3">;
+  seed: Node1;
+  /** how loaded this vertex's bough is with snow (1 off the spruces) */
+  load: Node1;
+};
+
+/** The model as it stands in its own frame, for the impostors' bake. */
+function still(): Place {
+  return {
+    position: null,
+    normal: transformNormalToView(normalLocal),
+    world: normalLocal,
+    seed: float(0.5),
+    load: float(1),
+  };
+}
+
+function placed(s: Slot, wind: number, flutter: number, boughs?: Boughs): Place {
   const { inst, sc } = s;
   const c = cos(inst.w),
     sn = sin(inst.w);
+  let load: Node1 = float(1);
+  let spring: Node1 | null = null;
+  if (boughs) {
+    // this vertex's bough (COLOR_0.b: trees.py) and its spruce's row: how loaded it is, and how long
+    // since it let go. Bare, it stands a little higher; just let go, it bounces
+    const id = attribute("extra", "float").mul(BOUGHS).sub(1).floor();
+    const ok = id.greaterThanEqual(0).and(s.aux.greaterThanEqual(0));
+    const st = textureLoad(boughs.tex, ivec2(int(id.clamp(0, BOUGHS - 1)), int(s.aux.clamp(0, ROWS - 1))));
+    const l = select(ok, st.x, float(1));
+    const age = boughs.now.sub(st.y);
+    const bounce = select(
+      ok,
+      exp(age.mul(-2.6))
+        .mul(sin(age.mul(15)))
+        .mul(0.18),
+      float(0),
+    );
+    spring = float(1).sub(l).mul(bounce.add(0.09));
+    load = varying(l);
+  }
   const position = Fn(() => {
     const lp = positionLocal.mul(sc).toVar();
+    const sw = attribute("sway", "float");
+    if (spring) lp.y.addAssign(spring.mul(positionLocal.xz.length()).mul(sw).mul(sc));
     if (wind > 0) {
-      const sw = attribute("sway", "float");
       const ph = inst.x.mul(0.071).add(inst.z.mul(0.053));
       const gust = sin(time.mul(0.8).add(ph))
         .mul(0.6)
@@ -85,13 +140,13 @@ function placed(s: Slot, wind: number, flutter: number) {
   const nl = normalLocal;
   const world = vec3(c.mul(nl.x).add(sn.mul(nl.z)), nl.y, sn.negate().mul(nl.x).add(c.mul(nl.z)));
   const normal = transformNormalToView(world);
-  return { position, normal, world, seed: hash(inst.x.mul(0.37).add(inst.z.mul(1.71))) };
+  return { position, normal, world, seed: hash(inst.x.mul(0.37).add(inst.z.mul(1.71))), load };
 }
 
-function barkMat(s: Slot, t: Tex, mood: MoodState, tint: number, wind: number, moss: number) {
+/** `crown`: the height (the model's own) above which the limbs are inside a crown, out of most of the driven snow. */
+function barkMat(P: Place, t: Tex, mood: MoodState, tint: number, moss: number, crown = Infinity) {
   const m = new THREE.MeshStandardNodeMaterial();
-  const P = placed(s, wind, 0);
-  m.positionNode = P.position;
+  if (P.position) m.positionNode = P.position;
   m.normalNode = P.normal;
   // bark projected from the sides in the tree's own space (Blender's skinned trunks have no UVs):
   // the ridge channel stretched up the trunk is the furrows
@@ -109,46 +164,69 @@ function barkMat(s: Slot, t: Tex, mood: MoodState, tint: number, wind: number, m
   const d2 = side(vec2(3.1, 1.6));
   // furrows dark and deep, the plates between them lighter
   const furrow = smoothstep(0.15, 0.65, d.w);
-  const base = color(tint).mul(furrow.mul(0.8).add(0.3)).mul(d2.x.mul(0.5).add(0.75));
+  // (deep in a spruce's crown the trunk is in the boughs' shade)
+  const shut = attribute("ao", "float");
+  // (the wind's side of a limb in the crown is turned from it: the crown breaks the wind)
+  const lee =
+    crown < Infinity ? float(1).sub(smoothstep(crown, crown + 2.5, positionLocal.y).mul(0.7)) : float(1);
+  const nWind = vec3(P.world.x.mul(lee), P.world.y, P.world.z.mul(lee));
+  const base = color(tint)
+    .mul(furrow.mul(0.8).add(0.3))
+    .mul(d2.x.mul(0.5).add(0.75))
+    .mul(shut.mul(0.6).add(0.4));
   const up = smoothstep(0.1, 0.8, normalLocal.y.add(d2.y.mul(0.5)));
   const low = smoothstep(4, 0.5, positionLocal.y);
-  // moss on the roots and what faces up; over it, snow along the tops of the boughs
+  // moss on the roots and what faces up; over it, snow along the tops of the boughs and plastered
+  // up the side of the trunk that faces the wind, where nothing keeps it off (`ao`: a spruce's own
+  // crown shelters its trunk; off a bough that's let its snow go, less)
   m.colorNode = mix(
     mix(base, vec3(0.05, 0.085, 0.025).mul(d2.x.add(0.6)), max(up, low).mul(moss)),
     mood.SNOW,
-    mood.snowOn(P.world.y.add(d2.y.sub(0.5).mul(0.3)), positionWorld, P.world).mul(0.9),
+    mood
+      .snowOn(P.world.y.add(d2.y.sub(0.5).mul(0.3)), positionWorld, nWind)
+      .mul(0.9)
+      // (squared: a little snow on dark bark already reads pale)
+      .mul(shut.pow(2))
+      .mul(P.load.mul(0.7).add(0.3)),
   );
   m.normalNode = bump(P.normal as never, furrow.mul(0.035).add(d2.y.mul(0.008)));
   m.roughnessNode = float(0.92);
   return m;
 }
 
-function leafMat(s: Slot, t: Tex, mood: MoodState, colA: number, colB: number, wind: number) {
+/** The Golus lift: the small mips average the gaps into the leaves, and an alpha test eats them. */
+function mipLift(t: Tex) {
+  const tuv = uv().mul((t.atlas.image as HTMLCanvasElement).width);
+  return max(log2(max(dot(dFdx(tuv), dFdx(tuv)), dot(dFdy(tuv), dFdy(tuv)))).mul(0.5), 0)
+    .mul(0.25)
+    .add(1);
+}
+
+/** An oak's dead leaves: they hold little snow (they hang and curl), a dusting on the outer ones. */
+function leafMat(P: Place, t: Tex, mood: MoodState, colA: number, colB: number) {
   // (an alpha test, not a hashed alpha: the hash's dither freezes into the cached shadow map)
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
-  const P = placed(s, wind, 0.05);
-  m.positionNode = P.position;
+  if (P.position) m.positionNode = P.position;
   m.normalNode = P.normal;
   const tx = texture(t.atlas, uv());
   const tint = mix(color(colA), color(colB), P.seed.mul(1.2).min(1));
   // deep in the crown the leaves see less sky
   const ao = attribute("ao", "float");
   const albedo = tx.rgb.mul(tint).mul(2.2);
-  // snow on the side of each card that faces up, mostly on the outer leaves (the crown shelters
-  // the inner ones)
+  // a dusting, in specks, on the outer leaves of the crown's top: never a whole card (a card's one
+  // normal would turn it white, a ghost of the crown beside it)
+  const speck = texture(t.detail, positionWorld.xz.mul(1.7).add(positionWorld.y.mul(0.9))).y;
   const snow = mood
-    .snowOn(P.world.y.mul(faceDirection).add(0.25), positionWorld)
-    .mul(ao.mul(0.7).add(0.3))
+    .snowOn(P.world.y, positionWorld)
+    .mul(smoothstep(0.55, 0.75, speck))
+    .mul(smoothstep(0.55, 0.9, ao))
+    .mul(0.6)
     .toVar();
   m.colorNode = mix(albedo.mul(ao), mood.SNOW.mul(0.85), snow);
-  // the small mips average the gaps into the leaves and an alpha test eats them: lift alpha by the
-  // mip level (Golus), so a far crown stays as full as a near one
-  const tuv = uv().mul((t.atlas.image as HTMLCanvasElement).width);
-  const lod = max(log2(max(dot(dFdx(tuv), dFdx(tuv)), dot(dFdy(tuv), dFdy(tuv)))).mul(0.5), 0);
   // and cards right at the eye are cut away: a card that passes the camera (standing under a crown)
   // would fill half the frame with one flat magnified leaf
   const nearEye = smoothstep(1.2, 2.6, positionWorld.sub(cameraPosition).length());
-  m.opacityNode = tx.a.mul(lod.mul(0.25).add(1)).mul(nearEye);
+  m.opacityNode = tx.a.mul(mipLift(t)).mul(nearEye);
   // light through the leaves when looking toward the sun, mostly through the outer ones
   const v = normalize(positionWorld.sub(cameraPosition));
   const back = pow(max(dot(v, mood.u.sunDir), 0), 3);
@@ -161,11 +239,77 @@ function leafMat(s: Slot, t: Tex, mood: MoodState, colA: number, colB: number, w
   return m;
 }
 
+/**
+ * A spruce's needles. The spray's snow is keyed white in the atlas: shown on the top side (the
+ * ribbons are wound up, trees.py) as much as the weather has laid it and the bough still holds; under
+ * a bough, and off a bare one, those texels are needles. The underside is darker: the layers read
+ * with dark gaps between them.
+ */
+function needleMat(P: Place, t: Tex, mood: MoodState) {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
+  if (P.position) m.positionNode = P.position;
+  m.normalNode = P.normal;
+  const tx = texture(t.atlas, uv());
+  const ao = attribute("ao", "float");
+  // (linear in how much of a texel is snow, so a far spray's mips keep the same share)
+  const key = tx.rgb
+    .dot(vec3(0.3, 0.55, 0.15))
+    .sub(0.13)
+    .div(0.65)
+    .clamp(0, 1);
+  // (the atlas's needles are drawn dark: lifted to a spruce's own blue-green, 0.03 to 0.07)
+  const tint = mix(color(0x9ab8a4), color(0xa8bc9c), P.seed);
+  // (any texel the snow touches at all is needles once it's gone: its soft edge would ring the dab)
+  const needles = mix(tx.rgb, vec3(0.012, 0.022, 0.014), smoothstep(0.02, 0.3, key))
+    .mul(tint)
+    .mul(3.4);
+  // the side seen is the top when the card's own face, turned to the eye, faces up (a flank spray
+  // rolled on its side, or any spray seen from under the bough, shows its needles)
+  const flat = normalize(cross(dFdx(positionWorld), dFdy(positionWorld))).toVar();
+  const seen = select(dot(flat, positionWorld.sub(cameraPosition)).greaterThan(0), flat.negate(), flat);
+  const top = smoothstep(0.15, 0.45, seen.y);
+  const lying = mood.snowOn(float(1), positionWorld);
+  const snow = key.mul(top).mul(lying).mul(P.load).toVar();
+  m.colorNode = mix(needles.mul(ao).mul(mix(float(0.5), float(1), top)), mood.SNOW.mul(0.92), snow);
+  const nearEye = smoothstep(1.0, 2.2, positionWorld.sub(cameraPosition).length());
+  m.opacityNode = tx.a.mul(mipLift(t)).mul(nearEye);
+  const v = normalize(positionWorld.sub(cameraPosition));
+  const back = pow(max(dot(v, mood.u.sunDir), 0), 4);
+  m.emissiveNode = needles
+    .mul(mood.u.sunColor)
+    .mul(back.mul(mood.u.sunPower).mul(0.1))
+    .mul(ao)
+    .mul(float(1).sub(snow));
+  m.roughnessNode = float(0.8);
+  return m;
+}
+
+/**
+ * The snow lying along a spruce's boughs (its own geometry, trees.py). Packed and bright, lumpy
+ * under a fine relief; plastered on the side the wind comes from. Off a bough that's let it go it
+ * isn't there; as the snowfall lays it back it comes in patches.
+ */
+function snowMat(P: Place, t: Tex, mood: MoodState) {
+  const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 });
+  if (P.position) m.positionNode = P.position;
+  const wp = positionWorld;
+  const n1 = texture(t.detail, positionLocal.xz.mul(0.9).add(positionLocal.y.mul(0.37))),
+    n2 = texture(t.detail, positionLocal.xy.mul(3.1).add(positionLocal.z.mul(0.5)));
+  // where the weather has little, the ridges break up; the wind's side holds more
+  const lies = mood.snowOn(P.world.y.add(0.55), wp, P.world);
+  const patch = n1.x.mul(0.7).add(n2.y.mul(0.3));
+  m.opacityNode = lies.mul(smoothstep(patch.sub(0.08), patch.add(0.02), P.load));
+  const ao = attribute("ao", "float");
+  m.colorNode = mood.SNOW.mul(ao.mul(0.25).add(0.75)).mul(n2.x.mul(0.08).add(0.94));
+  m.normalNode = bump(P.normal as never, n1.y.mul(0.03).add(n2.x.mul(0.012)));
+  m.roughnessNode = float(0.62);
+  return m;
+}
+
 /** Reeds: no texture, a green-to-straw blade; uv.x past 0.05 marks a cattail head. */
-function bladeMat(s: Slot, mood: MoodState) {
+function bladeMat(P: Place, mood: MoodState) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  const P = placed(s, 0.25, 0.02);
-  m.positionNode = P.position;
+  if (P.position) m.positionNode = P.position;
   m.normalNode = P.normal;
   const sw = attribute("sway", "float");
   const blade = mix(vec3(0.05, 0.07, 0.025), mix(vec3(0.22, 0.2, 0.09), vec3(0.16, 0.17, 0.07), P.seed), sw);
@@ -186,10 +330,9 @@ function bladeMat(s: Slot, mood: MoodState) {
  * beds on the faces, lichen and (where it's damp) moss on what faces the sky.
  */
 /** `near`: the full shader; far off, one projection's worth of fetches and no relief. */
-function stoneMat(s: Slot, t: Tex, mood: MoodState, tint: number, mossy: boolean, near: boolean) {
+function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolean, near: boolean) {
   const m = new THREE.MeshStandardNodeMaterial();
-  const P = placed(s, 0, 0);
-  m.positionNode = P.position;
+  if (P.position) m.positionNode = P.position;
   const wp = positionWorld;
   const nw = P.world;
   const tw0 = nw.abs().pow(vec3(4)),
@@ -228,12 +371,12 @@ function stoneMat(s: Slot, t: Tex, mood: MoodState, tint: number, mossy: boolean
   const gX = grad(wp.zy.mul(0.3), big.X),
     gY = grad(wp.xz.mul(0.3).add(0.3), big.Y),
     gZ = grad(wp.xy.mul(0.3).add(0.6), big.Z);
-  const bump = vec3(
+  const relief = vec3(
     gY.x.mul(tw.y).add(gZ.x.mul(tw.z)),
     gX.y.mul(tw.x).add(gZ.y.mul(tw.z)),
     gX.x.mul(tw.x).add(gY.y.mul(tw.y)),
   );
-  m.normalNode = near ? transformNormalToView(normalize(nw.sub(bump.mul(0.6)))) : P.normal;
+  m.normalNode = near ? transformNormalToView(normalize(nw.sub(relief.mul(0.6)))) : P.normal;
   const up = smoothstep(0.45, 0.85, nw.y.add(g.sub(0.5).mul(0.5)));
   const lichen = smoothstep(0.62, 0.8, cell.add(n.mul(0.3))).mul(up.add(0.25).min(1));
   const stone = mix(base, mix(vec3(0.16, 0.16, 0.1), vec3(0.2, 0.11, 0.05), P.seed), lichen.mul(0.4));
@@ -254,10 +397,9 @@ function stoneMat(s: Slot, t: Tex, mood: MoodState, tint: number, mossy: boolean
   return m;
 }
 
-function shroomMat(s: Slot, mood: MoodState) {
+function shroomMat(P: Place, mood: MoodState) {
   const m = new THREE.MeshStandardNodeMaterial();
-  const P = placed(s, 0, 0);
-  m.positionNode = P.position;
+  if (P.position) m.positionNode = P.position;
   m.normalNode = P.normal;
   const cap = uv().x;
   const hue = mix(vec3(0.15, 0.95, 0.85), vec3(0.45, 0.55, 1.0), P.seed);
@@ -278,7 +420,8 @@ function shroomMat(s: Slot, mood: MoodState) {
   return m;
 }
 
-type Part = (s: Slot) => THREE.Material;
+/** A part's material, placed by an instance slot, or (`null`: the impostors' bake) as it stands. */
+type Part = (s: Slot | null) => THREE.MeshStandardNodeMaterial;
 type Variant = { near: [THREE.BufferGeometry, Part][]; far?: [THREE.BufferGeometry, Part][] };
 type Spec = {
   kind: Kind;
@@ -289,24 +432,34 @@ type Spec = {
   shadow: boolean;
   /** its crown keeps the snow off what's under it (cover.ts) */
   roof?: boolean;
+  /** far off, an impostor baked from the near detail (impostor.ts): where it begins to fade in, and its frame */
+  impostor?: { at: number; w: number; h: number; bottom: number; px: number; py: number };
+  /** each instance's row in the boughs' texture (the spruces near you: boughs.ts) */
+  rows?: Int16Array;
 };
 
 /** `distance`: the view distance setting (video.ts), 0..3: how far each kind reaches and keeps detail */
-export function makeFlora(world: World, t: Tex, mood: MoodState, distance: number, models: Models) {
+export function makeFlora(
+  world: World,
+  t: Tex,
+  mood: MoodState,
+  distance: number,
+  models: Models,
+  renderer: THREE.WebGPURenderer,
+  boughs: Boughs,
+) {
   const group = new THREE.Group();
   const q = distance;
-  const bark =
-    (tint: number, wind: number, moss: number): Part =>
+  /** A part's material on an instance, or as it stands for the bake. */
+  const at =
+    (wind: number, flutter: number, mat: (P: Place) => THREE.MeshStandardNodeMaterial, b?: Boughs): Part =>
     (s) =>
-      barkMat(s, t, mood, tint, wind, moss);
-  const leaf =
-    (a: number, b: number, wind: number): Part =>
-    (s) =>
-      leafMat(s, t, mood, a, b, wind);
-  const stone =
-    (tint: number, mossy: boolean, near = true): Part =>
-    (s) =>
-      stoneMat(s, t, mood, tint, mossy, near && q > 0);
+      mat(s ? placed(s, wind, flutter, b) : still());
+  const bark = (tint: number, wind: number, moss: number, b?: Boughs, crown?: number): Part =>
+    at(wind, 0, (P) => barkMat(P, t, mood, tint, moss, crown), b);
+  const leaf = (a: number, c: number, wind: number): Part => at(wind, 0.05, (P) => leafMat(P, t, mood, a, c));
+  const stone = (tint: number, mossy: boolean, near = true): Part =>
+    at(0, 0, (P) => stoneMat(P, t, mood, tint, mossy, near && q > 0));
   const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
   const specs: Spec[] = [
@@ -317,18 +470,19 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
       radius: 14,
       shadow: true,
       roof: true,
+      impostor: { at: [110, 150, 220, 300][q], w: 15, h: 15, bottom: 0.6, px: 256, py: 256 },
       // grown in Blender (tools/blender/trees.py)
       variants: range(4).map((i) => {
         const g = (part: string, lod: number) => model(models, `oak${i}_${part}_lod${lod}`);
         return {
           near: [
             // oaks keep their dead leaves through the winter
-            [g("bark", 0), bark(0x5a4a3c, 0.25, 1)],
-            [g("leaves", 0), leaf(0x5e4026, 0x7a5a36, 0.3)],
+            [g("bark", 0), bark(0x5a4a3c, 0.25, 1, undefined, 4)],
+            [g("leaves", 0), leaf(0xb3967a, 0xc49a6c, 0.3)],
           ],
           far: [
-            [g("bark", 1), bark(0x5a4a3c, 0.25, 1)],
-            [g("leaves", 1), leaf(0x5e4026, 0x7a5a36, 0.3)],
+            [g("bark", 1), bark(0x5a4a3c, 0.25, 1, undefined, 4)],
+            [g("leaves", 1), leaf(0xb3967a, 0xc49a6c, 0.3)],
           ],
         };
       }),
@@ -336,23 +490,21 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
     {
       kind: "pine",
       reach: [700, 900, 1100, 1300][q],
-      lodAt: [50, 60, 100, 130][q],
+      lodAt: [40, 50, 80, 110][q],
       radius: 10,
       shadow: true,
       roof: true,
+      impostor: { at: [75, 90, 150, 220][q], w: 10, h: 21, bottom: 1.2, px: 128, py: 320 },
+      rows: boughs.rowOf,
+      // built bough by bough in Blender (tools/blender/trees.py), each bough's snow its own
       variants: range(3).map((i) => {
-        const nr = S.pine(200 + i, false),
-          fr = S.pine(200 + i, true);
-        return {
-          near: [
-            [nr.bark, bark(0x4a3a30, 0.15, 0.3)],
-            [nr.leaves, leaf(0x2a3d30, 0x384834, 0.2)],
-          ],
-          far: [
-            [fr.bark, bark(0x4a3a30, 0.15, 0.3)],
-            [fr.leaves, leaf(0x2a3d30, 0x384834, 0.2)],
-          ],
-        };
+        const g = (part: string, lod: number) => model(models, `spruce${i}_${part}_lod${lod}`);
+        const parts = (lod: number): [THREE.BufferGeometry, Part][] => [
+          [g("bark", lod), bark(0x40332a, 0.12, 0.25, boughs)],
+          [g("leaves", lod), at(0.15, 0.03, (P) => needleMat(P, t, mood), boughs)],
+          [g("snow", lod), at(0.15, 0.03, (P) => snowMat(P, t, mood), boughs)],
+        ];
+        return { near: parts(0), far: parts(1) };
       }),
     },
     {
@@ -373,7 +525,9 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
       lodAt: Infinity,
       radius: 1.5,
       shadow: false,
-      variants: range(2).map((i) => ({ near: [[S.reeds(500 + i), (s: Slot) => bladeMat(s, mood)]] })),
+      variants: range(2).map((i) => ({
+        near: [[S.reeds(500 + i), at(0.25, 0.02, (P) => bladeMat(P, mood))]],
+      })),
     },
     {
       kind: "rock",
@@ -419,16 +573,38 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
       lodAt: Infinity,
       radius: 1.2,
       shadow: false,
-      variants: range(3).map((i) => ({ near: [[S.shrooms(900 + i), (s) => shroomMat(s, mood)]] })),
+      variants: range(3).map((i) => ({ near: [[S.shrooms(900 + i), at(0, 0, (P) => shroomMat(P, mood))]] })),
     },
   ];
+  const bakes: Bake[] = [];
+  const quad = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
   const fields = specs.map((spec) => {
     const data = world.props[spec.kind],
       n = data.length / 5;
     const nv = spec.variants.length;
-    const lists = spec.variants.map((v) => {
+    // far off, each variant as the bake drew it from its near detail
+    const imp = spec.impostor;
+    const bake = imp
+      ? bakeImpostors(
+          renderer,
+          spec.variants.map((v) =>
+            v.near.map(
+              ([g, part]) =>
+                [g, ...bakeMaterials(part(null))] as [THREE.BufferGeometry, THREE.Material, THREE.Material],
+            ),
+          ),
+          imp.w,
+          imp.h,
+          imp.bottom,
+          imp.px,
+          imp.py,
+        )
+      : null;
+    if (bake) bakes.push(bake);
+    const lists = spec.variants.map((v, vi) => {
       const near = slot(n),
-        far = v.far ? slot(n) : null;
+        far = v.far ? slot(n) : null,
+        flat = bake ? slot(n) : null;
       // only the near detail casts: the shadow box (95 m) sits inside the near range
       const mk = (parts: [THREE.BufferGeometry, Part][], sl: Slot, near: boolean) =>
         parts.map(([g, part]) => {
@@ -442,11 +618,23 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
           group.add(mesh);
           return mesh;
         });
+      const flatMesh =
+        bake && flat
+          ? new THREE.Mesh(quad, impostorMaterial(bake, vi, flat.inst as never, flat.sc, flat.aux))
+          : null;
+      if (flatMesh) {
+        flatMesh.frustumCulled = false;
+        flatMesh.receiveShadow = true;
+        flatMesh.count = 0;
+        group.add(flatMesh);
+      }
       return {
         near,
         far,
+        flat,
         nearMeshes: mk(v.near, near, true),
         farMeshes: v.far && far ? mk(v.far, far, false) : [],
+        flatMesh,
       };
     });
     return { spec, data, n, nv, lists };
@@ -455,6 +643,17 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
   const sphere = new THREE.Sphere(),
     frustum = new THREE.Frustum(),
     m4 = new THREE.Matrix4();
+  function put(s: Slot, data: Float32Array, o: number, aux: number) {
+    const k = s.count++,
+      A = s.a.array as Float32Array,
+      B = s.b.array as Float32Array;
+    A[k * 4] = data[o];
+    A[k * 4 + 1] = data[o + 1];
+    A[k * 4 + 2] = data[o + 2];
+    A[k * 4 + 3] = data[o + 3];
+    B[k * 2] = data[o + 4];
+    B[k * 2 + 1] = aux;
+  }
   function update(camera: THREE.PerspectiveCamera) {
     m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(m4);
@@ -464,10 +663,15 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
       for (const l of f.lists) {
         l.near.count = 0;
         if (l.far) l.far.count = 0;
+        if (l.flat) l.flat.count = 0;
       }
       const { data, spec } = f,
         reach2 = spec.reach * spec.reach,
-        lod2 = spec.lodAt * spec.lodAt;
+        lod2 = spec.lodAt * spec.lodAt,
+        rows = spec.rows;
+      // the impostor fades in from `at` over BAND metres; the mesh goes once it's whole
+      const i0 = spec.impostor ? spec.impostor.at ** 2 : Infinity,
+        i1 = spec.impostor ? (spec.impostor.at + BAND) ** 2 : Infinity;
       for (let i = 0; i < f.n; i++) {
         const o = i * 5,
           x = data[o],
@@ -482,14 +686,10 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
           if (!frustum.intersectsSphere(sphere)) continue;
         }
         const l = f.lists[i % f.nv];
-        const s = d2 > lod2 && l.far ? l.far : l.near;
-        const k = s.count++,
-          A = s.a.array as Float32Array;
-        A[k * 4] = x;
-        A[k * 4 + 1] = data[o + 1];
-        A[k * 4 + 2] = z;
-        A[k * 4 + 3] = data[o + 3];
-        (s.b.array as Float32Array)[k] = data[o + 4];
+        if (d2 >= i0 && l.flat) put(l.flat, data, o, Math.min(1, (Math.sqrt(d2) - spec.impostor!.at) / BAND));
+        if (d2 >= i1) continue;
+        const near = !(d2 > lod2 && l.far);
+        put(near ? l.near : l.far!, data, o, near && rows ? rows[i] : -1);
       }
       for (const l of f.lists) {
         for (const m of l.nearMeshes) m.count = l.near.count;
@@ -498,8 +698,20 @@ export function makeFlora(world: World, t: Tex, mood: MoodState, distance: numbe
           for (const m of l.farMeshes) m.count = l.far.count;
           l.far.a.needsUpdate = l.far.b.needsUpdate = true;
         }
+        if (l.flat && l.flatMesh) {
+          l.flatMesh.count = l.flat.count;
+          l.flat.a.needsUpdate = l.flat.b.needsUpdate = true;
+        }
       }
     }
   }
-  return { group, update };
+  return {
+    group,
+    update,
+    /** The impostors' atlases (the meshes and materials go with the group). */
+    dispose() {
+      for (const b of bakes) b.dispose();
+      quad.dispose();
+    },
+  };
 }

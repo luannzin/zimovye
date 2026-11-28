@@ -21,7 +21,7 @@ import {
   sampleRoads,
 } from "./terrain";
 import { buildVillage } from "./village";
-import { buildDrift } from "./wind";
+import { buildDrift, buildWells } from "./wind";
 
 export * from "./cave";
 export * from "./erosion";
@@ -96,8 +96,10 @@ export function finishWorld(
   solid.set(ruins);
   solid.set(village.blocks, ruins.length);
   log("Drifting the snow…");
-  // how deep the snow lies, a byte a metre (wind.ts): banked on the walls the wind meets, bare behind
-  const drift = buildDrift(ground.height, solid, village.houses, seed);
+  // how deep the snow lies, a byte a metre (wind.ts): banked on the walls the wind meets, bare behind,
+  // thin under the spruces; and the pits round the big ones' trunks
+  const drift = buildDrift(ground.height, solid, village.houses, props.pine, seed);
+  const wells = buildWells(props.pine, seed);
   return {
     seed,
     ground,
@@ -111,6 +113,7 @@ export function finishWorld(
     solid,
     props,
     drift,
+    wells,
     spawn,
   };
 }

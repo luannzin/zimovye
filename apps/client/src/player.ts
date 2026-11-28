@@ -1,7 +1,7 @@
 // First person on foot. The body is a vertical capsule that walks on the heightmap, stands on rocks,
 // rubble and wall tops, slides around trunks and stone, and is pushed out of the Hollow's rock by its
 // distance field. Movement runs in short substeps so nothing thin can be walked through.
-import { BLOCK, caveAt, HALF, heightAt, WATER_Y, type World } from "@zimovye/world";
+import { BLOCK, caveAt, HALF, heightAt, WATER_Y, type World, wellAt } from "@zimovye/world";
 import * as THREE from "three/webgpu";
 
 const R = 0.38,
@@ -111,9 +111,14 @@ export function makePlayer(
     pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
   });
 
+  /** The snow's surface at (x, z): the ground, down into a tree well round a big spruce. */
+  const W = world.wells;
+  const surface = (x: number, z: number) =>
+    heightAt(world.ground.height, x, z) - wellAt(W.wells, W.grid, x, z);
+
   /** Highest thing to stand on under (x, z) that the feet at y can step onto. */
   function ground(x: number, z: number, y: number) {
-    let g = heightAt(world.ground.height, x, z);
+    let g = surface(x, z);
     if (g < WATER_Y - 1.3) g = WATER_Y - 1.3; // wade, don't sink
     const e = obs.cells.get(Math.floor((z + HALF) / CELL) * NC + Math.floor((x + HALF) / CELL));
     if (!e) return g;
@@ -277,11 +282,32 @@ export function makePlayer(
       const len = Math.hypot(mx, mz) || 1;
       const dx = (fwd.x * mz + right.x * mx) / len,
         dz = (fwd.z * mz + right.z * mx) / len;
+      // down in a tree well the snow is loose: the walls' slope here (rising outward) and how deep
+      const dip = wellAt(W.wells, W.grid, pos.x, pos.z);
+      let ox = 0,
+        oz = 0,
+        wall = 0;
+      if (dip > 0.02) {
+        ox =
+          (wellAt(W.wells, W.grid, pos.x - 0.2, pos.z) - wellAt(W.wells, W.grid, pos.x + 0.2, pos.z)) / 0.4;
+        oz =
+          (wellAt(W.wells, W.grid, pos.x, pos.z - 0.2) - wellAt(W.wells, W.grid, pos.x, pos.z + 0.2)) / 0.4;
+        wall = Math.hypot(ox, oz);
+        if (wall > 1e-4) {
+          ox /= wall;
+          oz /= wall;
+        }
+      }
       // a walk at a walker's pace and a run at a runner's (the body's clips are motion capture: these
       // keep its feet from sliding). Deep snow takes half of either; a trodden trail or a road gives
-      // it back (footing reads the snow a stride ahead, where the next step goes)
+      // it back (footing reads the snow a stride ahead, where the next step goes); a well's loose
+      // snow holds like the deepest drift
       deep +=
-        ((onGround ? footing(mx || mz ? dx : 0, mx || mz ? dz : 0) : deep) - deep) * Math.min(1, dt * 3);
+        ((onGround
+          ? Math.max(footing(mx || mz ? dx : 0, mx || mz ? dz : 0), Math.min(1, dip / 0.45))
+          : deep) -
+          deep) *
+        Math.min(1, dt * 3);
       // and each step is pulled out of the drift: the pace surges as a foot lands and sags as the
       // other drags through
       const surge = 1 - 0.25 * deep * (0.5 + 0.5 * Math.cos(bob * 2));
@@ -291,8 +317,20 @@ export function makePlayer(
       const aside = run && mz >= 0 ? 4.3 : 1.65;
       const pace = mz && mx ? (ahead + aside) / 2 : mz ? ahead : aside;
       const speed = pace * (1 - 0.5 * deep) * (wet ? 0.6 : 1) * surge;
-      const wx = dx * speed,
+      let wx = dx * speed,
         wz = dz * speed;
+      // the well's walls give under a foot going up them and slide back to the trunk: walking out of
+      // a deep one stalls halfway (run, or jump, to scramble out)
+      if (wall > 0.1 && onGround) {
+        const up = wx * ox + wz * oz;
+        if (up > 0) {
+          const give = Math.min(0.75, wall * 0.85) * up;
+          wx -= ox * give;
+          wz -= oz * give;
+        }
+        wx -= ox * wall * 0.4;
+        wz -= oz * wall * 0.4;
+      }
       // starting, stopping and turning are slow in a drift: the snow holds the legs
       const acc = onGround ? 14 * (1 - 0.65 * deep) : 2.5;
       vel.x += (wx - vel.x) * Math.min(1, acc * dt);
@@ -349,7 +387,7 @@ export function makePlayer(
           .addScaledVector(look, -d)
           .addScaledVector(right, SIDE * (s / 12));
         eye.y += RISE * (s / 12);
-        if (eye.y < heightAt(world.ground.height, eye.x, eye.z) + 0.35 || inside(eye)) {
+        if (eye.y < surface(eye.x, eye.z) + 0.35 || inside(eye)) {
           reach = Math.max(0.5, d - 0.45);
           break;
         }
