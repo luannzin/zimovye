@@ -156,43 +156,10 @@ export function Place({ kind, size = 26, color }: { kind: string; size?: number;
   );
 }
 
-/** The Cyrillic on the same key of a Soviet ЙЦУКЕН keyboard. */
-const RU: Record<string, string> = {
-  Q: "Й",
-  W: "Ц",
-  E: "У",
-  R: "К",
-  T: "Е",
-  Y: "Н",
-  U: "Г",
-  I: "Ш",
-  O: "Щ",
-  P: "З",
-  A: "Ф",
-  S: "Ы",
-  D: "В",
-  F: "А",
-  G: "П",
-  H: "Р",
-  J: "О",
-  K: "Л",
-  L: "Д",
-  Z: "Я",
-  X: "Ч",
-  C: "С",
-  V: "М",
-  B: "И",
-  N: "Т",
-  M: "Ь",
-};
-
-/**
- * A key as a quiet keycap of a Soviet terminal: the Latin letter, the Cyrillic of the same key small
- * in its corner; `hold` (0..1) runs a line round its edge while it's held.
- */
+/** A key as a quiet keycap; `hold` (0..1) runs a line round its edge while it's held. */
 export function Plate({ k, hold }: { k: string; hold?: number }) {
   return (
-    <kbd className="plate" data-ru={RU[k]}>
+    <kbd className="plate">
       {k}
       {hold !== undefined && hold > 0 && (
         <svg className="plate-hold" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true">

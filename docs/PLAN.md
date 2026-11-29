@@ -129,8 +129,8 @@ VI's, with our own drawing in it:
   of a blur and goes back into it.
 - **A tip sits on GTA VI's help box:** soot at about 82% under a blur, a 2 px corner, no border.
 - **No diagonal cuts anywhere.** The radar is a plain rectangle over the topographic sheet.
-- **Keys are quiet keycaps of a Soviet terminal** (`ui/glyphs.tsx` `Plate`): a dark cap with a
-  frost edge, the Latin letter, and the Cyrillic of the same ЙЦУКЕН key small in its corner.
+- **Keys are quiet keycaps** (`ui/glyphs.tsx` `Plate`): a dark cap with a frost edge and the key's
+  letter, nothing else.
 - **Icons are ours** (`ui/glyphs.tsx`), in one 1.5 px stroke, centred in one 18 px area:
   - things stand bare, without a frame;
   - places stand in a rhombus with the topographic sheet's signs (the mine's crossed hammers, the

@@ -771,20 +771,6 @@ body.playing #veil {
     inset 0 -2px 0 rgb(233 238 242 / 0.12),
     0 1px 3px rgb(0 0 0 / 0.35);
 }
-/* the Cyrillic of the same key, small in its lower right corner, as Soviet keycaps printed it */
-.plate[data-ru] {
-  min-width: 23px;
-  padding: 0 8px 0 5px;
-}
-.plate[data-ru]::after {
-  content: attr(data-ru);
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  font: 500 7px / 1 var(--font-display);
-  letter-spacing: 0;
-  color: rgb(233 238 242 / 0.5);
-}
 .plate-hold {
   position: absolute;
   inset: -5px;
