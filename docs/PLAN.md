@@ -119,41 +119,33 @@ status bars with a danger notch, and a radar with pins. The rest:
 The play test's frames and the references sent with it are in `refs/ui-now/`, `refs/gta6-hud/`,
 `refs/misery-inventory/` and `refs/re4/` (docs/REFERENCES.md).
 
-### The direction: our own interface
+### The direction: the HUD as it is, nudged toward the references
 
-Nothing borrowed shows. Every surface takes one of three materials, and each comes from the world.
+The first board tried new materials (frost bands with cut corners, enamel signs) and the user turned
+them down: modern games work without frames. What stays is the HUD as built, brought closer to GTA
+VI's, with our own drawing in it:
 
-- **The HUD is frost on the glass.** In motion, over the world:
-  - no boxes and no pills, only dark bands that fade out sideways, 85% soot to clear, under an 8 px
-    blur;
-  - a frost hairline along the top edge only;
-  - corners square, or cut at 45° like a sheet of ice broken off;
-  - keys drawn as small square plates, stamped, with a hard bottom edge, never rounded caps;
-  - text in Oswald, with an offset shadow and no glow.
-- **Knowledge is paper** (GAME.md, *Knowledge is paper*):
-  - the journal, letters, photographs and the map's legend are paper: off-white, grain, a typed face
-    for what's written (a self-hosted typewriter font), a red ink stamp for what's new;
-  - the map itself is a Soviet topographic sheet.
-- **Places are enamel signs.** The area reveal, and the names on the map in the menu's light:
-  enamel blue or white, stencil Cyrillic, a chipped edge, like the first-aid cabinet's cross.
-
-Icons are our own set (`ui/glyphs.tsx`), drawn in code in one 1.5 px stroke:
-
-- **places** use the Soviet topographic map's conventions: the mine's crossed hammers, the ruin's
-  broken square, the well, the fire, the house. They sit in a rhombus, the way those maps frame
-  symbols.
-- **things** sit in a square plate with one corner cut: notes, cartridges, a tin, a matchbox, a
-  letter, a photograph, the lantern, the axe, bread, a bandage.
-- **colours** are only the palette's: frost for most; ember for fire, the Column and danger; each
+- **Over the world nothing is framed:** text and glyphs with a shadow under them. A line comes in out
+  of a blur and goes back into it.
+- **A tip sits on GTA VI's help box:** soot at about 82% under a blur, a 2 px corner, no border.
+- **No diagonal cuts anywhere.** The radar is a plain rectangle over the topographic sheet.
+- **Keys are small stamped plates** with a hard bottom edge (`ui/glyphs.tsx` `Plate`).
+- **Icons are ours** (`ui/glyphs.tsx`), in one 1.5 px stroke, centred in one 18 px area:
+  - things stand bare, without a frame;
+  - places stand in a rhombus with the topographic sheet's signs (the mine's crossed hammers, the
+    ruin's broken square, the well, the fire, the house);
+  - the meters are drawn in their own colours.
+- **The things you carry are illustrations** (`ui/items.tsx`), after GTA VI's item art: flat colour,
+  a shadow side, a highlight, a dark line.
+- **Knowledge is paper:** the journal, letters, photographs, a place's tag on the map and the map's
+  legend. Off-white with its fibre, typed in Courier Prime, the Russian in Oswald, a red ink stamp
+  for what's new.
+- **The area reveal stays as it is** for now.
+- **Colours are only the palette's:** frost for most; ember for fire, the Column and danger; each
   meter's own on the meters.
 
-Before building, the direction is agreed with the user:
-
-- a short board of the three materials against the references (built: `bun run dev`, then
-  `/board.html`; the materials are in `style.css`, the glyphs and the key plate in `ui/glyphs.tsx`,
-  the typed face is Courier Prime, with the Russian on paper set in Oswald);
-- `PRODUCT.md` (written: who it's for, its promises, its language), and DESIGN.md gains *The
-  interface's materials* with its tokens.
+Before building, the user agrees it on the board (`bun run dev`, then `/board.html`), and DESIGN.md
+gains it once built.
 
 The game speaks Brazilian Portuguese (PRODUCT.md), with the Russian under names as now, so every
 face used must carry Portuguese accents and Cyrillic.
@@ -166,16 +158,17 @@ face used must carry Portuguese accents and Cyrillic.
      slope;
    - top right shows the hand only while something is held, and the roubles only for 4 s after they
      change, counting up to the new sum, all on one right edge.
-2. **The materials:**
-   - tokens and the three materials in `style.css`;
-   - `ui/glyphs.tsx`;
-   - the bands replace every rounded panel in the HUD, the tips, the kit and the menus;
-   - the radar's pins become rhombus glyphs;
-   - the party's initials go on a frost tag;
-   - the feed: a line already showing isn't added again, it's renewed with a count (`×4`).
+2. **The look, on the HUD:**
+   - `Plate` replaces `Kbd`, our glyphs replace lucide's, `ui/items.tsx` pictures the small things;
+   - the discs go: the meters, the pickups, the tooltip over loot and the hand show glyphs and
+     pictures with a shadow;
+   - the tip sits on the help box; the search box and the feed lose their panels;
+   - the feed: lines come in out of a blur and go back into it, and a line already showing isn't
+     added again, it's renewed with a count (`×4`);
+   - the radar: a plain rectangle over the topographic sheet, the pins as rhombus places, the party's
+     initials on a frost tag.
 
-   Done when no rounded pill, card or disc is left, and a screenshot of the HUD can't be taken for
-   another game's.
+   Done when no rounded pill, card or disc is left over the world.
 3. **The game in Portuguese:**
    - every word the player reads in Brazilian Portuguese: the menu, settings, the HUD, tips, notes,
      the kit (`gear.ts` names and what each is for), the map, the journal, the villagers' lines and
@@ -209,9 +202,10 @@ face used must carry Portuguese accents and Cyrillic.
      0.6 s, a ring filling on its plate, so nothing is eaten by accident.
    - **A held thing keeps its pocket:** the plate shows its outline, a pickup never fills it, and
      its key always puts it back.
-   - **The strip:** five plates at the bottom middle, with the number, the picture and a count.
-     It shows for 2.5 s after a change or while scrolling; the chosen plate is lifted, with a frost
-     underline.
+   - **The strip:** five cells edge to edge at the bottom middle, on one dark glass, each with its
+     number, the thing's picture and a count; the chosen one's name above. It shows for 2.5 s after a
+     change or while scrolling; the chosen cell is lit from below in its thing's colour (GTA VI's
+     wheel), with a frost line along its foot.
    - **Not yet:** the axe (with chopping wood, in the building phase; it hangs on the hook) and the
      rifle (with hunting).
    - **Dev viewpoints** move from `1` to `9` to `Alt+1` to `Alt+9`.
@@ -242,9 +236,8 @@ face used must carry Portuguese accents and Cyrillic.
      are, in the new materials;
    - this reuses `gfx/survey.ts`'s terrain material, so the loading screen and the map are the same
      land.
-9. **The kit in the materials:**
-   - the panels become bands;
-   - the slots become square plates with corner ticks;
+9. **The kit in the new look:**
+   - the stamped key plates, our glyphs and the things' pictures throughout;
    - each card is a paper tag;
    - the pack stays cloth.
 

@@ -47,13 +47,11 @@
   --color-water: #86b4d4;
   --color-glass: rgb(12 15 18 / 0.46);
   --color-rule: rgb(255 255 255 / 0.1);
-  /* the interface's materials: frost on the glass, paper, enamel */
+  /* a leader line over the world; paper, its ink and its stamp */
   --color-rime: rgb(233 238 242 / 0.55);
   --color-paper: #e2dfd4;
   --color-ink: #23262c;
   --color-stamp: #b3262c;
-  --color-enamel: #183f7c;
-  --color-enamel-white: #f1efe7;
 }
 
 /* coss dark tokens (as in Sightline), the only theme: the world is always behind the interface */
@@ -732,54 +730,26 @@ body.playing #veil {
   }
 }
 
-/* ---- The interface's materials (DESIGN.md) -----------------------------------------------------
-   Three, each from the world: the HUD is frost on the glass, what's known is paper, places are
-   enamel signs. Nothing is a rounded card or a pill. */
+/* ---- The HUD's look (DESIGN.md, HUD) ------------------------------------------------------------
+   Over the world nothing is framed: text and our glyphs with a shadow under them, coming in out of
+   a blur and going back into it. Only a tip sits on a box, and what's known is paper. */
 :root {
-  /* grey grain: rime on the glass, fibre in the paper */
+  /* grey grain: the fibre in the paper */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
 }
-
-/* Frost on the glass: soot that fades out sideways under a light blur, a frost hairline along the
-   top edge only, the dense end's corner broken off at 45° like a sheet of ice. `band-end` is dense
-   on the right and fades to the left. */
-.band {
-  --dir: 90deg;
-  --cut: 9px;
-  --edge: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
-  position: relative;
-  isolation: isolate;
+@keyframes blur-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    translate: -12px 0;
+  }
 }
-.band-end {
-  --dir: 270deg;
-  --edge: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
-}
-.band::before,
-.band::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  clip-path: var(--edge);
-}
-.band::before {
-  background: rgb(8 10 13 / 0.86);
-  backdrop-filter: blur(8px);
-  mask-image: linear-gradient(var(--dir), #000 35%, rgb(0 0 0 / 0.7) 60%, transparent);
-}
-.band::after {
-  background:
-    linear-gradient(var(--dir), var(--color-rime), transparent 80%) top / 100% 1px no-repeat,
-    var(--grain);
-  mask-image: linear-gradient(var(--dir), #000 25%, transparent 85%);
-}
-/* text on the glass: Oswald, an offset shadow, never a glow */
-.etched {
-  font-family: var(--font-display);
-  text-shadow:
-    0 1px 0 rgb(0 0 0 / 0.9),
-    0 2px 6px rgb(0 0 0 / 0.45);
+/* A tip (GTA VI's help box): soot nearly opaque under a blur, corners barely rounded, no border. */
+.tip-box {
+  background: rgb(14 16 19 / 0.82);
+  backdrop-filter: blur(10px);
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 }
 
 /* A key: a small square plate, stamped (a line pressed in round its face), a hard bottom edge. */
@@ -852,22 +822,6 @@ body.playing #veil {
   rotate: -6deg;
   opacity: 0.82;
   mix-blend-mode: multiply;
-}
-
-/* Enamel: places, like the first-aid cabinet's sign and the street plates. Pressed steel with a
-   white line round the edge, a sheen across the glaze, the edge chipped (drawn over it in code). */
-.enamel {
-  position: relative;
-  color: var(--color-enamel-white);
-  background:
-    radial-gradient(120% 90% at 28% 0%, rgb(255 255 255 / 0.2), transparent 55%),
-    linear-gradient(0deg, rgb(0 0 0 / 0.18), transparent 40%), var(--color-enamel);
-  border-radius: 4px;
-  box-shadow:
-    inset 0 0 0 5px var(--color-enamel),
-    inset 0 0 0 7px var(--color-enamel-white),
-    0 2px 2px rgb(0 0 0 / 0.45),
-    0 18px 40px rgb(0 0 0 / 0.45);
 }
 
 /* A press dips to 0.96 on a strong ease-out. */
