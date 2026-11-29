@@ -12,20 +12,20 @@ import {
   type Ground,
   groundNormals,
   groundRows,
-  HOLLOW,
   heightAt,
   joinGround,
-  KEEP,
   Land,
+  NREG,
   RoadIndex,
   SIZE,
   sampleRoads,
 } from "./terrain";
-import { buildVillage } from "./village";
+import { buildVillage, fireSpot } from "./village";
 import { buildDrift, buildWells } from "./wind";
 
 export * from "./cave";
 export * from "./erosion";
+export * from "./layout";
 export * from "./noise";
 export * from "./river";
 export * from "./ruins";
@@ -34,6 +34,7 @@ export * from "./terrain";
 export * from "./village";
 export * from "./wind";
 
+/** The seed the checks and the tools build by default; a world's own is its link's (layout.ts `seedOf`). */
 export const SEED = 20261127;
 
 /** Splits n items into `parts` contiguous ranges. */
@@ -54,9 +55,24 @@ export function jobs(workers: number): Job[] {
   ];
 }
 
+/**
+ * A first look at the land for the loading screen, a tenth of a second's work: `n` x `n` heights over
+ * the whole square (before the roads, the rain and the river), and where the village's fire is.
+ */
+export function survey(seed: number, n: number) {
+  const land = new Land(seed),
+    w = new Float32Array(NREG),
+    height = new Float32Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++)
+      height[j * n + i] = land.rawHeight((i / (n - 1) - 0.5) * SIZE, (j / (n - 1) - 0.5) * SIZE, w);
+  return { n, height, fire: fireSpot(sampleRoads(land)[0]), column: land.layout.column };
+}
+export type Survey = ReturnType<typeof survey>;
+
 export function runJob(seed: number, job: Job): Ground | Float32Array {
   const land = new Land(seed);
-  if (job.kind === "cave") return caveField(land.noise, job.from, job.to);
+  if (job.kind === "cave") return caveField(land.noise, land.layout, job.from, job.to);
   const roads = new RoadIndex(sampleRoads(land));
   const river = traceRiver(land, roads);
   return groundRows(land, roads, job.from, job.to, riverCarve(river, new RiverIndex(river), land.noise));
@@ -69,12 +85,15 @@ export function finishWorld(
   log: (s: string) => void = () => {},
 ) {
   const land = new Land(seed);
+  const L = land.layout,
+    KEEP = L.keep,
+    HOLLOW = L.hollow;
   const roads = sampleRoads(land);
   const index = new RoadIndex(roads);
   const river = traceRiver(land, index);
   const rivers = new RiverIndex(river);
   const ground = joinGround(groundParts);
-  const field = joinField(fieldParts);
+  const field = joinField(fieldParts, L);
   log("Rain on the hills…");
   // roads, the keep's plateau, the Hollow's floor and the river's bed and banks keep their shape;
   // the rest takes the rain
@@ -97,11 +116,11 @@ export function finishWorld(
   log("Hollowing the mountain…");
   const cave = surfaceNets(field);
   log("Raising the ostrog…");
-  const { blocks: ruins, towers } = buildRuins(ground.height, land.noise, seed);
+  const { blocks: ruins, towers } = buildRuins(ground.height, land.noise, seed, L);
   log("Building Zarechye…");
   const village = buildVillage(ground.height, roads[0], seed);
   log("Growing the woods…");
-  const props = scatter(ground, index, field, land.noise, seed, village.clear, (x, z, out) => {
+  const props = scatter(ground, index, field, land.noise, seed, L, village.clear, (x, z, out) => {
     rivers.near(x, z, rq);
     if (rq[0] === Infinity) {
       out[0] = Infinity;
@@ -139,6 +158,8 @@ export function finishWorld(
   const wells = buildWells(props.pine, seed);
   return {
     seed,
+    /** where everything lies (layout.ts) */
+    layout: L,
     ground,
     wear,
     roads: roads.map((r) => r.pts),

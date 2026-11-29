@@ -29,6 +29,8 @@ Open http://localhost:5190, wait for the title, and choose **New world**.
 3. Up to eight per link. Whoever is in the room first hosts; if they leave, the next player carries
    on.
 
+Every world is a new map: the district is laid out from the world's link, so **New world** gives
+you new land, a new river and the places in new spots, and everyone with the link gets the same one.
 Every world saves itself in each player's browser. Anyone who played it can choose **Load world**
 later, and its link works again for everyone.
 
@@ -41,8 +43,8 @@ the third day, or he dies. A day lasts 48 minutes.
 
 1. Talk to Nina (`E`), then Pyotr: he tells you the way to the mine.
 2. Search the houses, sheds and cars for food (hold `E`, then `E` takes what fits).
-3. Follow the road to the crossroads, then west to where it ends under the mountain. Keep the
-   lantern lit: the mine is pitch black.
+3. Follow the road to the crossroads, then the road that ends under the mountain (the map, `M`,
+   shows it: every world puts it somewhere else). Keep the lantern lit: the mine is pitch black.
 4. Take the antibiotics from the cabinet and give them to Ilya.
 
 **Staying alive.** Six meters: health, stamina, warmth, radiation, food, water.

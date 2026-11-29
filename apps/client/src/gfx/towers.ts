@@ -1,7 +1,7 @@
 // What crowns the keep's whole towers: slate roofs with an iron finial, and on every other one a
 // banner on a pole, moving in the wind. Meshes from tools/blender/architecture.py, placed from the
 // world's tower list; their COLOR_0.g (`ao` after models.ts) marks iron.
-import { KEEP, TOWER, type World } from "@zimovye/world";
+import { TOWER, type World } from "@zimovye/world";
 import {
   atan,
   attribute,
@@ -63,7 +63,8 @@ export function turn(v: ReturnType<typeof vec3>, yaw: ReturnType<typeof float>) 
 
 export function makeTowers(world: World, models: Models, detail: THREE.Texture) {
   const group = new THREE.Group();
-  const T = world.towers;
+  const T = world.towers,
+    KEEP = world.layout.keep;
   const roofs: number[][] = [],
     banners: number[][] = [];
   for (let i = 0; i < T.length; i += TOWER) {

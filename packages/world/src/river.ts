@@ -1,7 +1,9 @@
 // The Studyonaya (Студёная, "the ice-cold one"): a river from a spring under the northern range,
-// the way the Column stands, down through the kolkhoz fields, along the foot of the ostrog's cliff,
+// the way the Column stands, down through the kolkhoz fields, round the foot of the ostrog's cliff,
 // over a fall into the gorge it has cut, through the ford where the road to the ostrog crosses it,
-// and out into Gniloye. Its water level only ever falls, so it is read off the land it runs
+// and out into Gniloye. The layout says where it rises and where it fords (layout.ts); between them
+// it finds its own way down the land, keeping off the ostrog's plateau, the mine's mountain, the
+// village and the other roads. Its water level only ever falls, so it is read off the land it runs
 // through; where the land drops it falls in rapids, where it levels off it pools.
 //
 // Fast water never freezes and slow water freezes first, so how fast it runs decides its ice: the
@@ -14,11 +16,8 @@
 import { clamp, hash2, lerp, type Noise, smooth } from "./noise";
 import { catmull, groundAt, HALF, type Land, NREG, type RoadIndex, SIZE, WATER_Y } from "./terrain";
 
-/** The course, as control points (x, z), from the spring to the marsh. */
-const RIVER_COURSE = [
-  240, -880, 228, -770, 200, -660, 206, -548, 184, -446, 198, -352, 206, -272, 188, -192, 170, -112, 194, -32,
-  236, 46, 274, 104, 300, 156, 322, 214,
-];
+/** Metres between the cells the river's way is found over. */
+const WAY = 16;
 
 /** Floats per sample: x, z, water level, half width, depth at the deepest, speed (m/s), ice cover
  * (0 open, 1 frozen bank to bank), the bend (-1..1: where the current's line runs, toward the
@@ -62,6 +61,161 @@ function resample(src: ArrayLike<number>, stride: number, step: number) {
   return out;
 }
 
+/** Distance from (x, z) to a polyline of x, z pairs. */
+function toLine(p: number[], x: number, z: number) {
+  let d = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i],
+      az = p[i + 1],
+      vx = p[i + 2] - ax,
+      vz = p[i + 3] - az;
+    const t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1), 0, 1);
+    d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t));
+  }
+  return d;
+}
+
+/**
+ * The river's way from its spring through its ford into the marsh, as control points (x, z): the
+ * cheapest path over a grid of the land, where climbing costs dearly and falling is free, the
+ * ostrog's plateau, the mine's mountain, the map's edge and the village are walls, and the other
+ * roads are crossed only where it must (one ford is the ostrog's).
+ */
+function course(land: Land): number[] {
+  const L = land.layout;
+  const N = SIZE / WAY;
+  const at = (i: number) => (i + 0.5) * WAY - HALF;
+  const w = new Float32Array(NREG),
+    h = new Float32Array(N * N),
+    wall = new Float32Array(N * N);
+  const [fx, fz] = L.ford;
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const x = at(i),
+        z = at(j),
+        k = j * N + i;
+      h[k] = land.rawHeight(x, z, w);
+      let c = 0;
+      if (Math.hypot(x - L.keep.x, z - L.keep.z) < L.keep.plateau + 45) c += 5000;
+      if (Math.hypot(x - L.hollow.x, z - L.hollow.z) < L.hollow.radius + 55) c += 5000;
+      if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 70) c += 5000;
+      if (toLine(L.roads[0], x, z) < 110) c += 3000;
+      if (Math.hypot(x - fx, z - fz) > 80)
+        for (let r = 1; r < L.roads.length; r++) if (toLine(L.roads[r], x, z) < 36) c += 400;
+      wall[k] = c;
+    }
+  const cell = (x: number, z: number) =>
+    clamp(Math.floor((z + HALF) / WAY), 0, N - 1) * N + clamp(Math.floor((x + HALF) / WAY), 0, N - 1);
+
+  // where it meets the marsh: the lowest ground a little out from the marsh's heart (the road ends
+  // there), the nearer the ford the better
+  const mire = L.regions[1];
+  let mouth = cell(mire.x, mire.z),
+    low = Infinity;
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const d = Math.hypot(at(i) - mire.x, at(j) - mire.z);
+      if (d < 80 || d > mire.r * 0.55) continue;
+      const k = j * N + i,
+        score = h[k] + wall[k] + 0.004 * Math.hypot(at(i) - fx, at(j) - fz);
+      if (score < low) {
+        low = score;
+        mouth = k;
+      }
+    }
+
+  // the cheapest way from cell a to cell b (A*, eight neighbours)
+  const cost = new Float32Array(N * N),
+    from = new Int32Array(N * N),
+    heap: number[] = [];
+  const way = (a: number, b: number) => {
+    cost.fill(Infinity);
+    from.fill(-1);
+    heap.length = 0;
+    const bx = b % N,
+      bz = Math.floor(b / N);
+    const guess = (k: number) => Math.hypot((k % N) - bx, Math.floor(k / N) - bz) * WAY;
+    const push = (k: number) => {
+      heap.push(k);
+      let i = heap.length - 1;
+      const f = cost[k] + guess(k);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (cost[heap[p]] + guess(heap[p]) <= f) break;
+        heap[i] = heap[p];
+        i = p;
+      }
+      heap[i] = k;
+    };
+    const pop = () => {
+      const top = heap[0],
+        last = heap.pop() as number;
+      if (heap.length) {
+        let i = 0;
+        const f = cost[last] + guess(last);
+        for (;;) {
+          let c = i * 2 + 1;
+          if (c >= heap.length) break;
+          if (c + 1 < heap.length && cost[heap[c + 1]] + guess(heap[c + 1]) < cost[heap[c]] + guess(heap[c]))
+            c++;
+          if (cost[heap[c]] + guess(heap[c]) >= f) break;
+          heap[i] = heap[c];
+          i = c;
+        }
+        heap[i] = last;
+      }
+      return top;
+    };
+    cost[a] = 0;
+    push(a);
+    const seen = new Uint8Array(N * N);
+    while (heap.length) {
+      const k = pop();
+      if (seen[k]) continue;
+      seen[k] = 1;
+      if (k === b) break;
+      const kx = k % N,
+        kz = Math.floor(k / N);
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = kx + dx,
+            nz = kz + dz;
+          if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+          const q = nz * N + nx;
+          if (seen[q]) continue;
+          const len = Math.hypot(dx, dz) * WAY;
+          const c = cost[k] + len + 40 * Math.max(0, h[q] - h[k]) + 0.01 * len * Math.max(0, h[q]) + wall[q];
+          if (c < cost[q]) {
+            cost[q] = c;
+            from[q] = k;
+            push(q);
+          }
+        }
+    }
+    const path: number[] = [];
+    for (let k = b; k !== -1; k = from[k]) path.push(k);
+    return path.reverse();
+  };
+  const ford = cell(fx, fz);
+  const cells = [...way(cell(L.spring[0], L.spring[1]), ford), ...way(ford, mouth).slice(1)];
+  // control points every third cell, the spring and the ford exactly where the layout puts them
+  const out = [L.spring[0], L.spring[1]];
+  const fordAt = cells.indexOf(ford);
+  let forded = false;
+  for (let i = 3; i < cells.length - 1; i += 3) {
+    if (!forded && i + 2 > fordAt) {
+      out.push(fx, fz);
+      forded = true;
+      if (Math.abs(i - fordAt) < 2) continue;
+    }
+    out.push(at(cells[i] % N), at(Math.floor(cells[i] / N)));
+  }
+  if (!forded) out.push(fx, fz);
+  const last = cells[cells.length - 1];
+  out.push(at(last % N), at(Math.floor(last / N)));
+  return out;
+}
+
 /**
  * The river's course and profile for the seed: where it runs, how high its water stands, how wide,
  * deep and fast it is and how much of it is frozen, a sample every RIVER_STEP metres. A pure
@@ -69,11 +223,21 @@ function resample(src: ArrayLike<number>, stride: number, step: number) {
  */
 export function traceRiver(land: Land, roads: RoadIndex): River {
   const noise = land.noise;
+  const [fx, fz] = land.layout.ford;
   // the course, then a meander laid across it (none at the ends, where it meets the spring and the
-  // marsh), then evenly spaced again
-  const c0 = resample(catmull(RIVER_COURSE), 3, RIVER_STEP);
+  // marsh, nor at the ford, which the road meets), then evenly spaced again
+  const c0 = resample(catmull(course(land)), 3, RIVER_STEP);
   const m0 = c0.length / 2,
     L0 = (m0 - 1) * RIVER_STEP;
+  let fordS = 0,
+    near = Infinity;
+  for (let i = 0; i < m0; i++) {
+    const d = Math.hypot(c0[i * 2] - fx, c0[i * 2 + 1] - fz);
+    if (d < near) {
+      near = d;
+      fordS = i * RIVER_STEP;
+    }
+  }
   const bent: number[] = [];
   for (let i = 0; i < m0; i++) {
     const a = Math.max(0, i - 1),
@@ -82,14 +246,19 @@ export function traceRiver(land: Land, roads: RoadIndex): River {
       tz = c0[b * 2 + 1] - c0[a * 2 + 1],
       tl = Math.hypot(tx, tz) || 1;
     const s = i * RIVER_STEP;
-    const off = 15 * smooth(0, 80, s) * smooth(L0, L0 - 80, s) * noise.fbm(s / 150 + 31.7, 4.2, 3);
+    const off =
+      15 *
+      smooth(0, 80, s) *
+      smooth(L0, L0 - 80, s) *
+      smooth(10, 70, Math.abs(s - fordS)) *
+      noise.fbm(s / 150 + 31.7, 4.2, 3);
     bent.push(c0[i * 2] - (tz / tl) * off, c0[i * 2 + 1] + (tx / tl) * off);
   }
   const c = resample(bent, 2, RIVER_STEP);
   let n = c.length / 2;
 
   const w = new Float32Array(NREG),
-    rd = new Float32Array(2);
+    rd = new Float32Array(4);
   const tan = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 2),

@@ -30,6 +30,31 @@ export const WIRES = { across: [-0.7, 0, 0.7], up: 8.05 };
 const FROM = 34,
   TO = 300;
 
+/** The road as arc length: `s` metres along it to a point, its tangent and its normal. */
+function roadAt(road: Road) {
+  const P = road.pts,
+    acc = new Float32Array(road.n);
+  for (let i = 1; i < road.n; i++)
+    acc[i] = acc[i - 1] + Math.hypot(P[i * 3] - P[i * 3 - 3], P[i * 3 + 1] - P[i * 3 - 2]);
+  return (s: number) => {
+    let i = 1;
+    while (i < road.n - 1 && acc[i] < s) i++;
+    const t = (s - acc[i - 1]) / Math.max(acc[i] - acc[i - 1], 1e-6);
+    const x = P[i * 3 - 3] + (P[i * 3] - P[i * 3 - 3]) * t,
+      z = P[i * 3 - 2] + (P[i * 3 + 1] - P[i * 3 - 2]) * t;
+    const tx = P[i * 3] - P[i * 3 - 3],
+      tz = P[i * 3 + 1] - P[i * 3 - 2],
+      l = Math.hypot(tx, tz) || 1;
+    return { x, z, tx: tx / l, tz: tz / l, nx: -tz / l, nz: tx / l };
+  };
+}
+
+/** Where the village keeps its fire (x, z): on the verge between two yards, short of the well. */
+export function fireSpot(road: Road): [number, number] {
+  const r = roadAt(road)((FROM + TO) / 2 - 3);
+  return [r.x + r.nx * 3.4, r.z + r.nz * 3.4];
+}
+
 export function buildVillage(height: Float32Array, road: Road, seed: number) {
   const houses: number[] = [],
     props: number[] = [],
@@ -42,22 +67,7 @@ export function buildVillage(height: Float32Array, road: Road, seed: number) {
   const block = (x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw: number) =>
     blocks.push(x, y, z, sx, sy, sz, yaw, 0, 1);
 
-  // the road as arc length: s -> position and tangent
-  const P = road.pts,
-    acc = new Float32Array(road.n);
-  for (let i = 1; i < road.n; i++)
-    acc[i] = acc[i - 1] + Math.hypot(P[i * 3] - P[i * 3 - 3], P[i * 3 + 1] - P[i * 3 - 2]);
-  const at = (s: number) => {
-    let i = 1;
-    while (i < road.n - 1 && acc[i] < s) i++;
-    const t = (s - acc[i - 1]) / Math.max(acc[i] - acc[i - 1], 1e-6);
-    const x = P[i * 3 - 3] + (P[i * 3] - P[i * 3 - 3]) * t,
-      z = P[i * 3 - 2] + (P[i * 3 + 1] - P[i * 3 - 2]) * t;
-    const tx = P[i * 3] - P[i * 3 - 3],
-      tz = P[i * 3 + 1] - P[i * 3 - 2],
-      l = Math.hypot(tx, tz) || 1;
-    return { x, z, tx: tx / l, tz: tz / l, nx: -tz / l, nz: tx / l };
-  };
+  const at = roadAt(road);
   /** A mesh's yaw that turns its +x along (ax, az). */
   const along = (ax: number, az: number) => Math.atan2(-az, ax);
 
@@ -144,11 +154,10 @@ export function buildVillage(height: Float32Array, road: Road, seed: number) {
   }
   // the fire the last of the village keeps going, on the verge between two yards, short of the well:
   // a ring of stones round it (solid, so nobody walks into the flames) and room to stand round it
-  const fr = at((FROM + TO) / 2 - 3);
-  const fire: [number, number, number] = [fr.x + fr.nx * 3.4, 0, fr.z + fr.nz * 3.4];
-  fire[1] = g(fire[0], fire[2]);
-  block(fire[0], fire[1] + 0.15, fire[2], 1.1, 0.3, 1.1, 0);
-  clear.push(fire[0], fire[2], 4);
+  const [fx, fz] = fireSpot(road);
+  const fire: [number, number, number] = [fx, g(fx, fz), fz];
+  block(fx, fire[1] + 0.15, fz, 1.1, 0.3, 1.1, 0);
+  clear.push(fx, fz, 4);
   // two cars where they stopped: one on the verge, one across the road out of the village
   for (const [s, off, turn] of [
     [FROM + 70, 4.2, 0.2],

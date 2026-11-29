@@ -9,7 +9,7 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 
 | File | Owns |
 |---|---|
-| `src/main.ts` | Wiring and the frame loop; the menu's actions (`ui.actions`), worlds, the lobby, input |
+| `src/main.ts` | Wiring and the frame loop; which world a page builds (its link's seed), the menu's actions (`ui.actions`), the lobby, input, the viewpoints (from the layout) |
 | `src/world.worker.ts`, `src/build.ts` | Building the world on every core |
 | `src/player.ts`, `src/stage.ts` | Walking, snow, ice and water under the feet; the menu's camera and the move to the shoulder |
 | `src/body.ts` | Vitals: health, stamina, warmth, radiation, food, water; wet and snow on the coat |
@@ -30,6 +30,9 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 
 - **The host runs the rules.** Only the host calls `sim.ts` `step` and `act`; everyone else asks
   (`session.ask`) and takes the host's state. `sim.ts` touches no DOM and no network.
+- **One world a page.** A page builds the world of its link (`#<secret>`; else the last one played,
+  else a new one), seeded by `seedOf(secret)`. New world and loading another world load the page
+  again into that link. Positions come from `world.layout`, never constants.
 - **Network and saves are untrusted:** `intent`, `reply` and `parse` in `sim.ts` check them. A new
   field in `State` bumps `v` and gets read in `parse`, or old saves drop out of the menu.
 - Rendering (`gfx/`) never sends or receives: `main.ts` hands it values. Its one link to `net.ts` is

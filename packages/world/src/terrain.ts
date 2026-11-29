@@ -1,48 +1,26 @@
 // The land: five regions blended into one heightmap, roads carved through it, and the ground
-// textures the client shades from. Pure functions of the seed.
+// textures the client shades from. Pure functions of the seed; where things lie is layout.ts's.
 
+import { type Layout, layout } from "./layout";
 import { clamp, lerp, Noise, smooth } from "./noise";
 
 /** 2048 x 2048 samples, one per metre, centred on the origin. */
 export const SIZE = 2048;
 export const HALF = SIZE / 2;
 export const WATER_Y = 3;
-
-export type RegionId = "gloamwood" | "mire" | "keep" | "hollow" | "highlands";
-/** `ru`: the name as it's lettered on the signs there. The ids are the code's, from before the flash. */
-export type Region = { id: RegionId; name: string; ru: string; x: number; z: number; r: number };
-
-// -z is north. Chernolesye, the black wood, is where everyone wakes up.
-export const REGIONS: Region[] = [
-  { id: "gloamwood", name: "Chernolesye", ru: "Чернолесье", x: -260, z: 230, r: 430 },
-  { id: "mire", name: "Gniloye Marsh", ru: "Гнилое болото", x: 360, z: 360, r: 340 },
-  { id: "keep", name: "The Old Ostrog", ru: "Старый острог", x: 380, z: -250, r: 260 },
-  { id: "hollow", name: "Shaft No. 9", ru: "Шахта № 9", x: -400, z: -370, r: 270 },
-  { id: "highlands", name: "Kolkhoz Zarya", ru: "Колхоз «Заря»", x: 0, z: -430, r: 500 },
-];
-export const NREG = REGIONS.length;
-
-export const KEEP = { x: 380, z: -250, plateau: 132, top: 62 };
-export const HOLLOW = { x: -400, z: -370, floor: 22, radius: 175, peak: 118 };
-/** The Column: where the blast's smoke still stands, beyond the northern ridge. */
-export const COLUMN = { x: 70, z: -790 };
-
-// Roads, as control points. Each is sampled as a Catmull-Rom curve.
-export const ROADS: number[][] = [
-  [-300, 330, -250, 240, -170, 150, -60, 60, 0, 0],
-  [0, 0, 90, 90, 190, 170, 260, 260, 330, 330],
-  [0, 0, 110, -60, 220, -140, 290, -190, 340, -225, 380, -250],
-  [0, 0, 20, -120, -20, -260, 10, -420, 40, -580, 60, -700],
-  [0, 0, -110, -60, -230, -110, -320, -150, -360, -190],
-];
+/** The five places (layout.ts `regions`, always in this order). */
+export const NREG = 5;
 
 export class Land {
   readonly noise: Noise;
   readonly seed: number;
+  /** where everything lies for this seed (layout.ts); -z is north */
+  readonly layout: Layout;
 
   constructor(seed: number) {
     this.seed = seed;
     this.noise = new Noise(seed);
+    this.layout = layout(seed);
   }
 
   /** Region weights at (x, z) into `out` (length NREG), summing to 1, and the edge wall weight. */
@@ -52,7 +30,7 @@ export class Land {
     const wz = z + 55 * n.fbm(x / 420, z / 420 - 7, 3);
     let sum = 0;
     for (let i = 0; i < NREG; i++) {
-      const r = REGIONS[i];
+      const r = this.layout.regions[i];
       const d = Math.hypot(wx - r.x, wz - r.z) / r.r;
       const w = smooth(1, 0.3, d) + (r.id === "highlands" ? 0.02 : 0);
       out[i] = w;
@@ -95,7 +73,8 @@ export class Land {
 
   regionHeight(i: number, x: number, z: number) {
     const n = this.noise;
-    switch (REGIONS[i].id) {
+    const { keep: KEEP, hollow: HOLLOW } = this.layout;
+    switch (this.layout.regions[i].id) {
       case "gloamwood":
         return 16 + 15 * n.fbm(x / 260, z / 260, 4) + 6 * n.ridged(x / 75, z / 75, 3);
       case "mire":
@@ -159,7 +138,7 @@ export function catmull(c: number[]) {
 
 export function sampleRoads(land: Land): Road[] {
   const w = new Float32Array(NREG);
-  return ROADS.map((c) => {
+  return land.layout.roads.map((c) => {
     const out = catmull(c);
     const n = out.length / 3;
     const pts = new Float32Array(out);
@@ -184,15 +163,21 @@ export function sampleRoads(land: Land): Road[] {
 
 /** How far from a road its carving and its index reach, in metres. */
 const ROAD_REACH = 14;
+/**
+ * Zarechye's yards: along the first road's first stretch (the village, village.ts: 34 to 300 m) the
+ * land is levelled to the road's height for this far either side, so the houses stand on a terrace
+ * whatever the seed's land does there.
+ */
+const YARDS = { along: 340, reach: 30, flat: 21 };
 
 /** Nearest road point: distance, height there. Bucketed so the whole map can ask. */
 export class RoadIndex {
   private cells = new Map<number, number[]>();
   constructor(readonly roads: Road[]) {
-    const reach = ROAD_REACH;
     const C = 32;
     roads.forEach((r, ri) => {
       for (let i = 0; i < r.n - 1; i++) {
+        const reach = ri === 0 && i * 2 < YARDS.along ? YARDS.reach : ROAD_REACH;
         const ax = r.pts[i * 3],
           az = r.pts[i * 3 + 1],
           bx = r.pts[i * 3 + 3],
@@ -215,7 +200,10 @@ export class RoadIndex {
     });
   }
 
-  /** Writes [distance, road height] into out; distance is Infinity past `reach`. */
+  /**
+   * Writes [distance, road height] into out, and (when out has room) the road's index and how far
+   * along it, metres; distance is Infinity past `reach`.
+   */
   near(x: number, z: number, out: Float32Array) {
     out[0] = Infinity;
     out[1] = 0;
@@ -233,6 +221,9 @@ export class RoadIndex {
       if (d < out[0]) {
         out[0] = d;
         out[1] = lerp(p[i + 2], p[i + 5], t);
+        // (samples are about 2 m apart: catmull)
+        out[2] = l[k];
+        out[3] = (l[k + 1] + t) * 2;
       }
     }
   }
@@ -262,9 +253,10 @@ export function groundAt(
 ) {
   let h = land.rawHeight(x, z, w);
   roads.near(x, z, rd);
-  if (rd[0] < ROAD_REACH) {
+  if (rd[0] < YARDS.reach) {
     const n = land.noise;
-    h = lerp(h, rd[1] + 0.15 * n.n2(x / 3, z / 3), smooth(10, 3.5, rd[0]));
+    const yard = rd[2] === 0 && rd[3] < YARDS.along ? smooth(YARDS.reach, YARDS.flat, rd[0]) : 0;
+    h = lerp(h, rd[1] + 0.15 * n.n2(x / 3, z / 3), Math.max(smooth(10, 3.5, rd[0]), yard));
   }
   return h;
 }
@@ -283,9 +275,9 @@ export function groundRows(
   const ground0 = new Uint8Array(SIZE * rows * 4);
   const ground1 = new Uint8Array(SIZE * rows * 4);
   const w = new Float32Array(NREG),
-    rd = new Float32Array(2);
+    rd = new Float32Array(4);
   const n = land.noise;
-  const HI = REGIONS.findIndex((r) => r.id === "hollow");
+  const HI = land.layout.regions.findIndex((r) => r.id === "hollow");
   for (let j = j0; j < j1; j++) {
     const z = j - HALF;
     for (let i = 0; i < SIZE; i++) {

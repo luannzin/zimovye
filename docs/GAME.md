@@ -523,8 +523,14 @@ What the game needs from the code, in order of how much it changes:
 
 ### Districts
 
+- **Every world is its own map.** A world's seed is its link's (`seedOf`), and `layout(seed)`
+  (`packages/world/src/layout.ts`) lays the home district out from it: where the wood, the marsh,
+  the ostrog, the mine and the fields lie, which flank is which, where the Column stands, every
+  road's bends, the river's way down (found over the land, spring to ford to marsh), the ruins and
+  the mine's tunnels. The lore holds in every layout; `bun run check` checks each contract over
+  several seeds.
 - `packages/world` grows `district(seed, index, kind)`: the same pipeline, new generators per kind
-  (panel blocks, the depot, the base).
+  (panel blocks, the depot, the base), laid out the same way.
 - The census is a pure function of the seed, in `packages/world`.
 - One district is loaded at a time; travel is a gathering at the edge and a load. The home village
   keeps living on the host in coarse steps while the party is away.

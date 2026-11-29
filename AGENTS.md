@@ -35,7 +35,7 @@ own rules, this one at the root.
 ## Rules for the whole repo
 
 - **The world is deterministic.** Anything a player stands on or collides with comes from
-  `packages/world` and the seed.
+  `packages/world` and the seed. Each world's seed is its link's, so each world is its own map.
 - **Rendering knows nothing about the network, the network knows nothing about rendering,** and the
   world package knows about neither. The interface meets the game only in
   `apps/client/src/ui/store.ts`.
@@ -48,7 +48,7 @@ own rules, this one at the root.
 
 | Command | Covers | Prints |
 |---|---|---|
-| `bun run check` | the world's contracts (`packages/world/check.ts`) | `ok` |
+| `bun run check` | the world's contracts over several seeds (`packages/world/check.ts`) | `ok` |
 | `bun run typecheck` | both packages | nothing |
 | `bun run lint` | Biome over the repo (follows `.gitignore`) | no errors |
 | `bun apps/client/src/sim.check.ts` | the game's rules | `ok` |

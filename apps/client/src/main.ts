@@ -3,18 +3,17 @@
 // settles before anyone walks in (DESIGN.md: the world is the menu).
 import "./style.css";
 import {
-  COLUMN,
   DRIFT,
   HALF,
-  HOLLOW,
   heightAt,
   Land,
+  type Layout,
   NREG,
-  REGIONS,
   RS,
   riverTangent,
   Shelter,
   SIZE,
+  seedOf,
   wellAt,
 } from "@zimovye/world";
 import * as THREE from "three/webgpu";
@@ -52,6 +51,7 @@ import { makePuffs } from "./gfx/puffs";
 import { makeRipples } from "./gfx/ripples";
 import { makeSteam } from "./gfx/steam";
 import { makeCave, makeRuins } from "./gfx/stone";
+import { makeSurvey, type SurveyView } from "./gfx/survey";
 import { makeTerrain } from "./gfx/terrain";
 import { detailTexture, foliageAtlas, groundTextures } from "./gfx/textures";
 import { makeTowers } from "./gfx/towers";
@@ -61,7 +61,7 @@ import { type Doing, makeWanderers } from "./gfx/wanderers";
 import { makeWater } from "./gfx/water";
 import { makeWind } from "./gfx/wind";
 import { makeIce } from "./ice";
-import { AID, makeInteract } from "./interact";
+import { makeInteract } from "./interact";
 import { drawMap, toMap } from "./map";
 import { type Lobby, newSecret, openLobby, poseAt, type Remote, secretFromHash } from "./net";
 import { makePlayer } from "./player";
@@ -69,6 +69,7 @@ import { type Saved, saves } from "./saves";
 import { type Change, makeSession, playerId } from "./session";
 import { dayOf, fresh as freshWorld, hourOf, nightAt, reply } from "./sim";
 import { makeStage } from "./stage";
+import { SEEN } from "./ui/intro";
 import { mountUI } from "./ui/mount";
 import { sound } from "./ui/sound";
 import { type Mark, type Person, ui } from "./ui/store";
@@ -86,6 +87,11 @@ import {
   withPreset,
 } from "./video";
 
+/** sessionStorage: the link of a world just begun with New world (the page reloads into it) */
+const MADE = "zimovye:made";
+/** Frames the world draws behind the loading screen before the menu: its first ones compile and stall. */
+const WARM = 45;
+
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 mountUI(document.getElementById("ui")!);
 const say = (stage: string, progress: number) => ui.set({ stage, progress });
@@ -97,21 +103,50 @@ function firstPreset() {
   return mem <= 4 ? 1 : 2;
 }
 
-// fixed viewpoints, keys 1-9 (and the screenshot script): x, z, look-at x, y, z, optional y
-const VIEWS: number[][] = [
-  [-262, 262, -170, 30, 150],
-  [292, 292, 430, 2, 430],
-  [272, -170, 370, 75, -245],
-  [-392, -332, -404, HOLLOW.floor + 30, -380, HOLLOW.floor + 0.2],
-  [40, -446, 70, 120, -790],
-  [-352, -148, -364, HOLLOW.floor + 6, -205],
-  // 7: into the low sun through Chernolesye (shafts, leaves lit from behind)
-  [-250, 190, -350, 40, 230],
-  // 8: the keep's courtyard, toward the inner keep
-  [405, -222, 362, 76, -266],
-  // 9: Cinder Keep on its cliff, from the road below
-  [205, -118, 380, 82, -250],
-];
+/**
+ * The viewpoints, keys 1-9 (the same places in every world, wherever its layout puts them): x, z,
+ * look-at x, y, z, and the eye's height when it isn't the ground's.
+ */
+function views(L: Layout): number[][] {
+  const unit = (x: number, z: number) => {
+    const l = Math.hypot(x, z) || 1;
+    return [x / l, z / l];
+  };
+  const [cx, cz] = L.centre,
+    wood = L.regions[0],
+    mire = L.regions[1],
+    fields = L.regions[4],
+    { keep, hollow, column, cave } = L;
+  const F = hollow.floor;
+  const r0 = L.roads[0],
+    r2 = L.roads[2];
+  const [mx, mz] = unit(mire.x - cx, mire.z - cz);
+  const [kx, kz] = unit(cx - keep.x, cz - keep.z);
+  const [gx, gz] = unit(r2[r2.length - 4] - keep.x, r2[r2.length - 3] - keep.z);
+  const [ox, oz] = unit(cave.road[0] - hollow.x, cave.road[1] - hollow.z);
+  const t0 = cave.tunnels[0],
+    c0 = cave.chambers[0];
+  return [
+    // 1: Zarechye, down the road through it
+    [r0[2], r0[3], r0[4], 30, r0[5]],
+    // 2: out across the marsh
+    [mire.x - mx * 70, mire.z - mz * 70, mire.x + mx * 140, 2, mire.z + mz * 140],
+    // 3: up at the ostrog from below its cliff
+    [keep.x + kx * 125, keep.z + kz * 125, keep.x, keep.top + 13, keep.z],
+    // 4: in the mine's big chamber, the light coming down
+    [t0[t0.length - 4], t0[t0.length - 2], c0[0], F + 30, c0[2], F + 0.2],
+    // 5: over the fields to the Column
+    [fields.x, fields.z, column.x, 120, column.z],
+    // 6: into the mine's mouth
+    [cave.road[0] + ox * 30, cave.road[1] + oz * 30, cave.mouth[0], F + 6, cave.mouth[1]],
+    // 7: through Chernolesye to the west, into the low sun
+    [wood.x, wood.z, wood.x - 100, 40, wood.z],
+    // 8: the ostrog's courtyard, toward the inner keep
+    [keep.x + gx * 40, keep.z + gz * 40, keep.x - gx * 28, keep.top + 14, keep.z - gz * 28],
+    // 9: the ostrog on its cliff, from the ford
+    [L.ford[0], L.ford[1], keep.x, keep.top + 20, keep.z],
+  ];
+}
 
 async function boot() {
   // the settings asked for; what's built from them catches up (`dressed`, `lensed` below)
@@ -139,6 +174,28 @@ async function boot() {
   renderer.setClearColor(0x000000, 0);
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2";
 
+  // the loading screen: the district raised from the fire to the horizon while it's built
+  // (gfx/survey.ts), drawn until the title's black covers the cut to the world (ui/intro.tsx)
+  let survey: SurveyView | null = null,
+    surveyLast = performance.now(),
+    // (a page loaded again for another world opens on the title: ui/intro.tsx)
+    revealed = sessionStorage.getItem(SEEN) !== null;
+  const drawSurvey = () => {
+    const now = performance.now();
+    survey?.frame(Math.min(0.1, (now - surveyLast) / 1000), ui.get().progress);
+    surveyLast = now;
+  };
+  renderer.setAnimationLoop(drawSurvey);
+  ui.actions.intro = () => {
+    revealed = true;
+    survey?.reveal();
+  };
+  /** Lets a frame of the loading screen be drawn between two long pieces of the build (none hidden). */
+  const breathe = () =>
+    document.hidden
+      ? Promise.resolve()
+      : new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r)));
+
   // the display's refresh, measured while the workers build: dynamic resolution holds this rate
   const intervals: number[] = [];
   let probeLast = 0;
@@ -148,8 +205,26 @@ async function boot() {
     if (intervals.length < 120) requestAnimationFrame(probe);
   };
   requestAnimationFrame(probe);
+
+  // which world this page builds: the link's, else the last one played here, else a new one. Its
+  // seed is its link's (layout.ts `seedOf`), so everyone who opens the link builds the same district,
+  // and every world is a district of its own. Another world is another page load (`play` below).
+  const stored = await saves.list();
+  const linked = secretFromHash(location.hash);
+  const secret = linked ?? stored[0]?.id ?? newSecret();
+  /** begun here: a new world this player hosts (New world reloads into one, marked MADE) */
+  const begun = (!linked && !stored.length) || sessionStorage.getItem(MADE) === secret;
+  sessionStorage.removeItem(MADE);
+  history.replaceState(null, "", `#${secret}`);
   const [world, models, survivor] = await Promise.all([
-    buildWorld(say),
+    buildWorld(
+      say,
+      (s) => {
+        survey = makeSurvey(renderer, s);
+        if (revealed) survey.reveal();
+      },
+      seedOf(secret),
+    ),
     loadModels(["rocks.glb", "trees.glb", "architecture.glb", "village.glb"]),
     loadRig("survivor.glb"),
   ]);
@@ -161,6 +236,8 @@ async function boot() {
     const [u, v] = toMap(x, z);
     return { name, u, v };
   };
+  const { regions: REGIONS, column: COLUMN } = world.layout;
+  const VIEWS = views(world.layout);
   ui.set({
     mapImage: drawMap(world),
     mapLabels: [...REGIONS.map((r) => label(r.name, r.x, r.z)), label("The Column", COLUMN.x, COLUMN.z + 40)],
@@ -169,6 +246,7 @@ async function boot() {
     const [u, v] = toMap(COLUMN.x, COLUMN.z);
     Object.assign(ui.live.goal, { u, v });
   }
+  await breathe();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 3200);
   const tex = groundTextures(world);
@@ -177,6 +255,8 @@ async function boot() {
   const mood = makeMood(land, world, detail, want.shadows, want.sky > 0, wind, tex.rime);
   scene.add(mood.sun, mood.sun.target, mood.hemi, mood.dome);
   scene.fogNode = mood.fogNode;
+  say("Waking Zarechye…", 0.88);
+  await breathe();
   const trails = makeTrails();
   const puffs = makePuffs(mood, wind);
   overlay.add(puffs.mesh);
@@ -206,9 +286,10 @@ async function boot() {
   // (docs/GAME.md, The first playable)
   const fire = makeFire(world, detail, puffs);
   overlay.add(fire.flames);
+  const [ax, az] = world.layout.cave.aid;
   scene.add(
     fire.group,
-    makeCabinet(AID.x, heightAt(world.ground.height, AID.x, AID.z), AID.z, -360, -190, detail),
+    makeCabinet(ax, heightAt(world.ground.height, ax, az), az, ...world.layout.cave.road, detail),
   );
   const cover = makeCover(renderer, scene, wind);
   // the ice under everyone (ice.ts): its thickness, the cracks spreading in it, the holes broken in it
@@ -324,6 +405,8 @@ async function boot() {
     return p;
   };
   // what's built, and from which settings
+  say("Growing the woods…", 0.9);
+  await breathe();
   let d = dress(want),
     dressed = want,
     post = lens(want),
@@ -552,7 +635,10 @@ async function boot() {
       ((lanternOn && holding() ? 9 * (1 - player.behind) : 0) - lantern.intensity) * Math.min(1, dt * 6);
   };
   tick(0, false);
+  say("Lighting the lamps…", 0.93);
+  await breathe();
   await renderer.compileAsync(scene, camera);
+  await breathe();
   await renderer.compileAsync(overlay, camera);
 
   // --- the settings take effect as they change. The scale, dynamic resolution and the cap apply at
@@ -818,17 +904,11 @@ async function boot() {
     return all;
   }
   /**
-   * Plays world `w`: its lobby (its link) opens, the session takes it. `hosting`: a new world, with
-   * nobody in its room yet; otherwise whoever's already in the room hosts it, or this player does
-   * after a few seconds alone.
+   * Plays this page's world `w`: its lobby (its link) opens, the session takes it. `hosting`: a new
+   * world, with nobody in its room yet; otherwise whoever's already in the room hosts it, or this
+   * player does after a few seconds alone.
    */
   async function play(w: Saved, hosting: boolean) {
-    if (lobby) {
-      void lobby.leave();
-      lobby = null;
-      known = new Map();
-    }
-    history.replaceState(null, "", `#${w.id}`);
     ui.set({ invite: location.href, full: false, world: w.id });
     const l = await openLobby(
       w.id,
@@ -867,20 +947,29 @@ async function boot() {
     state: freshWorld(world.seed),
     joined,
   });
-  ui.actions.newWorld = () => play(blank(newSecret()), true);
+  /** Another world is another district, built from its own link: the page loads again into it. */
+  const goTo = (id: string) => {
+    location.hash = id;
+    location.reload();
+  };
+  ui.actions.newWorld = async () => {
+    const id = newSecret();
+    sessionStorage.setItem(MADE, id);
+    goTo(id);
+  };
   ui.actions.loadWorld = async (id) => {
-    const w = await saves.get(id);
-    if (w) await play(w, false);
+    if (id !== secret || !session.slot) goTo(id);
   };
   ui.actions.removeWorld = async (id) => {
     if (id === session.slot?.id) return;
     await saves.remove(id);
     await listWorlds();
   };
-  // a link opens its world: kept here if played before, else a copy to fill from whoever hosts it
+  // this page's world: kept here if played before, else begun here, else a copy to fill from whoever
+  // hosts it (a save from before worlds had districts of their own starts again)
   void listWorlds().then(async () => {
-    const linked = secretFromHash(location.hash);
-    if (linked) await play((await saves.get(linked)) ?? blank(linked, true), false);
+    const own = stored.find((w) => w.id === secret);
+    await play(own && own.state.seed === world.seed ? own : blank(secret, !begun), begun);
   });
 
   // --- menu and play: the camera moves to your shoulder, then the controls are yours ---
@@ -953,9 +1042,17 @@ async function boot() {
     // the scale's ceiling depends on the window's size (post.ts)
     post.setScale(want.scale, want.dynamic);
   });
-  // the camera arrives into the menu's shot as the intro fades (ui/intro.tsx)
-  ui.actions.arrive = () => stage.arrive();
-  ui.set({ phase: "menu", progress: 1 });
+  // the camera arrives into the menu's shot as the intro fades (ui/intro.tsx); the loading screen
+  // gives way to the world once the title's black covers it
+  ui.actions.arrive = () => {
+    stage.arrive();
+    setTimeout(() => {
+      survey?.dispose();
+      survey = null;
+    }, 360);
+  };
+  // built: the world warms up behind the loading screen, and goes to the menu once it runs (below)
+  say("Warming the world…", 0.97);
 
   // --- area names, the way they appear when you cross into one ---
   const w = new Float32Array(NREG);
@@ -1244,7 +1341,18 @@ async function boot() {
     sendT = 0,
     marksT = 0,
     showStats = false;
+  /** the world's frames drawn so far behind the loading screen */
+  let warm = 0;
   renderer.setAnimationLoop(() => {
+    // the loading screen stays until the world runs: its first frames compile what's left and stall,
+    // so they're drawn behind it, and only then does the title let the world in (ui/intro.tsx)
+    if (warm < WARM) {
+      frame();
+      if (++warm === WARM) ui.set({ phase: "menu", progress: 1, stage: "The zone is ready" });
+    } else if (!survey) frame();
+    if (survey) drawSurvey();
+  });
+  function frame() {
     // the detection test draws its own frames
     if (benching) return;
     const now = performance.now();
@@ -1362,7 +1470,8 @@ async function boot() {
     // the cold, seen: frost over the view as the warmth runs out (gone in the menu's shot)
     frost += ((playing ? Math.max(0, 1 - body.v.warmth / 0.35) : 0) - frost) * Math.min(1, dt * 0.5);
     post.frost = frost;
-    post.adapt(dt);
+    // (the warm-up's stalls say nothing about the frame rate: the scale holds until it's done)
+    if (warm >= WARM) post.adapt(dt);
     post.pipe.render();
     frames++;
     statT += dt;
@@ -1375,7 +1484,7 @@ async function boot() {
       });
       statT = frames = 0;
     }
-  });
+  }
   // a handle for poking at the running game from the dev tools (fixed poses, timings)
   if (import.meta.env.DEV)
     Object.assign(window, {

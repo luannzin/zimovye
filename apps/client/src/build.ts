@@ -1,8 +1,16 @@
 // Builds the world on every core: ground rows and cave slices go to a pool of workers, then one of
-// them finishes the world from the pieces.
-import { type Ground, jobs, SEED, type World } from "@zimovye/world";
+// them finishes the world from the pieces. First of all, one worker makes a coarse look at the land
+// for the loading screen (gfx/survey.ts) to raise while the rest is built.
+import { type Ground, jobs, SEED, type Survey, type World } from "@zimovye/world";
 
-export async function buildWorld(say: (stage: string, share: number) => void, seed = SEED): Promise<World> {
+/** Samples a side of the loading screen's land (8 m apart over the 2048 m square). */
+const SURVEY_N = 256;
+
+export async function buildWorld(
+  say: (stage: string, share: number) => void,
+  onSurvey: (s: Survey) => void,
+  seed = SEED,
+): Promise<World> {
   const n = Math.max(2, Math.min(12, (navigator.hardwareConcurrency || 4) - 1));
   const pool = Array.from(
     { length: n },
@@ -13,6 +21,7 @@ export async function buildWorld(say: (stage: string, share: number) => void, se
   let next = 0,
     done = 0;
   say("Raising the land…", 0.05);
+  pool[0].postMessage({ type: "survey", seed, n: SURVEY_N });
   await new Promise<void>((resolve, reject) => {
     const feed = (w: Worker) => {
       if (next >= list.length) return;
@@ -22,6 +31,10 @@ export async function buildWorld(say: (stage: string, share: number) => void, se
     for (const w of pool) {
       w.onerror = (e) => reject(new Error(e.message));
       w.onmessage = (e) => {
+        if (e.data.type === "survey") {
+          onSurvey(e.data.survey);
+          return;
+        }
         results[e.data.id] = e.data.result;
         say(
           done < list.length / 2 ? "Raising the land…" : "Digging the mine…",
@@ -37,10 +50,12 @@ export async function buildWorld(say: (stage: string, share: number) => void, se
   const field = results.filter((r): r is Float32Array => r instanceof Float32Array);
   const lead = pool[0];
   for (const w of pool.slice(1)) w.terminate();
+  // each step of the finish (seven of them: world/src/index.ts) moves the bar on a little
+  let step = 0;
   const world = await new Promise<World>((resolve, reject) => {
     lead.onerror = (e) => reject(new Error(e.message));
     lead.onmessage = (e) => {
-      if (e.data.type === "log") say(e.data.s, 0.7);
+      if (e.data.type === "log") say(e.data.s, 0.66 + 0.025 * ++step);
       else resolve(e.data.world);
     };
     const t: Transferable[] = [

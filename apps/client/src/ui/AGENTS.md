@@ -12,7 +12,8 @@ screen, the map and the settings. It never touches the world.
 | `store.ts` | The one bridge: `ui.get`, `ui.set`, `useUI`, and `ui.actions`, which `main.ts` fills in |
 | `app.tsx` | `Menu` (worlds: continue, new, load, forget), `Hud` (meters, prompt, search box, lines, party, feed), `WorldMap`, `Settings` |
 | `inventory.tsx` | The kit screen: the paper doll, the pack grid, cards, menus, *How you are* |
-| `intro.tsx`, `mark.tsx` | The studio card and title; the mark |
+| `intro.tsx` | The studio card, the flash and the title over the loading screen (`gfx/survey.ts`), what's being built |
+| `mark.tsx` | The mark (the Column over the ridge in a ring), the wordmark (ZIM, the mark, VYE) and the tab's icon |
 | `sound.ts` | Every interface sound, generated with Web Audio |
 | `mount.tsx` | Mounting React over the canvas |
 

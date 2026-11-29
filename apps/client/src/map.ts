@@ -2,7 +2,7 @@
 // behind Tab and turning in the minimap. A winter survey sheet: snow-pale relief, the woods as dark
 // stipple, roads as dark lines, the ice (the river's and the marsh's, open water darker), the fort's
 // stones, and the Column in ember.
-import { BLOCK, COLUMN, HALF, LEVEL, SIZE, type World } from "@zimovye/world";
+import { BLOCK, HALF, LEVEL, SIZE, type World } from "@zimovye/world";
 
 const PX = 1024,
   STEP = SIZE / PX;
@@ -82,7 +82,7 @@ export function drawMap(w: World) {
     g.fillRect(u * PX - 1.5, v * PX - 1.5, 3, 3);
   }
   // the Column
-  const [su, sv] = toMap(COLUMN.x, COLUMN.z);
+  const [su, sv] = toMap(w.layout.column.x, w.layout.column.z);
   g.fillStyle = "#ff7a2f";
   g.beginPath();
   g.arc(su * PX, sv * PX, 7, 0, Math.PI * 2);

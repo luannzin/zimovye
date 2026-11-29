@@ -1,10 +1,11 @@
 // Where every prop stands. Jittered grids, one per kind, thinned by a rule that reads the ground
 // (region weights, slope, roads, water, the cave). Five floats per instance: x, y, z, yaw, scale.
 
-import { caveAt, underRock } from "./cave";
+import { type CaveField, caveAt, underRock } from "./cave";
+import type { Layout } from "./layout";
 import { clamp, hash2, type Noise, smooth } from "./noise";
-import { graveyard, RUIN_SITES } from "./ruins";
-import { type Ground, HALF, HOLLOW, heightAt, KEEP, type RoadIndex, SIZE, WATER_Y } from "./terrain";
+import { graveyard } from "./ruins";
+import { type Ground, HALF, heightAt, type RoadIndex, SIZE, WATER_Y } from "./terrain";
 
 export const KINDS = [
   "oak",
@@ -113,9 +114,10 @@ const RULES: Record<Kind, Rule> = {
 export function scatter(
   g: Ground,
   roads: RoadIndex,
-  field: Float32Array,
+  field: CaveField,
   noise: Noise,
   seed: number,
+  L: Layout,
   clear: Float32Array,
   river: (x: number, z: number, out: Float32Array) => void,
 ) {
@@ -124,7 +126,8 @@ export function scatter(
     rd = new Float32Array(2),
     rv = new Float32Array(2);
   const site: Site = { h: 0, w, slope: 0, road: 0, covered: false, inRock: false, plateau: 0, bank: 0 };
-  const gy = graveyard();
+  const { keep: KEEP, hollow: HOLLOW } = L;
+  const gy = graveyard(L);
   KINDS.forEach((kind, ki) => {
     const rule = RULES[kind],
       list: number[] = [];
@@ -159,11 +162,8 @@ export function scatter(
       }
     }
     if (kind === "stone") {
-      // two old circles in the highlands
-      for (const [ccx, ccz, rad, cnt] of [
-        [70, -470, 15, 11],
-        [-140, -320, 9, 7],
-      ]) {
+      // the old circles in the fields (layout.ts `stones`)
+      for (const [ccx, ccz, rad, cnt] of L.stones) {
         for (let i = 0; i < cnt; i++) {
           const a = (i / cnt) * Math.PI * 2;
           const x = ccx + Math.cos(a) * rad,
@@ -182,7 +182,7 @@ export function scatter(
     if (Math.abs(x) > HALF - 8 || Math.abs(z) > HALF - 8) return false;
     // the ruins out in the land stand in their own clearing (ferns, reeds and mushrooms may stay)
     if (kind !== "fern" && kind !== "reed" && kind !== "shroom") {
-      for (const [sx, sz, sr] of RUIN_SITES) if (Math.hypot(x - sx, z - sz) < sr + 6) return false;
+      for (const [sx, sz, sr] of L.ruins) if (Math.hypot(x - sx, z - sz) < sr + 6) return false;
       for (let c = 0; c < clear.length; c += 3)
         if (Math.hypot(x - clear[c], z - clear[c + 1]) < clear[c + 2] + (kind === "oak" ? 5 : 2))
           return false;

@@ -2,26 +2,18 @@
 // the inner keep, a broken arcade, a gallows and rubble. Each block is drawn as one instance of a
 // box, and the solid ones are what the player collides with.
 
+import type { Layout } from "./layout";
 import { hash2, type Noise, rng } from "./noise";
-import { heightAt, KEEP, ROADS } from "./terrain";
+import { heightAt } from "./terrain";
 
 /** Floats per block: centre xyz, size xyz, yaw, roll, solid (1) or not (0). */
 export const BLOCK = 9;
 /** Floats per tower: centre x, foot y, centre z, radius, height, ruin (0 whole .. 1 a stump). */
 export const TOWER = 6;
 
-/** Older ruins out in the land, [x, z, radius]: two in the woods, one on the mire's edge, three in the highlands, one under the Hollow. */
-export const RUIN_SITES: [number, number, number][] = [
-  [-385, 115, 22],
-  [-140, 335, 18],
-  [235, 455, 18],
-  [-130, -560, 24],
-  [185, -525, 20],
-  [75, -300, 18],
-  [-255, -255, 18],
-];
-
-export function buildRuins(height: Float32Array, noise: Noise, seed: number) {
+/** The ostrog where the layout puts it, its gate to its road; the older ruins out in the land (layout.ts `ruins`). */
+export function buildRuins(height: Float32Array, noise: Noise, seed: number, L: Layout) {
+  const KEEP = L.keep;
   const out: number[] = [];
   const towers: number[] = [];
   const r = rng(seed ^ 0x6b6565);
@@ -142,10 +134,10 @@ export function buildRuins(height: Float32Array, noise: Noise, seed: number) {
   }
 
   // the gate faces where the road arrives from
-  const road = ROADS[2],
-    L = road.length;
-  const gx = road[L - 4] - KEEP.x,
-    gz = road[L - 3] - KEEP.z;
+  const road = L.roads[2],
+    n = road.length;
+  const gx = road[n - 4] - KEEP.x,
+    gz = road[n - 3] - KEEP.z;
   const ga = Math.atan2(gz, gx);
   const R = 104,
     N = 9,
@@ -212,7 +204,7 @@ export function buildRuins(height: Float32Array, noise: Noise, seed: number) {
     block(x + dx * 0.6, y + 6.6, z + dz * 0.6, 0.18, 1.6, 0.18, yaw + Math.PI / 4, 0.8, 0);
   }
   // the older ruins out in the land: a corner of wall, a tower's stump, two or three arches, rubble
-  for (const [cx, cz, rad] of RUIN_SITES) {
+  for (const [cx, cz, rad] of L.ruins) {
     const a = r() * Math.PI * 2,
       dx = Math.cos(a),
       dz = Math.sin(a);
@@ -250,9 +242,9 @@ export function buildRuins(height: Float32Array, noise: Noise, seed: number) {
 }
 
 /** Where the graves go: inside the walls, beside the gate. */
-export function graveyard() {
-  const road = ROADS[2],
-    L = road.length;
-  const ga = Math.atan2(road[L - 3] - KEEP.z, road[L - 4] - KEEP.x);
-  return { x: KEEP.x + Math.cos(ga - 0.55) * 66, z: KEEP.z + Math.sin(ga - 0.55) * 66, r: 20 };
+export function graveyard({ keep, roads }: Layout) {
+  const road = roads[2],
+    n = road.length;
+  const ga = Math.atan2(road[n - 3] - keep.z, road[n - 4] - keep.x);
+  return { x: keep.x + Math.cos(ga - 0.55) * 66, z: keep.z + Math.sin(ga - 0.55) * 66, r: 20 };
 }

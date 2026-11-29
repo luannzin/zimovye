@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Platform | Browser | Native Rust + GPUI | GPUI is a 2D UI framework with no 3D pipeline; a native game means wgpu or Bevy plus an install, signing and SmartScreen for every player. A page needs only the link, like the other lines. |
 | Renderer | Three.js r187 `WebGPURenderer` + TSL | Raw WebGPU (abyssal-garden) | TSL gives node materials, shadows, GTAO, god rays and bloom with a WebGL 2 fallback; abyssal-garden's techniques (instanced fields, cached shadows, dynamic resolution, dithered grade) carry over. |
-| World | Procedural from one seed, built on every core | Authored assets | Every peer builds the same world locally, so only poses travel. |
+| World | Procedural from each world's seed (its link's), laid out and built on every core | Authored assets; one fixed map | Every peer builds the same world locally, so only poses travel; every world is a new map. |
 | Caves | Signed distance field meshed with surface nets | Heightmap only | A heightmap can't have a roof. The heightmap is the cave floor; the field is the rock above it. |
 | Netcode | Trystero over public Nostr relays, WebRTC data channels, `#<secret>` links | A game server | No server to run, the same link shape as Sightline and Hostline. |
 | Authority (poses) | Each player owns its pose | Host-authoritative | Walking has nothing to cheat. |

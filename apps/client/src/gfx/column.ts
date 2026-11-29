@@ -3,7 +3,7 @@
 // warmest thing in most frames. A tall open shell whose radius and billows come from the shared
 // noise, rising slowly; soft at its silhouette, lit orange from beneath, and a glow over the fires
 // that shows above the ridge. Drawn without fog: it's meant to be found.
-import { COLUMN, heightAt, type World } from "@zimovye/world";
+import { heightAt, type World } from "@zimovye/world";
 import {
   abs,
   atan,
@@ -30,6 +30,7 @@ const H = 1500;
 
 export function makeColumn(world: World, detail: THREE.Texture, mood: MoodState) {
   const group = new THREE.Group();
+  const COLUMN = world.layout.column;
   const base = heightAt(world.ground.height, COLUMN.x, COLUMN.z) - 40;
 
   // the shell: a unit cylinder (y -0.5..0.5) shaped in the vertex stage

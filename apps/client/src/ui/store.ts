@@ -130,6 +130,8 @@ export const ui = {
     video: (_v: Video) => {},
     /** times the presets here and keeps the best this machine holds */
     detect: () => {},
+    /** the title is up: the loading screen starts raising the land */
+    intro: () => {},
     /** the intro is fading: the camera arrives into the menu's shot (stage.ts) */
     arrive: () => {},
     /** opens or closes the inventory: the camera comes round to face you */

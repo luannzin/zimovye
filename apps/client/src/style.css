@@ -171,16 +171,86 @@ body.playing #veil {
   }
 }
 
-/* The intro (ui/intro.tsx): white on black, nothing else. The studio card comes out of the dark and
-   goes back into it, under a film grain that stays for the whole intro; then the mark draws itself
-   and the name comes out of it, and a white hairline along the very bottom fills with the real
-   progress. When the world is ready the window lights warm and the black fades onto the world. Only
-   opacity, filter and transforms move: the compositor keeps them smooth while the world compiles. */
+/* The name (ui/mark.tsx): flat condensed capitals in frost, tracked wide, the mark in place of the
+   O, its ring the height of the capitals. Only a soft shadow, to read over the world. */
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
+}
+.wm-letter {
+  display: inline-block;
+  color: var(--color-frost);
+  text-shadow: 0 0.04em 0.28em rgb(0 0 0 / 0.55);
+}
+.wm-o {
+  flex-shrink: 0;
+  width: 0.98em;
+  height: 0.98em;
+  margin: 0 0.2em 0 0.04em;
+  translate: 0 0.09em;
+  overflow: visible;
+  color: var(--color-frost);
+  filter: drop-shadow(0 0.04em 0.12em rgb(0 0 0 / 0.5));
+}
+/* lit: the fires under the Column, breathing */
+.emblem-glow {
+  transform-box: view-box;
+  transform-origin: 50px 57px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .emblem-glow {
+    animation:
+      fade 1200ms ease-out both,
+      glow 3.4s ease-in-out 1200ms infinite;
+  }
+}
+@keyframes glow {
+  50% {
+    opacity: 0.75;
+    scale: 0.94;
+  }
+}
+
+/* The intro (ui/intro.tsx). The studio card comes out of the dark and goes back into it, under a film
+   grain that stays for the whole intro. Then, out of the dark, the mark draws itself and the name
+   comes out either side, as the black lifts off the loading screen (gfx/survey.ts) and the snow blows
+   across it; along the bottom, what's being built and a hairline of the real progress. Leaving, the
+   black comes back over the cut to the world and lifts off it. Only opacity, filter and transforms
+   move: the compositor keeps them smooth while the main thread builds. */
 .intro {
-  background: #000;
+  background-color: #000;
+  transition: background-color 2600ms cubic-bezier(0.4, 0, 0.2, 1) 500ms;
+}
+/* (the foot of the frame darkened, under what's being built) */
+.intro.has-title {
+  background-color: rgb(0 0 0 / 0);
+  background-image: linear-gradient(0deg, rgb(0 0 0 / 0.55), transparent 18%);
 }
 .intro.is-leaving {
-  animation: intro-out 1400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: intro-out 1700ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+/* the snow blowing across, two depths of it, a tile carried a whole tile each loop */
+.intro-snow {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  opacity: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='white'%3E%3Ccircle cx='12' cy='30' r='1.1'/%3E%3Ccircle cx='58' cy='8' r='0.8' opacity='.7'/%3E%3Ccircle cx='97' cy='61' r='1.4'/%3E%3Ccircle cx='141' cy='22' r='0.9' opacity='.6'/%3E%3Ccircle cx='188' cy='47' r='1.2' opacity='.8'/%3E%3Ccircle cx='226' cy='97' r='0.8'/%3E%3Ccircle cx='31' cy='112' r='1.3' opacity='.7'/%3E%3Ccircle cx='77' cy='139' r='0.9'/%3E%3Ccircle cx='120' cy='104' r='1' opacity='.5'/%3E%3Ccircle cx='166' cy='151' r='1.5' opacity='.8'/%3E%3Ccircle cx='209' cy='176' r='0.9' opacity='.6'/%3E%3Ccircle cx='18' cy='199' r='1' opacity='.8'/%3E%3Ccircle cx='62' cy='222' r='1.2' opacity='.6'/%3E%3Ccircle cx='108' cy='189' r='0.8'/%3E%3Ccircle cx='151' cy='231' r='1.1' opacity='.7'/%3E%3Ccircle cx='196' cy='214' r='1.3' opacity='.5'/%3E%3Ccircle cx='234' cy='138' r='1' opacity='.7'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  transition: opacity 2400ms ease-out 900ms;
+}
+.intro-snow-near {
+  background-size: 400px 400px;
+  filter: blur(1.2px);
+}
+.intro.has-title .intro-snow {
+  opacity: 0.55;
+}
+.intro.has-title .intro-snow-near {
+  opacity: 0.4;
 }
 /* film grain, nudged a few times a second like a projector's */
 .intro::after {
@@ -206,16 +276,6 @@ body.playing #veil {
   background: #fff;
   transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* the world is ready: the hut's window lights warm (the one warm thing, as in the world) */
-.intro-emblem .emblem-window {
-  transition:
-    fill 600ms ease-out,
-    filter 600ms ease-out;
-}
-.intro.is-ready .intro-emblem .emblem-window {
-  fill: var(--color-amber);
-  filter: drop-shadow(0 0 2px rgb(255 179 71 / 0.85));
-}
 .intro.is-leaving .intro-bar {
   opacity: 0;
   transition-duration: 400ms;
@@ -224,7 +284,31 @@ body.playing #veil {
   animation: studio-fade 3200ms ease-in-out both;
 }
 .intro-title {
-  animation: fade-in 1200ms ease-out both;
+  animation: fade 1200ms ease-out both;
+  transition:
+    opacity 300ms ease-out,
+    filter 300ms ease-out;
+}
+/* what's being built, under the title, once it's drawn */
+.intro-stage {
+  opacity: 0;
+  transition: opacity 900ms ease-out 1500ms;
+}
+.intro.has-title .intro-stage {
+  opacity: 1;
+}
+.intro.is-leaving .intro-title,
+.intro.is-leaving .intro-stage {
+  opacity: 0;
+  filter: blur(6px);
+  transition:
+    opacity 300ms ease-out,
+    filter 300ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-snow {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .intro::after {
@@ -235,33 +319,50 @@ body.playing #veil {
   }
   .intro-title {
     animation: none;
-    transition:
-      opacity 600ms ease-out,
-      filter 600ms ease-out;
   }
-  .intro-letter {
-    display: inline-block;
-    animation: letter-in 800ms cubic-bezier(0.23, 1, 0.32, 1) both;
-    animation-delay: calc(1000ms + var(--d) * 80ms);
+  .intro-snow {
+    animation: blow 7s linear infinite;
   }
-  /* the mark draws itself: the ring round from north, the roof and the logs settle into it, and the
-     window is lit */
-  .intro-emblem .emblem-ring {
+  .intro-snow-near {
+    animation-duration: 3.6s;
+    animation-name: blow-near;
+  }
+  /* the mark draws itself: the ring round from north, then what's inside it (the ridge and the
+     Column, one picture, never apart) comes up into it out of the dark; then the name comes out of
+     the snow, the nearest letters first */
+  .intro .emblem-ring {
     stroke-dasharray: 1;
-    animation: draw 1300ms cubic-bezier(0.23, 1, 0.32, 1) 100ms both;
+    animation: draw 1400ms cubic-bezier(0.23, 1, 0.32, 1) 200ms both;
   }
-  .intro-emblem .emblem-roof {
-    animation: settle 800ms cubic-bezier(0.23, 1, 0.32, 1) 450ms both;
+  .intro .emblem-land,
+  .intro .emblem-column {
+    transform-box: view-box;
+    transform-origin: 50px 50px;
+    animation: mark-in 1000ms cubic-bezier(0.2, 0, 0, 1) 750ms both;
   }
-  .intro-emblem .emblem-logs {
-    animation: settle 800ms cubic-bezier(0.23, 1, 0.32, 1) 600ms both;
+  .intro .wm-letter {
+    animation: letter-in 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation-delay: calc(1100ms + var(--d) * 90ms);
   }
-  .intro-emblem .emblem-window {
-    animation: lit 900ms linear 1300ms both;
+  .intro-sub {
+    animation: fade 1400ms ease-out 1900ms both;
   }
-  .intro.is-leaving .intro-title {
+}
+@keyframes blow {
+  to {
+    translate: 480px 240px;
+  }
+}
+@keyframes blow-near {
+  to {
+    translate: 800px 400px;
+  }
+}
+/* the inside of the mark comes up into its ring: no part moves apart from the rest */
+@keyframes mark-in {
+  from {
     opacity: 0;
-    filter: blur(6px);
+    scale: 0.94;
   }
 }
 @keyframes grain {
@@ -311,21 +412,28 @@ body.playing #veil {
     opacity: 1;
   }
 }
-/* the black lifts off the world, after the title has gone */
+/* the black comes back over the loading screen (the cut to the world happens under it: main.ts), then
+   lifts off the world */
 @keyframes intro-out {
-  0%,
-  30% {
+  0% {
+    background-color: rgb(0 0 0 / 0);
+  }
+  18%,
+  32% {
+    background-color: #000;
     opacity: 1;
   }
   100% {
+    background-color: #000;
     opacity: 0;
   }
 }
+/* a letter out of the blizzard, carried in on the wind */
 @keyframes letter-in {
   from {
     opacity: 0;
-    filter: blur(8px);
-    translate: 0 0.12em;
+    filter: blur(10px);
+    translate: -0.18em 0.04em;
   }
 }
 @keyframes draw {
@@ -334,41 +442,6 @@ body.playing #veil {
   }
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes settle {
-  from {
-    opacity: 0;
-    translate: 0 4px;
-  }
-}
-/* a lamp being lit: it catches, gutters, then holds */
-@keyframes lit {
-  0% {
-    opacity: 0;
-  }
-  18% {
-    opacity: 0.9;
-  }
-  26% {
-    opacity: 0.15;
-  }
-  42% {
-    opacity: 1;
-  }
-  54% {
-    opacity: 0.55;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 

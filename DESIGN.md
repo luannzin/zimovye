@@ -31,32 +31,44 @@ The references and what each teaches are in `docs/REFERENCES.md` (images in `ref
 
 ## The mark
 
-The zimovye in a ring: a log hut under a heavy cap of snow, its window, three logs with the middle
-one set in so the corners cross, and nothing else. One colour, frost (or soot on light), no accent:
-the warm colours belong to the world. The name is Oswald 400 tracked wide (0.34em): in the menu,
-ZIMOVYE beside the mark with «Зимовье · зима после вспышки» under it; in the title, ZIMO and VYE
-either side of it. The tab's icon is the mark in frost on a soot tile. The paths live in
-`apps/client/src/ui/mark.tsx`, shared by all three.
+The flash as the district sees it, in a ring: the Column standing over the northern ridge, its top
+spreading into the overcast. Frost, with one accent: lit, the fires under the Column glow ember and
+its foot takes their light, as ember means the Column everywhere. The mark is the O of the name: ZIM,
+the mark, VYE, in flat Oswald 500 capitals in frost, tracked wide (0.16em), the ring the height of
+the capitals. «Зимовье · зима после вспышки» goes under it, tracked wider. The tab's icon is the mark in frost on a soot tile, the Column's foot in ember. The
+paths and the name live in `apps/client/src/ui/mark.tsx`, shared by the title, the menu and the tab.
 
 ## The world is the menu
 
 - The game runs behind every screen. It opens the way Crimson Desert's does (refs/crimson-desert/),
-  in its own colours, and as plainly as the studio card: BY LUAN in white Oswald tracked wide on
-  black, out of the dark and back into it, under a film grain that stays for the whole intro; then
-  the title the same way, white on black: ZIMO, the mark, VYE. The mark draws itself (the ring round
-  from north, the roof and the logs settling into it, the window lit like a lamp catching) and the
-  name comes out of it letter by letter, the nearest first. Nothing else is on screen but a white
-  hairline along the very bottom edge filling with the real progress. When the world is ready the
-  window lights warm (the one warm thing, as in the world); once the mark has finished, the title
-  blurs out and the black lifts off the world. Any key or click skips the studio card, and the title
-  once the world is ready. Reduced motion keeps only the fades.
+  in its own colours: BY LUAN in white Oswald tracked wide on black, out of the dark and back into
+  it, under a film grain that stays for the whole intro. Then, out of the dark, the mark draws itself
+  (the ring round from north, then the ridge and the Column inside it come up together, one picture,
+  never apart) and the name comes out of the snow either side, the nearest letters first. No flash
+  and no glow over the frame: the one moment is the land rising.
+- **Loading never looks stuck: the world is raised while it's built** (`gfx/survey.ts`). As the
+  title draws, the black lifts off a surveyor's grid in the dark. From the village's fire a front
+  runs out to the horizon, a line of ember heat with frost at its edge; behind it the land rises into
+  place with its contours inked in frost, and further behind the snow settles over it. The Column
+  burns on the northern horizon from the first frame. The camera starts at the fire and cranes up and
+  back until the whole district is under it. The front follows the real build, never ahead of it,
+  eased so it runs rather than jumps. Snow blows across the screen, and what's being built is named at
+  the bottom left with the share at the right, over a hairline of the real progress. The snow moves
+  on the compositor, so something always moves while the main thread works.
+- The loading screen stays until the world runs: once it's built, the world draws its first frames
+  behind it (they compile what's left, and stall), and only then the Column's fires glow in the mark,
+  the title blurs out, the black comes back over the cut, and it lifts off the world, already
+  running. Nothing holds at 100%, and nothing black shows after it. Any key or click skips the studio card. Reduced motion keeps the fades, a still
+  camera and no blowing snow.
 - The menu is a shot of you standing in the world, with no panel over it: from behind and to the
   left of your survivor, the lantern lit, looking out at what they face, so they stand in the right
   third. The camera breathes and leans toward the pointer; the first time, it arrives from high and
   further back as the title fades. The words sit bottom-left in the HUD's type over the world, with
-  only the cold pooling under them. Before a world is chosen: Continue (the last world, its day and
-  hour under it), New world, Load world, Settings. In a world: Continue, Copy invite link, Load world,
-  Settings. Load world lists every world kept in this browser, each with Forget.
+  only the cold pooling under them: Continue, Copy invite link, New world, Load world, Settings. The
+  page opens on the world of its link, else the last one played, else a new one. Every world is a
+  district of its own, laid out from its link (`packages/world/src/layout.ts`): New world and loading
+  another world go back through the loading screen into it, straight to the title (the studio card
+  once a session). Load world lists every world kept in this browser, each with Forget.
 - Starting is one camera move, never a cut (God of War's): the chosen line flicks, the words go, and
   the camera swings in to your shoulder as the lens widens (2.4 s). The controls are yours when it
   lands. `Esc` plays it backwards.

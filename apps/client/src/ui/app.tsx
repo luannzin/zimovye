@@ -1,5 +1,5 @@
 // Intro, menu and HUD over the running world (DESIGN.md). The intro (intro.tsx) is a studio card and
-// the title over slanted facets, cut away onto the world when it's built; the menu is a few words in the
+// the title over the land being raised (gfx/survey.ts), cut onto the world when it's built; the menu is a few words in the
 // bottom-left over the live shot of you standing in the world; the HUD says nothing until it
 // matters, then says it at a glance from a corner: status top-left, the party top-right, the
 // minimap and the feed bottom-left, the place you've entered in the middle for a moment.
@@ -23,7 +23,7 @@ import {
 } from "../video";
 import { Intro } from "./intro";
 import { Inventory } from "./inventory";
-import { Emblem } from "./mark";
+import { Wordmark } from "./mark";
 import { type Person, ui, useUI, type Vitals } from "./store";
 
 const shadow = "[text-shadow:0_1px_8px_rgb(0_0_0/0.85)]";
@@ -57,19 +57,14 @@ export function App() {
   );
 }
 
-/** The mark and the name tracked wide, as the title sets it, sized by the font size it's given. */
-function Wordmark({ className = "", sub = "" }: { className?: string; sub?: string }) {
+/** The name as the title sets it, the Russian under it, sized by the font size it's given. */
+function Title({ className = "", sub = "" }: { className?: string; sub?: string }) {
   return (
-    <hgroup className={`m-0 flex items-center gap-[0.36em] ${className}`}>
-      <Emblem className="size-[1.7em] shrink-0 drop-shadow-[0_1px_6px_rgb(0_0_0/0.6)]" />
-      <div className="flex flex-col gap-[0.3em]">
-        <h1 className="m-0 mr-[-0.34em] font-display font-normal text-[1em] uppercase leading-[0.86] tracking-[0.34em]">
-          Zimovye
-        </h1>
-        <p className={`m-0 font-display text-[max(12px,0.26em)] uppercase tracking-[0.3em] ${sub}`} lang="ru">
-          Зимовье · зима после вспышки
-        </p>
-      </div>
+    <hgroup className={`m-0 flex flex-col items-start gap-[0.3em] ${className}`}>
+      <Wordmark lit />
+      <p className={`m-0 font-display text-[max(12px,0.2em)] uppercase tracking-[0.34em] ${sub}`} lang="ru">
+        Зимовье · зима после вспышки
+      </p>
     </hgroup>
   );
 }
@@ -140,6 +135,7 @@ function Menu({ leaving }: { leaving: boolean }) {
       ? [
           { key: "enter", label: s.started ? "Continue" : "Enter the zone", run: () => ui.actions.enter() },
           { key: "invite", label: note ?? "Copy invite link", run: () => void invite() },
+          { key: "new", label: "New world", run: () => void ui.actions.newWorld() },
           ...(s.worlds.length > 1 ? [loadItem] : []),
           settingsItem,
         ]
@@ -208,7 +204,7 @@ function Menu({ leaving }: { leaving: boolean }) {
         className={`menu absolute flex flex-col gap-[clamp(24px,5vh,44px)] ${first ? "menu-first" : ""}`}
         style={{ left: edge, bottom: foot }}
       >
-        <Wordmark className={`text-[clamp(30px,3.4vw,50px)] text-frost ${shadow}`} sub="text-frost-soft" />
+        <Title className={`text-[clamp(40px,4.6vw,68px)] text-frost ${shadow}`} sub="text-frost-soft" />
         <nav aria-label={listing ? "Worlds" : "Menu"} className="flex flex-col items-start">
           {listing && (
             <p

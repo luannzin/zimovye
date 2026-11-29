@@ -1,8 +1,9 @@
 // Builds pieces of the world off the main thread. The main thread hands out jobs, then sends every
 // piece to one worker to finish (mesh the cave, lay the ruins, scatter the props).
-import { finishWorld, type Ground, type Job, runJob } from "@zimovye/world";
+import { finishWorld, type Ground, type Job, runJob, survey } from "@zimovye/world";
 
 type In =
+  | { type: "survey"; seed: number; n: number }
   | { type: "job"; seed: number; job: Job; id: number }
   | { type: "finish"; seed: number; ground: Ground[]; field: Float32Array[] };
 
@@ -10,6 +11,11 @@ const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker)
 
 self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data;
+  if (m.type === "survey") {
+    const s = survey(m.seed, m.n);
+    post({ type: "survey", survey: s }, [s.height.buffer]);
+    return;
+  }
   if (m.type === "job") {
     const r = runJob(m.seed, m.job);
     const t = r instanceof Float32Array ? [r.buffer] : [r.height.buffer, r.ground0.buffer, r.ground1.buffer];
@@ -22,7 +28,7 @@ self.onmessage = (e: MessageEvent<In>) => {
     w.ground.ground0.buffer,
     w.ground.ground1.buffer,
     w.wear.buffer,
-    w.field.buffer,
+    w.field.data.buffer,
     w.cave.positions.buffer,
     w.cave.normals.buffer,
     w.cave.indices.buffer,

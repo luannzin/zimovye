@@ -3,7 +3,7 @@
 // in on Ilya and give him what he needs; drink tea at the fire. And the villagers themselves, standing
 // round the fire for the bodies to draw (gfx/wanderers.ts). Knows the world's places, the session and
 // the kit; draws nothing: the HUD shows the prompt, the place searched and the lines (ui/app.tsx).
-import { HOLLOW, HOUSE, HOUSES, heightAt, PROP, type World } from "@zimovye/world";
+import { HOUSE, HOUSES, heightAt, PROP, type World } from "@zimovye/world";
 import { carried, KIND, type Loadout, stow, without } from "./gear";
 import type { Remote } from "./net";
 import type { Session } from "./session";
@@ -20,8 +20,6 @@ type Spot = Place & { x: number; y: number; z: number; r: number };
 
 /** How long a search takes, held, seconds. */
 const SEARCH = 1.4;
-/** Where the miners' first-aid room is: down in Shaft No. 9, on the Hollow's floor. */
-export const AID = { x: HOLLOW.x + 8, z: HOLLOW.z + 52 };
 
 // who stands round the fire, where (the angle round it) and in what (gear.ts `encode`)
 const STANDING: { who: Who | "ilya"; a: number; gear: string }[] = [
@@ -113,7 +111,9 @@ export function makeInteract(
     if (kind === 2) box(`shed:${i / PROP}`, at);
     if (kind === 4) box(`car:${i / PROP}`, at);
   }
-  box("aid", { x: AID.x, y: heightAt(G, AID.x, AID.z), z: AID.z, r: 2.4 });
+  // the miners' first-aid room, down in Shaft No. 9 (layout.ts `cave.aid`)
+  const [ax, az] = world.layout.cave.aid;
+  box("aid", { x: ax, y: heightAt(G, ax, az), z: az, r: 2.4 });
   spots.push({ t: "fire", x: fx, y: fy, z: fz, r: 3.1 });
 
   // the villagers, as the bodies draw people: a pose that faces the fire (or whoever they talk to)

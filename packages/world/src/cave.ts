@@ -2,45 +2,27 @@
 // (the same idea abyssal-garden uses for its seabed). The heightmap is the cave floor; the field is
 // the rock above it. Positive is air, negative is rock.
 
+import type { Layout } from "./layout";
 import type { Noise } from "./noise";
-import { HOLLOW } from "./terrain";
 
 export const CAVE_STEP = 1.6;
-const CX = HOLLOW.x,
-  CZ = HOLLOW.z,
-  F = HOLLOW.floor;
-export const CAVE_ORIGIN = [CX - 192, F - 8, CZ - 192] as const;
 export const CAVE_DIM = [240, 92, 240] as const;
+
+/** The field and the corner of its box in the world: x, y, z of its first voxel. */
+export type CaveField = { data: Float32Array; origin: [number, number, number] };
+
+/** Where the field's box starts for a layout: round the mine's mountain, from under its floor. */
+export const caveOrigin = ({ hollow }: Layout): [number, number, number] => [
+  hollow.x - 192,
+  hollow.floor - 8,
+  hollow.z - 192,
+];
 
 /** Light falls into the big chamber along this direction (the region's sun points back up it). */
 export const HOLLOW_SUN = (() => {
   const v = [0.32, 1, 0.42],
     l = Math.hypot(v[0], v[1], v[2]);
   return v.map((c) => c / l) as [number, number, number];
-})();
-
-// tunnel centre lines: x, y, z, radius
-const TUNNELS: number[][] = [
-  [-358, F + 6, -176, 8, -368, F + 7, -226, 9, -390, F + 9, -282, 10, -402, F + 12, -338, 12],
-  [-430, F + 10, -372, 9, -470, F + 9, -392, 8, -515, F + 8, -400, 7, -560, F + 6, -405, 7],
-];
-const CHAMBERS: number[][] = [
-  [-404, F + 14, -366, 48, 30, 44],
-  [-478, F + 10, -398, 22, 16, 20],
-];
-const CHIMNEYS = (() => {
-  const s = HOLLOW_SUN,
-    out: number[][] = [];
-  for (const [ox, oz, r] of [
-    [-404, -366, 6],
-    [-392, -350, 3.5],
-    [-418, -378, 4],
-    [-478, -398, 3],
-  ]) {
-    const y0 = F + 30;
-    out.push([ox, y0, oz, ox + s[0] * 160, y0 + s[1] * 160, oz + s[2] * 160, r]);
-  }
-  return out;
 })();
 
 function segDist(
@@ -67,9 +49,29 @@ function segDist(
  * collision read those), so a voxel whose sign is certain without the noise skips it and keeps a
  * bound of at least 2 m instead.
  */
-export function caveField(noise: Noise, z0 = 0, z1: number = CAVE_DIM[2]) {
+export function caveField(noise: Noise, L: Layout, z0 = 0, z1: number = CAVE_DIM[2]) {
   const [nx, ny] = CAVE_DIM;
   const field = new Float32Array(nx * ny * (z1 - z0));
+  const HOLLOW = L.hollow,
+    CX = HOLLOW.x,
+    CZ = HOLLOW.z,
+    F = HOLLOW.floor,
+    CAVE_ORIGIN = caveOrigin(L),
+    s = HOLLOW_SUN,
+    y0 = F + 30;
+  // the caves where the layout turns them (layout.ts `cave`, heights above the floor): tunnel centre
+  // lines (x, y, z, radius), chambers, and chimneys up toward the light
+  const TUNNELS = L.cave.tunnels.map((t) => t.map((v, i) => (i % 4 === 1 ? v + F : v)));
+  const CHAMBERS = L.cave.chambers.map(([x, y, z, ...size]) => [x, y + F, z, ...size]);
+  const CHIMNEYS = L.cave.chimneys.map(([x, z, r]) => [
+    x,
+    y0,
+    z,
+    x + s[0] * 160,
+    y0 + s[1] * 160,
+    z + s[2] * 160,
+    r,
+  ]);
   const R = HOLLOW.radius;
   const surf = new Float32Array(nx),
     amp = new Float32Array(nx),
@@ -133,23 +135,23 @@ export function caveField(noise: Noise, z0 = 0, z1: number = CAVE_DIM[2]) {
   return field;
 }
 
-/** Joins z-slices (in order) into one field. */
-export function joinField(parts: Float32Array[]) {
-  const f = new Float32Array(CAVE_DIM[0] * CAVE_DIM[1] * CAVE_DIM[2]);
+/** Joins z-slices (in order) into one field, its box placed for the layout. */
+export function joinField(parts: Float32Array[], L: Layout): CaveField {
+  const data = new Float32Array(CAVE_DIM[0] * CAVE_DIM[1] * CAVE_DIM[2]);
   let o = 0;
   for (const p of parts) {
-    f.set(p, o);
+    data.set(p, o);
     o += p.length;
   }
-  return f;
+  return { data, origin: caveOrigin(L) };
 }
 
 /** Trilinear field value at a world point; large and positive (air) outside the box. */
-export function caveAt(field: Float32Array, x: number, y: number, z: number) {
+export function caveAt({ data: field, origin }: CaveField, x: number, y: number, z: number) {
   const [nx, ny, nz] = CAVE_DIM;
-  const fx = (x - CAVE_ORIGIN[0]) / CAVE_STEP,
-    fy = (y - CAVE_ORIGIN[1]) / CAVE_STEP,
-    fz = (z - CAVE_ORIGIN[2]) / CAVE_STEP;
+  const fx = (x - origin[0]) / CAVE_STEP,
+    fy = (y - origin[1]) / CAVE_STEP,
+    fz = (z - origin[2]) / CAVE_STEP;
   if (fx < 0 || fy < 0 || fz < 0 || fx >= nx - 1 || fy >= ny - 1 || fz >= nz - 1) return 100;
   const ix = fx | 0,
     iy = fy | 0,
@@ -170,7 +172,7 @@ export function caveAt(field: Float32Array, x: number, y: number, z: number) {
 }
 
 /** True when there is rock somewhere in the 100 m above a point in the open: under the Hollow's roof. */
-export function underRock(field: Float32Array, x: number, y: number, z: number) {
+export function underRock(field: CaveField, x: number, y: number, z: number) {
   if (caveAt(field, x, y, z) < 0) return false;
   for (let up = 4; up < 100; up += 6) if (caveAt(field, x, y + up, z) < 0) return true;
   return false;
@@ -179,7 +181,7 @@ export function underRock(field: Float32Array, x: number, y: number, z: number) 
 export type Mesh = { positions: Float32Array; normals: Float32Array; indices: Uint32Array };
 
 /** Surface nets: one vertex per cell the surface crosses, one quad per crossed edge. */
-export function surfaceNets(field: Float32Array): Mesh {
+export function surfaceNets({ data: field, origin: CAVE_ORIGIN }: CaveField): Mesh {
   const [nx, ny, nz] = CAVE_DIM;
   const sy = nx,
     sz = nx * ny;

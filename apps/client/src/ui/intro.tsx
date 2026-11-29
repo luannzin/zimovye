@@ -1,33 +1,19 @@
-// The intro (DESIGN.md): a studio card, white on black, then the title the same way while the world
-// builds: the mark draws itself (the ring round from north, the hut settling into it, its window lit)
-// and the name comes out of it either side, ZIMO and VYE; along the very bottom, a white hairline of
-// the real progress. Nothing else. When the world is ready the window lights warm and the black fades
-// onto the world. Any key or click skips the studio card, and the title once the world is ready. What
-// moves is opacity and the transforms the compositor runs, so it keeps moving while the main thread
-// builds the world.
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { Emblem } from "./mark";
+// The intro (DESIGN.md, The world is the menu): a studio card, white on black; then, out of the dark,
+// the mark draws itself (the ring round from north, then the ridge and the Column inside it) and the
+// name comes out of it either side, out of the blowing snow. The black lifts off the
+// loading screen (gfx/survey.ts): the district being raised from the fire to the horizon, snow blowing
+// across it, what's being built and how far along the bottom. When the world runs (main.ts draws its
+// first frames behind this) the Column's fires glow, and the black comes back over the cut and lifts
+// off the world, once the mark has finished drawing. Any key or click skips the studio card. What moves here is opacity and the
+// transforms the compositor runs, so it keeps moving while the main thread builds the world.
+import { useEffect, useRef, useState } from "react";
+import { Wordmark } from "./mark";
+import { ui } from "./store";
 
 /** ms the title shows at least: long enough for the mark to draw and the name to come out */
 const TITLE_MIN = 2800;
-
-/** One side of the name: its letters come out of the mark, the nearest first. */
-function Side({ text, left }: { text: string; left: boolean }) {
-  return (
-    <span className={`flex ${left ? "justify-self-end" : "justify-self-start"}`}>
-      {[...text].map((ch, i) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed word
-          key={i}
-          className="intro-letter mx-[0.2em]"
-          style={{ "--d": left ? text.length - 1 - i : i } as CSSProperties}
-        >
-          {ch}
-        </span>
-      ))}
-    </span>
-  );
-}
+/** sessionStorage: the studio card has been seen this session (another world's load opens on the title) */
+export const SEEN = "zimovye:seen";
 
 type Step = "studio" | "title" | "leaving";
 
@@ -48,19 +34,22 @@ export function Intro({
   onLeave: () => void;
   onGone: () => void;
 }) {
-  const [step, setStep] = useState<Step>("studio");
-  const titleAt = useRef(0);
+  const [step, setStep] = useState<Step>(() => (sessionStorage.getItem(SEEN) ? "title" : "studio"));
+  const titleAt = useRef(performance.now());
   const go = (next: Step) => {
-    if (next === "title") titleAt.current = performance.now();
+    if (next === "title") {
+      titleAt.current = performance.now();
+      sessionStorage.setItem(SEEN, "1");
+      ui.actions.intro();
+    }
     if (next === "leaving") onLeave();
     setStep(next);
   };
-  // any key or click: past the studio card, and past the title once there's a world to show
+  // any key or click: past the studio card
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-binds with what a skip does
   useEffect(() => {
     const skip = () => {
       if (step === "studio") go("title");
-      else if (step === "title" && done && !error) go("leaving");
     };
     addEventListener("keydown", skip);
     addEventListener("pointerdown", skip);
@@ -68,7 +57,7 @@ export function Intro({
       removeEventListener("keydown", skip);
       removeEventListener("pointerdown", skip);
     };
-  }, [step, done, error]);
+  }, [step]);
   // the world is ready: the title goes once it has shown for long enough
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs as the step and the world change
   useEffect(() => {
@@ -77,7 +66,7 @@ export function Intro({
     return () => clearTimeout(t);
   }, [step, done, error]);
   const pct = Math.round(progress * 100);
-  const ready = done && !error;
+  const ready = progress >= 1 && !error;
   return (
     <section
       aria-label="Zimovye"
@@ -94,44 +83,56 @@ export function Intro({
           By Luan
         </p>
       ) : (
-        <div className="relative flex w-full flex-col items-center gap-10 px-6">
-          <h1
-            aria-label="Zimovye"
-            className="intro-title m-0 grid w-full max-w-[1400px] grid-cols-[1fr_auto_1fr] items-center font-display font-normal text-[clamp(24px,4.4vw,64px)] text-white uppercase leading-none"
-          >
-            <Side text="Zimo" left />
-            <Emblem className="intro-emblem mx-[0.6em] size-[2.6em]" />
-            <Side text="Vye" left={false} />
-          </h1>
-          {error && (
+        <>
+          <i className="intro-snow" aria-hidden="true" />
+          <i className="intro-snow intro-snow-near" aria-hidden="true" />
+          <div className="intro-title relative flex w-full flex-col items-center gap-[0.5em] px-6 text-[clamp(52px,9vw,128px)]">
+            <Wordmark lit={ready} />
             <p
-              className="m-0 flex max-w-[60ch] flex-wrap items-baseline justify-center gap-x-4 gap-y-1 text-center text-frost-soft text-sm"
-              role="alert"
+              className="intro-sub m-0 font-display font-normal text-[max(12px,0.13em)] text-frost-soft uppercase tracking-[0.42em]"
+              lang="ru"
             >
-              {error}
-              <button
-                type="button"
-                className="cursor-pointer font-display font-semibold text-white uppercase tracking-[0.14em] underline underline-offset-4"
-                onClick={() => location.reload()}
-              >
-                Reload page
-              </button>
+              Зимовье · зима после вспышки
             </p>
-          )}
-        </div>
+            {error && (
+              <p
+                className="m-0 mt-6 flex max-w-[60ch] flex-wrap items-baseline justify-center gap-x-4 gap-y-1 text-center font-sans text-frost-soft text-sm"
+                role="alert"
+              >
+                {error}
+                <button
+                  type="button"
+                  className="cursor-pointer font-display font-semibold text-white uppercase tracking-[0.14em] underline underline-offset-4"
+                  onClick={() => location.reload()}
+                >
+                  Reload page
+                </button>
+              </p>
+            )}
+          </div>
+        </>
       )}
       {!error && (
-        <div
-          className="intro-bar absolute inset-x-0 bottom-0 h-0.5 bg-white/10"
-          role="progressbar"
-          aria-label="Building the world"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={pct}
-          aria-valuetext={`${ready ? "The zone is ready" : stage} ${pct}%`}
-        >
-          <i style={{ transform: `translateX(${(progress - 1) * 100}%)` }} />
-        </div>
+        <>
+          <p
+            className="intro-stage absolute inset-x-6 bottom-5 m-0 flex items-baseline justify-between font-display text-[11px] text-frost-soft uppercase tracking-[0.24em]"
+            aria-hidden="true"
+          >
+            <span>{ready ? "The zone is ready" : stage}</span>
+            <span className="tabular-nums">{pct}%</span>
+          </p>
+          <div
+            className="intro-bar absolute inset-x-0 bottom-0 h-0.5 bg-white/10"
+            role="progressbar"
+            aria-label="Building the world"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            aria-valuetext={`${ready ? "The zone is ready" : stage} ${pct}%`}
+          >
+            <i style={{ transform: `translateX(${(progress - 1) * 100}%)` }} />
+          </div>
+        </>
       )}
     </section>
   );

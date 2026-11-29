@@ -244,7 +244,7 @@ export function say(s: State, who: Who, pid: string): string[] {
     if (s.ilya === "well") return ["The boy will live. Now we need meat, or none of us will."];
     if (s.ilya === "dead") return ["Nina hasn't said a word since. Leave her be a while."];
     return [
-      "The miners kept a first-aid room down in Shaft No. 9. Down the road to the crossroads, then the road west, to where it ends under the mountain.",
+      "The miners kept a first-aid room down in Shaft No. 9. Down the road to the crossroads, then the road that ends under the mountain. You'll see the mountain from the crossroads.",
       "Take a light. It's black as a cellar in there, and colder than out here.",
     ];
   }

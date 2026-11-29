@@ -15,6 +15,7 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 | Bodies | `wanderers.ts` (every survivor and villager: pose, gear, snow on the coat) |
 | The village's life | `fire.ts`, `cabinet.ts` |
 | The frame | `mood.ts` (each region's light, the night), `post.ts` (upscaling, shafts, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts` |
+| Loading | `survey.ts`: the district raised from the fire to the horizon while the world builds, from the world's coarse `survey`; drawn until the intro's black covers the cut to the world |
 
 ## Local contracts
 
