@@ -143,11 +143,13 @@ trench they plough stays behind.
 ## The creature: Shatun
 
 Шатун is what Russians call a bear that woke in the middle of winter and can't go back to sleep: it
-walks the snow, starving, and kills what it meets. This one was something else before the flash.
+walks the snow, starving, and kills what it meets. This one was a bear before the flash; the fallout
+grew it past any bear, and its bone grew wrong (docs/GAME.md, *Creatures and senses*).
 
 **Silhouette:** a pale giant, 3.6 m standing and twice a man's width, that moves on its knuckles
 and rises to its full height to look at you. Long arms that reach the snow, a short neck sunk into
-a hump of shoulder. A stag's antlers, enormous and branching wide, grown out through its own skull.
+a hump of shoulder. Antlers of its own bone, enormous and branching wide like a stag's, grown out
+through its skull.
 
 **Detail:** white-grey fur, long, matted and frozen into ropes, darker at the hands and feet; snow
 caked on the back. Where the antlers broke through, the hide is torn open: raw red flesh around

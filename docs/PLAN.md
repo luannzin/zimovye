@@ -19,10 +19,12 @@
    particles, moods, first-person walking with collision, lobby of eight with poses and lanterns.
 2. **A body.** Done (November 2026): the survivor on MPFB's body, motion-captured clips, gear by
    seed, snow and cold on the body (docs/CHARACTERS.md). What's left is in *The AAA pass* below.
-3. **Combat.** Host-authoritative simulation in a Web Worker (shared with prediction), stamina,
-   rolls, a first enemy in Gloamwood, a boss in the keep.
-4. **Places to rest and return.** Lanterns as checkpoints, death and return, the Spire as the goal.
-5. **Sound.** Generated: wind per region, footsteps per ground, the cave's drips, the keep's fire.
+3. **The game.** From here the order of work is the phases in docs/GAME.md (November 2026), each a
+   build to play with friends: the first playable (done), a day in Zarechye at the bar, the first
+   hunt, the Shatun's raid, building, the second district, the prologue, the truth, the thaw, the
+   release. It replaces combat with rolls, the boss in the keep, lanterns as checkpoints and the
+   Spire as the goal. Generated sound (wind per region, footsteps per ground, the cave's drips)
+   comes with it, as the senses need it.
 
 ## The AAA pass
 
