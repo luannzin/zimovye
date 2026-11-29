@@ -3,7 +3,8 @@
 ## Purpose
 
 The scripts that make every model, run headless. Their outputs are committed to
-`apps/client/public/models` and loaded as geometry only by `apps/client/src/gfx/models.ts`.
+`apps/client/public/models` and loaded as geometry only by `apps/client/src/gfx/models.ts`; the
+item pictures go to `apps/client/public/items` and are shown by `apps/client/src/ui/items.tsx`.
 
 ## Ownership
 
@@ -15,6 +16,7 @@ The scripts that make every model, run headless. Their outputs are committed to
 | `architecture.py` | The ostrog's roofs, finials and banners |
 | `survivor.py` | The survivor: body, clothes and gear variants, motion |
 | `mocap.py` | Retargeting motion capture onto the survivor |
+| `items.py` | The small things' pictures for the HUD: each Soviet object modelled, lit and outlined, rendered in Cycles to a 256 px PNG (`-- apps/client/public/items [kind ...]`; a list of kinds renders only those) |
 | `setup.sh` | Fetches what `survivor.py` needs into `out/` (gitignored) |
 
 ## Local contracts

@@ -209,8 +209,10 @@ function Radar() {
       >
         <path d="M0 -7 L6 6 L0 3 L-6 6 Z" fill="#e9eef2" stroke="#0b0d10" strokeWidth="1.2" />
       </svg>
-      <span className="absolute top-2 right-2">
-        <Plate k="N" dark />
+      <span
+        className={`absolute top-1.5 right-2.5 font-display font-semibold text-[11px] text-frost ${shadow}`}
+      >
+        N
       </span>
       <span
         className={`absolute top-2 left-2.5 flex items-center gap-1.5 font-display font-semibold text-[12px] text-frost tabular-nums tracking-[0.06em] ${shadow}`}
@@ -500,7 +502,7 @@ function Board() {
       </Section>
       <Section
         title="The things"
-        note="Drawn as illustrations, after GTA VI's item art: flat colour, a shadow side, a highlight, a dark line."
+        note="The Soviet things themselves, modelled and rendered in Blender (tools/blender/items.py), a dark line round each part, as GTA VI pictures its items."
       >
         <div className="grid grid-cols-7 border-rule border-t border-l">
           {DRAWN.map((k) => (
@@ -546,10 +548,11 @@ function Board() {
             </h3>
             <Plate k="E" />
             <Plate k="Q" />
+            <Plate k="F" />
+            <Plate k="M" />
             <Plate k="1" />
             <Plate k="Shift" />
             <Plate k="E" hold={0.6} />
-            <Plate k="N" dark />
           </div>
         </div>
       </Section>

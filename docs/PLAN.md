@@ -129,14 +129,17 @@ VI's, with our own drawing in it:
   of a blur and goes back into it.
 - **A tip sits on GTA VI's help box:** soot at about 82% under a blur, a 2 px corner, no border.
 - **No diagonal cuts anywhere.** The radar is a plain rectangle over the topographic sheet.
-- **Keys are small stamped plates** with a hard bottom edge (`ui/glyphs.tsx` `Plate`).
+- **Keys are quiet keycaps of a Soviet terminal** (`ui/glyphs.tsx` `Plate`): a dark cap with a
+  frost edge, the Latin letter, and the Cyrillic of the same ЙЦУКЕН key small in its corner.
 - **Icons are ours** (`ui/glyphs.tsx`), in one 1.5 px stroke, centred in one 18 px area:
   - things stand bare, without a frame;
   - places stand in a rhombus with the topographic sheet's signs (the mine's crossed hammers, the
     ruin's broken square, the well, the fire, the house);
   - the meters are drawn in their own colours.
-- **The things you carry are illustrations** (`ui/items.tsx`), after GTA VI's item art: flat colour,
-  a shadow side, a highlight, a dark line.
+- **The things you carry are pictures of the Soviet objects themselves**, as GTA VI pictures its
+  items: the «Летучая мышь» lantern, a matchbox at one kopeck, a brick loaf, a tin of stewed beef,
+  1961 banknotes, a clip of 7.62 rounds and the rest, modelled and rendered with a dark line by
+  `tools/blender/items.py` into `public/items/`, shown by `ui/items.tsx`.
 - **Knowledge is paper:** the journal, letters, photographs, a place's tag on the map and the map's
   legend. Off-white with its fibre, typed in Courier Prime, the Russian in Oswald, a red ink stamp
   for what's new.

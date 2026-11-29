@@ -17,7 +17,7 @@ screen, the map and the settings. It never touches the world.
 | `intro.tsx` | The studio card, the flash and the title over the loading screen (`gfx/survey.ts`), what's being built |
 | `mark.tsx` | The mark (the Column over the ridge in a ring), the wordmark (ZIM, the mark, VYE) and the tab's icon |
 | `glyphs.tsx` | Our icons in one stroke (`Glyph`), a place in its rhombus (`Place`), a key as a stamped plate (`Plate`) |
-| `items.tsx` | The small things you carry drawn as illustrations (`Item`), and the colour each is lit with when chosen (`TINT`) |
+| `items.tsx` | The small things you carry as their pictures (`Item`, rendered by `tools/blender/items.py`), and the colour each is lit with when chosen (`TINT`) |
 | `sound.ts` | Every interface sound, generated with Web Audio |
 | `mount.tsx` | Mounting React over the canvas |
 

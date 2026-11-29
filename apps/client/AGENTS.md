@@ -25,7 +25,7 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 | `src/ui/` | The interface (own `AGENTS.md`) |
 | `src/components/ui/` | coss ui components, copied as they are and never edited |
 | `board.html`, `src/board.tsx` | The interface board, dev only (`/board.html`; reads frames from `shots/` and `refs/`, so it runs only where those exist); never built |
-| `public/models/` | Blender outputs (`tools/blender`), never edited by hand |
+| `public/models/`, `public/items/` | Blender outputs (`tools/blender`): the models, and the small things' pictures; never edited by hand |
 
 ## Local contracts
 
