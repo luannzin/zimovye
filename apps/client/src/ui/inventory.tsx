@@ -1098,14 +1098,15 @@ function Lead({ slot }: { slot: Slot | null }) {
       alpha += ((target ? 1 : 0) - alpha) * (1 - Math.exp(-dt * 7));
       const tile = shown && document.querySelector(`[data-slot-tile="${shown}"]`)?.getBoundingClientRect();
       if (shown && tile && path.current && dot.current && ring.current && svg.current) {
+        // (from the slot's right side out to the body, which stands to the right of the kit)
         const [ax, ay] = ui.live.anchors[shown];
-        const sx = tile.left - 4,
+        const sx = tile.right + 4,
           sy = tile.top + tile.height / 2;
-        const goal = [sx, sy, Math.min(ax, sx - 30), ay];
+        const goal = [sx, sy, Math.max(ax, sx + 30), ay];
         // (appearing from nothing, it starts in place; otherwise it glides)
         const k = alpha < 0.02 ? 1 : 1 - Math.exp(-dt * 9);
         for (let i = 0; i < 4; i++) at[i] += (goal[i] - at[i]) * k;
-        path.current.setAttribute("d", `M ${at[0]} ${at[1]} H ${at[0] - 18} L ${at[2]} ${at[3]}`);
+        path.current.setAttribute("d", `M ${at[0]} ${at[1]} H ${at[0] + 18} L ${at[2]} ${at[3]}`);
         for (const c of [dot.current, ring.current]) {
           c.setAttribute("cx", String(at[2]));
           c.setAttribute("cy", String(at[3]));

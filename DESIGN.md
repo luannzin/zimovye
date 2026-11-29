@@ -180,7 +180,7 @@ built; its look is still too close to a website's and to GTA VI's own, and is be
 | Where | What | When |
 |---|---|---|
 | Top left | Status (GTA VI's bars): health, stamina, warmth, radiation, food, water, each an icon on a disc of its colour and a full bar of it with a notch where it turns dangerous; a loss leaves a pale trail for a moment | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
-| Top right | What's in your hand (its picture, LIT or OUT for the lantern), cartridges if you carry a rifle or have any, your roubles on a green wallet | Always while playing |
+| Top right | What's in your hand (its picture, LIT or OUT for the lantern), cartridges if you carry a rifle or have any, your roubles on a green wallet, counting up to a new sum; all on one right edge | The hand while something's held; the roubles for 4 s after they change |
 | Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Letter`, with its badge | Slides in with an overshoot, holds 4 s, leaves |
 | Bottom right | What the keys do now (GTA VI's): each action and its key (a ring fills round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
 | Over a thing to pick up | Its key, its badge (each kind its icon and colour) and its name | In reach of it |

@@ -2,7 +2,7 @@
 // its kind (a bundle of notes, a carton of cartridges, a tin, a matchbox, a folded letter, a
 // photograph), and every few seconds a glint off it, so a thing to pick up catches the eye from a few
 // metres off (GTA's pickups). Taken ones are hidden.
-import { DRIFT, HALF, heightAt, LOOT, LOOT_KINDS, SIZE, type World } from "@zimovye/world";
+import { DRIFT, HALF, heightAt, LOOT, LOOT_KINDS, SIZE, type World, wellAt } from "@zimovye/world";
 import { float, instanceIndex, pow, sin, time, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -37,16 +37,25 @@ export function makeLoot(world: World) {
     s = new THREE.Vector3(),
     c = new THREE.Color(),
     up = new THREE.Vector3(0, 1, 0);
-  const D = world.drift;
+  // the snow's surface as it's drawn and stood on (gfx/terrain.ts `lift`, player.ts `surface`): the
+  // ground, raised where a drift banks up, down in a tree well
+  const D = world.drift,
+    W = world.wells;
+  const top = (x: number, z: number) => {
+    const bank = Math.max(0, D[Math.round(z + HALF) * SIZE + Math.round(x + HALF)] / DRIFT - 1) * 0.7;
+    return heightAt(world.ground.height, x, z) + bank - wellAt(W.wells, W.grid, x, z);
+  };
+  const slope = new THREE.Vector3(),
+    tilt = new THREE.Quaternion();
   const place = (i: number, shown: boolean) => {
     const o = i * LOOT,
       [w, h, d] = LOOK[LOOT_KINDS[L[o + 3]]];
     const x = L[o],
       z = L[o + 2];
-    // on the snow, not under it
-    const snow = D[Math.round(z + HALF) * SIZE + Math.round(x + HALF)] / DRIFT;
-    p.set(x, heightAt(world.ground.height, x, z) + snow + h / 2 - 0.01, z);
-    q.setFromAxisAngle(up, (i * 2.39) % (Math.PI * 2));
+    // lying on it, tilted to its slope, settled a little into it
+    slope.set(top(x - 0.3, z) - top(x + 0.3, z), 0.6, top(x, z - 0.3) - top(x, z + 0.3)).normalize();
+    p.set(x, top(x, z) + h / 2 - 0.015, z);
+    q.setFromUnitVectors(up, slope).multiply(tilt.setFromAxisAngle(up, (i * 2.39) % (Math.PI * 2)));
     s.set(w, h, d).multiplyScalar(shown ? 1 : 0);
     mesh.setMatrixAt(i, m.compose(p, q, s));
   };

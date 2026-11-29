@@ -113,13 +113,6 @@ status bars with a danger notch, and a radar with pins. The rest:
 8. The tooltip over loot sits under the item; it should stand beside it, on whichever side reads
    best, and glide.
 
-Causes found for the bugs:
-
-- **5, the hover line:** `Lead` in `ui/inventory.tsx` draws leftward from the slot and clamps the
-  anchor to the left of the tile.
-- **7, floating loot:** `gfx/loot.ts` puts each thing at the ground plus the drift's full depth.
-  The drawn snow only rises where the snow is banked (`gfx/terrain.ts` `lift`).
-
 ### The direction: our own interface
 
 Nothing borrowed shows. Every surface takes one of three materials, and each comes from the world.
@@ -156,11 +149,12 @@ Before building, the direction is agreed with the user:
 
 ### The order of work
 
-1. **Fixes, in the language as it is:**
-   - the hover line points right;
-   - loot lies on the snow the body stands on;
-   - top right shows only what's held, and the roubles show only for 4 s after they change, set on
-     one right edge with the hand.
+1. **Fixes, in the language as it is.** Done (checkpoint on main):
+   - the hover line leaves the slot's right side for the body;
+   - loot lies on the drawn snow (the ground, a drift's bank, a tree well's dip), tilted to the
+     slope;
+   - top right shows the hand only while something is held, and the roubles only for 4 s after they
+     change, counting up to the new sum, all on one right edge.
 2. **The materials:**
    - tokens and the three materials in `style.css`;
    - `ui/glyphs.tsx`;

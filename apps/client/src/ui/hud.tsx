@@ -226,51 +226,85 @@ export function Gear() {
   const it = kit && hand ? carried(kit).find((x) => x.kind === hand.kind) : null;
   const pic = it ? pictures[`${it.kind}.${it.tone}`] : null;
   const rifle = kit?.worn.slung?.kind === "slung_rifle";
+  // the roubles speak up only when they change, counting up to the new sum, then go quiet
+  const shown = useCountUp(money);
+  const [recent, setRecent] = useState(false);
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-runs when the sum changes
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setRecent(true);
+    const t = setTimeout(() => setRecent(false), 4000);
+    return () => clearTimeout(t);
+  }, [money]);
+  // one right edge, the text right-aligned against a column the pictures and icons centre in
+  const row = `col-span-2 grid grid-cols-subgrid items-center font-display font-semibold text-frost tabular-nums ${shadow}`;
   return (
-    <div className="flex flex-col items-end gap-1.5">
-      <div className="flex items-center gap-3">
-        <span className="flex flex-col items-end leading-tight">
-          <span
-            className={`font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow}`}
-          >
-            {hand ? found(hand.kind).name : "Empty hands"}
+    <div className="grid grid-cols-[auto_44px] justify-items-end gap-x-3 gap-y-1.5">
+      {hand && (
+        <div className={row}>
+          <span className="flex flex-col items-end leading-tight">
+            <span className="text-[15px] uppercase tracking-[0.06em]">{found(hand.kind).name}</span>
+            {hand.kind === "hand_lantern" && (
+              <span
+                className={`font-normal text-[11px] uppercase tracking-[0.2em] ${hand.lit ? "text-amber" : "text-frost-muted"}`}
+              >
+                {hand.lit ? "Lit" : "Out"}
+              </span>
+            )}
           </span>
-          {hand?.kind === "hand_lantern" && (
-            <span
-              className={`font-display text-[11px] uppercase tracking-[0.2em] ${shadow} ${hand.lit ? "text-amber" : "text-frost-muted"}`}
-            >
-              {hand.lit ? "Lit" : "Out"}
-            </span>
-          )}
-        </span>
-        <span className="grid size-12 place-items-center">
-          {pic ? (
-            <img src={pic} alt="" className="max-h-12 max-w-12 drop-shadow-[0_2px_6px_rgb(0_0_0/0.7)]" />
-          ) : hand ? (
-            <Badge kind={hand.kind} size={34} />
-          ) : (
-            <Hand className="size-6 text-frost-soft drop-shadow-[0_1px_4px_rgb(0_0_0/0.8)]" />
-          )}
-        </span>
-      </div>
+          <span className="grid size-11 place-items-center justify-self-center">
+            {pic ? (
+              <img src={pic} alt="" className="max-h-11 max-w-11 drop-shadow-[0_2px_6px_rgb(0_0_0/0.7)]" />
+            ) : (
+              <Badge kind={hand.kind} size={30} />
+            )}
+          </span>
+        </div>
+      )}
       {(rifle || ammo > 0) && (
-        <p
-          className={`m-0 flex items-center gap-2 font-display font-semibold text-frost text-lg tabular-nums ${shadow}`}
-        >
+        <p className={`${row} m-0 text-lg`}>
           {ammo}
-          <Badge kind="cartridges" size={22} />
+          <span className="justify-self-center">
+            <Badge kind="cartridges" size={22} />
+          </span>
         </p>
       )}
       <p
-        className={`m-0 flex items-center gap-2 font-display font-semibold text-frost text-xl tabular-nums ${shadow}`}
+        className={`${row} m-0 text-xl transition-[opacity,translate] duration-500 ease-out ${recent ? "translate-x-0 opacity-100" : "invisible translate-x-2 opacity-0"}`}
+        aria-live="polite"
       >
-        {money.toLocaleString("ru-RU")} ₽
-        <span className="grid size-[22px] place-items-center rounded-full bg-[#8fd18a33] text-[#8fd18a] ring-1 ring-black/30">
+        {shown.toLocaleString("ru-RU")} ₽
+        <span className="grid size-[22px] place-items-center justify-self-center rounded-full bg-[#8fd18a33] text-[#8fd18a] ring-1 ring-black/30">
           <Wallet className="size-3" strokeWidth={2.2} />
         </span>
       </p>
     </div>
   );
+}
+
+/** A number that runs up (or down) to `to` over 0.7 s, easing out, rather than jumping. */
+function useCountUp(to: number) {
+  const [now, setNow] = useState(to);
+  const from = useRef(to);
+  useEffect(() => {
+    const start = performance.now(),
+      a = from.current;
+    let id = 0;
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / 700);
+      const v = Math.round(a + (to - a) * (1 - (1 - t) ** 3));
+      from.current = v;
+      setNow(v);
+      if (t < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [to]);
+  return now;
 }
 
 /** What was just picked up, sliding in on the right a little above the middle. */
