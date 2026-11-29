@@ -112,6 +112,12 @@ status bars with a danger notch, and a radar with pins. The rest:
 7. Loot floats over the snow.
 8. The tooltip over loot sits under the item; it should stand beside it, on whichever side reads
    best, and glide.
+9. The conversation's options sit far off on the left of the screen, away from who you're talking
+   to; they belong beside the speaker, on their right.
+10. The feed stacks the same line again and again ("No lantern in hand" four times).
+
+The play test's frames and the references sent with it are in `refs/ui-now/`, `refs/gta6-hud/`,
+`refs/misery-inventory/` and `refs/re4/` (docs/REFERENCES.md).
 
 ### The direction: our own interface
 
@@ -144,8 +150,11 @@ Icons are our own set (`ui/glyphs.tsx`), drawn in code in one 1.5 px stroke:
 Before building, the direction is agreed with the user:
 
 - a short board of the three materials against the references;
-- `/impeccable init` writes PRODUCT.md, and DESIGN.md gains *The interface's materials* with its
-  tokens.
+- `PRODUCT.md` (written: who it's for, its promises, its language), and DESIGN.md gains *The
+  interface's materials* with its tokens.
+
+The game speaks Brazilian Portuguese (PRODUCT.md), with the Russian under names as now, so every
+face used must carry Portuguese accents and Cyrillic.
 
 ### The order of work
 
@@ -160,51 +169,78 @@ Before building, the direction is agreed with the user:
    - `ui/glyphs.tsx`;
    - the bands replace every rounded panel in the HUD, the tips, the kit and the menus;
    - the radar's pins become rhombus glyphs;
-   - the party's initials go on a frost tag.
+   - the party's initials go on a frost tag;
+   - the feed: a line already showing isn't added again, it's renewed with a count (`×4`).
 
    Done when no rounded pill, card or disc is left, and a screenshot of the HUD can't be taken for
    another game's.
-3. **The conversation:**
+3. **The game in Portuguese:**
+   - every word the player reads in Brazilian Portuguese: the menu, settings, the HUD, tips, notes,
+     the kit (`gear.ts` names and what each is for), the map, the journal, the villagers' lines and
+     the papers (`interact.ts`, `sim.ts`);
+   - the Russian stays under names, on signs and on paper; one language, written in place, no
+     translation system;
+   - layouts checked against the longer words (Portuguese runs about a quarter longer);
+   - README's player half and DESIGN.md's quoted labels follow; code, comments and docs stay in
+     English.
+4. **The conversation:**
+   - the options stand close beside the speaker, on their right (on their left only when the right
+     has no room), placed each frame from their chest and gliding on a spring as the camera moves;
    - the bullets and the `E` plate share one column;
    - the chosen line slides out a little;
    - a question already asked is dimmed with a small tick, still askable;
    - what was asked is kept per world (with the papers, in this browser).
-4. **The hotbar, the belt** (it replaces the wheel):
-   - **What's on it:** the four pockets, keys `1` to `4`, what you can reach without taking the
-     pack off. Anything in the pack has to be moved to a pocket in the kit first: that friction is
-     the point, so what you keep in your pockets is a choice.
-   - **Choosing:** `1` to `4` or the mouse wheel takes the thing into the right hand. The lantern
-     lights the way, the axe is ready, and a tin, bread or a bandage is used with the left button.
-     The same key again puts it back in its pocket. The wheel past the last pocket is empty hands.
-   - **The strip:** four plates at the bottom middle, with the number, the picture and a count.
-     It shows for 2.5 s after a change or while scrolling; the chosen plate is lifted, with an ember
+5. **The hotbar, the belt** (it replaces the wheel; Escape from Tarkov's rule that only what's on
+   the body can be bound, Misery's F1 to F4 strip, Kingdom Come II's lantern on the belt):
+   - **What's on it:** what you can reach without taking the pack off. Key `1` is a hook on the
+     belt for the lantern (a new worn slot at the hip: pockets take only one-cell things, and the
+     lantern is two by two); keys `2` to `5` are the four pockets. Anything in the pack has to be
+     moved to the belt in the kit first: that friction is the point, so what you keep on you is a
+     choice.
+   - **The lantern:** on the hook it stays lit with a small light, swinging at the hip, the hands
+     free; `1` takes it into the left hand, where it lights the way and warms the hands. `1` again
+     hangs it back. Lit or out stays `F`.
+   - **The right hand:** `2` to `5` or the mouse wheel take a pocket's thing into it; the same key
+     puts it back, and the wheel past the last pocket is empty hands. The lantern stays in the left
+     hand meanwhile, so you can eat by its light.
+   - **Using:** bread, a tin or a bandage in the right hand is used by holding the left button for
+     0.6 s, a ring filling on its plate, so nothing is eaten by accident.
+   - **A held thing keeps its pocket:** the plate shows its outline, a pickup never fills it, and
+     its key always puts it back.
+   - **The strip:** five plates at the bottom middle, with the number, the picture and a count.
+     It shows for 2.5 s after a change or while scrolling; the chosen plate is lifted, with a frost
      underline.
+   - **Not yet:** the axe (with chopping wood, in the building phase; it hangs on the hook) and the
+     rifle (with hunting).
    - **Dev viewpoints** move from `1` to `9` to `Alt+1` to `Alt+9`.
-   - **The rules** go in `gear.ts`, with `gear.check.ts` asserts: a pocket's thing into the hand
-     and back, a used thing gone, the hand's thing back to its pocket or the pack when the pocket
-     has filled.
-5. **The tooltip over loot:**
+   - **The rules** go in `gear.ts`, with `gear.check.ts` asserts: the hook takes only the lantern;
+     a pocket's thing into the right hand and back to the same pocket; a pickup skipping a held
+     thing's pocket; a used thing gone and its pocket free.
+6. **The tooltip over loot:**
    - beside the thing, on the side away from the middle of the screen, with a short leader line to
      it;
    - it glides on a spring as the camera moves, pops in with a little overshoot, and fades with
      distance.
-6. **Loot that lies like things do:**
+7. **Loot that lies like things do:**
    - each thing settles on the snow surface the body stands on (`player.ts` `surface`: ground,
      snow, the trodden trails, the tree wells), tilted to the slope;
    - the first time it comes into view, it drops the last half metre and bounces once;
    - notes lie flat, a tin stands or rolls, and now and then something is half sunk in fresh snow.
-7. **The map in relief:**
+8. **The map in relief:**
    - **the land:** the real heightmap at 512 x 512 as a 3D mesh, drawn by the game's renderer
      while the map is open (the world's draw paused, its clock still running);
    - **its look:** the map's colours draped over it, a hill shade, contour lines every 10 m, the
      river and the open water in their blues, the Column a glowing pillar;
    - **moving it:** drag to pan, right drag to turn and tilt, the wheel to zoom; `R` lays it flat,
      top-down and orthographic, the paper sheet;
-   - **the marks:** posts standing in the land, their labels projected beside them, and a card on
-     hover;
+   - **the marks:** posts standing in the land with their rhombus glyph on top (our balloons), their
+     labels projected beside them; hovering or choosing one opens its paper tag beside it, with what
+     it is and what's known there (GTA VI's place card, `refs/gta6-hud/map-card.png`);
+   - **the screen:** the tabs along the top and what the keys do down the right stay where they
+     are, in the new materials;
    - this reuses `gfx/survey.ts`'s terrain material, so the loading screen and the map are the same
      land.
-8. **The kit in the materials:**
+9. **The kit in the materials:**
    - the panels become bands;
    - the slots become square plates with corner ticks;
    - each card is a paper tag;

@@ -25,8 +25,12 @@ Sources: [GamesRadar on Akiman's comparison](https://www.gamesradar.com/games/ac
 ## Interface: GTA VI
 
 `refs/gta6-hud/gta6-hud-1.jpg` is a frame of Rockstar's Extended Look footage (the minimap);
-`gta6-hud-5.png` and `-6.png` are a community recreation for FiveM, useful for layout only. Nothing
-here is copied: Zimovye takes the principles (contextual, corners, glanceable) and draws its own.
+`gta6-hud-5.png` and `-6.png` are a community recreation for FiveM, useful for layout only. Four
+frames of the game itself came with the interface brief (not fetched by `refs.sh`, so keep a copy):
+`wheel.webp` (the weapon wheel over a blur, with the status, the money and the key prompts),
+`tip.png` (a help box), `map.webp` (the 3D map, its tabs and its key list) and `map-card.png` (a
+place's card). Nothing here is copied: Zimovye takes the principles (contextual, corners,
+glanceable) and draws its own.
 
 - **Contextual.** Meters, stars and prompts appear when they matter and fade when they don't; while
   driving, the screen shows little more than the minimap and the distance left.
@@ -35,6 +39,15 @@ here is copied: Zimovye takes the principles (contextual, corners, glanceable) a
 - **Minimap bottom-left**: a rounded rectangle, light and translucent, the route in one hot colour,
   the distance in the corner, north marked, the player a small triangle.
 - **Weapon and ammo top-right**: a silhouette and two numbers. Notifications slide in low and leave.
+- **Boxes barely rounded.** The help box and the place card are soot at about 85% with a 2 px corner
+  and no border: a band of dark over the world, not a card. The wheel's places are plain
+  rectangles, the chosen one outlined, each lit from below in its own colour.
+- **The map** is the city in 3D under a tilted camera, the tabs in a row along the top, what the keys
+  do down the right, the places as small balloons; a chosen place's card stands beside it.
+
+`refs/ui-now/` holds the interface as it was before the interface pass (docs/PLAN.md), from the
+user's play test: the HUD, the feed and the radar, a tip and the tooltip over loot, the roubles,
+talking to Nina.
 
 Sources: [technerdiness, HUD explained](https://www.technerdiness.com/gta/gta-6-hud-icons-explained/),
 [gta6data, Extended Look HUD](https://gta6data.com/gta-6-hud-ui-extended-look/),
@@ -44,8 +57,10 @@ Sources: [technerdiness, HUD explained](https://www.technerdiness.com/gta/gta-6-
 
 ## Inventory: Misery
 
-Two frames of Misery's inventory, sent with the brief (not on disk). What they teach (DESIGN.md:
-Kit):
+Two frames of the inventory of Misery, the mod for S.T.A.L.K.E.R.: Call of Pripyat (not the Steam
+game in `refs/misery/`), sent with the brief: `refs/misery-inventory/` (keep a copy; `refs.sh`
+can't fetch them). With them `refs/re4/case.png`, Resident Evil 4's attaché case. What they teach
+(DESIGN.md: Kit):
 
 - **The equipment is a body.** Slots sit where they're worn (the mask at the top, the armour and the
   boots in the middle, the long gun down one side, the pistol the other), and an empty slot shows the
@@ -53,6 +68,9 @@ Kit):
 - **Meters in segments**, condition ticks under each worn piece, a weight total against a maximum.
 - **A card for each thing** (name, what it is, its numbers) and quick slots along the bottom.
 - **The same grid** for pockets and containers, things taking blocks of cells.
+- **Quick slots on F1 to F4** in a strip under the body: what's reachable, bound from the kit.
+- **The materials are the world's:** worn checker plate and rusted steel, not a website's panels.
+  RE4's case is the same lesson: the grid is the inside of a real case.
 
 ## Setting: the zone in winter
 

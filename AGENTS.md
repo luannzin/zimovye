@@ -69,4 +69,5 @@ Run the rows that cover what changed. What only the screen shows is the user's t
 | `tools/blender/AGENTS.md` | The models: trees, rocks, the village, the survivor and its motion |
 | `docs/AGENTS.md` | Design and plans: the game, its phases, the references |
 
-At the root: `README.md` (running and playing it), `DESIGN.md` (how it looks and reads, by section).
+At the root: `README.md` (running and playing it), `PRODUCT.md` (who it's for, what it promises, the
+language it speaks), `DESIGN.md` (how it looks and reads, by section).

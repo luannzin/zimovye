@@ -2,8 +2,8 @@
 
 ## Purpose
 
-What the game is and where it's going. The root's `README.md` (for players) and `DESIGN.md` (the
-look) sit beside these.
+What the game is and where it's going. The root's `README.md` (for players), `PRODUCT.md` (who
+it's for, its promises, its language) and `DESIGN.md` (the look) sit beside these.
 
 ## Ownership
 
