@@ -90,8 +90,10 @@ const CYCLE = {
   run_right: 2.9,
 };
 const GAITS = ["walk", "run", "trudge", "back", "left", "right", "run_left", "run_right"] as const;
-/** how far into the jump clip he leaves the ground */
-const TAKEOFF = 0.34;
+/** how far into the jump clip he leaves the ground, hangs in the air (held there while falling), has landed */
+const TAKEOFF = 0.34,
+  AIRBORNE = 0.55,
+  LANDED = 0.85;
 
 /** Which worn piece sets each dye, first found first (the one that shows it most). */
 const DYED: [Dye, Slot[]][] = [
@@ -189,10 +191,14 @@ type Figure = {
   lean: number;
   /** each clip's weight, eased (crossfades) */
   w: Record<string, number>;
-  /** the turn clip's place, the turn's rate (eased), the jump clip's place (-1 not jumping) */
+  /**
+   * the turn clip's place, the turn's rate (eased), the jump clip's place (-1 not jumping) and the
+   * last place it reached (held while it fades out, so the fade never shows the clip's start)
+   */
   turnT: number;
   turnRate: number;
   jumpT: number;
+  jumpAt: number;
   wasAir: boolean;
   /** the skirt's panels and the hat's flaps: each angle out from where it hangs, and how fast */
   skirt: Float32Array;
@@ -522,6 +528,7 @@ export function makeWanderers(
       turnT: 0,
       turnRate: 0,
       jumpT: -1,
+      jumpAt: TAKEOFF,
       wasAir: false,
       skirt: new Float32Array(8),
       flaps: new Float32Array(6),
@@ -693,11 +700,17 @@ export function makeWanderers(
     f.turnT = (f.turnT + Math.abs(dYaw) / (Math.PI / 2)) % 1;
     f.turnRate += (turnRate - f.turnRate) * Math.min(1, dt * 8);
     const turning = (1 - move) * THREE.MathUtils.smoothstep(Math.abs(f.turnRate), 0.6, 1.6);
-    // in the air: the jump, from where he leaves the ground, played on through the landing
+    // in the air: the jump, from where he leaves the ground, its airborne pose held for as long as the
+    // fall lasts; landed, it gives way at once if he moves on (else the clip's legs slide over the
+    // ground under a walking body), or plays its landing out standing
     if (d.air && !f.wasAir) f.jumpT = TAKEOFF;
     f.wasAir = !!d.air;
-    if (f.jumpT >= 0) f.jumpT += dt / (f.acts.jump?.getClip().duration ?? 2);
-    if (f.jumpT >= 1 || (!d.air && f.jumpT > 0.85)) f.jumpT = -1;
+    if (f.jumpT >= 0) {
+      f.jumpT += dt / (f.acts.jump?.getClip().duration ?? 2);
+      if (d.air) f.jumpT = Math.min(f.jumpT, AIRBORNE);
+      else if (move > 0.2 || f.jumpT >= LANDED) f.jumpT = -1;
+      if (f.jumpT >= 0) f.jumpAt = f.jumpT;
+    }
     const air = f.jumpT >= 0 ? 1 : 0;
     const m = (move / sum) * (1 - air);
     const still = (1 - move) * (1 - turning) * (1 - air);
@@ -717,11 +730,13 @@ export function makeWanderers(
       jump: air,
     };
     // crossfaded: each weight eases toward what it should be (a fifth of a second), and they're kept
-    // summing to one so the bind pose never shows through a change of gait
+    // summing to one so the bind pose never shows through a change of gait. The jump comes in fast
+    // (the body leaves the ground at once) and goes out slower, the landing folding into the stride
     let total = 0;
     for (const name of clipNames) {
       const cur = f.w[name] ?? 0;
-      f.w[name] = cur + (want[name] - cur) * Math.min(1, dt * (name === "jump" ? 18 : 10));
+      const rate = name === "jump" ? (want[name] > cur ? 18 : 6) : 10;
+      f.w[name] = cur + (want[name] - cur) * Math.min(1, dt * rate);
       total += f.w[name];
     }
     // the gait's phase is the ground covered over the blended cycle's length (every gait starts as
@@ -750,7 +765,7 @@ export function makeWanderers(
           : name === "turn_left" || name === "turn_right"
             ? f.turnT * len
             : name === "jump"
-              ? Math.max(0, f.jumpT) * len
+              ? f.jumpAt * len
               : f.phase * len;
     }
     f.mixer.update(0);
