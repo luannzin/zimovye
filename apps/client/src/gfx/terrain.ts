@@ -121,7 +121,7 @@ function sheet(seg: number, span: number) {
 }
 
 /** The ground's height at (x, z) exactly as the 1 m grid draws it: two triangles a cell, split b-c. */
-function gridHeight(height: THREE.DataTexture, x: Node1, z: Node1) {
+export function gridHeight(height: THREE.DataTexture, x: Node1, z: Node1) {
   const fx = x.add(HALF),
     fz = z.add(HALF),
     i = fx.floor(),
@@ -551,10 +551,22 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
   // (the well too, per vertex: the snow layer's vertices are 13 to 40 cm apart, finer than the pit)
   const w0 = wellDip(tex, wp.xz);
   const well = { dip: varying(w0.dip), slope: varying(w0.slope) };
+  // the splash line along open water (world: river.ts): the bank a hand to a forearm above it is wet
+  // stone glazed with ice, no snow on it (where the water's frozen, the snow runs out onto the ice)
+  const lvl = texture(tex.level, wp.xz.add(HALF).div(SIZE)).r;
+  const iceNear = texture(tex.ice, uv).level(float(2)).r;
+  const splash = smoothstep(lvl.add(0.8), lvl.add(0.04), wp.y)
+    .mul(smoothstep(0.03, 0.0, iceNear))
+    .mul(smoothstep(-0.3, 0.1, wp.y.sub(lvl)))
+    .toVar();
+  // and under the water, the bed: no snow, wet stone and silt (seen through it: water.ts)
+  const bed = smoothstep(lvl.add(0.02), lvl.sub(0.06), wp.y).toVar();
   // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
   const cover = snow
     .mul(float(1).sub(channel.mul(0.5)))
     .mul(smoothstep(0.12, 0.55, dr.add(B.y.sub(0.5).mul(0.4)).add(C.x.sub(0.5).mul(0.15))))
+    .mul(float(1).sub(splash.mul(0.9)))
+    .mul(float(1).sub(bed))
     .toVar();
   const bank = (dx: number, dz: number) => driftAt(tex, wp.xz, dx, dz).sub(1).max(0);
   const bankN = vec2(bank(1, 0).sub(bank(-1, 0)), bank(0, 1).sub(bank(0, -1)))
@@ -606,7 +618,11 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
       .mul(mix(vec3(1, 1, 1), vec3(0.84, 0.88, 0.94), trail))
       .mul(rim.mul(0.4).add(1)),
     cover,
-  ).mul(shade);
+  )
+    // (wet stone is darker, under a glaze of clear ice; under the water darker still)
+    .mul(float(1).sub(splash.mul(0.45)))
+    .mul(float(1).sub(bed.mul(0.4)))
+    .mul(shade);
   // detail normal: the ground's slope from the top projection, the rock's from the side ones
   const e = 1 / 512;
   // (gradients of the plain fetches: the blended ones would differ by the blend, not the slope)
@@ -674,7 +690,7 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
     // packed snow in the trails has a little sheen
     mix(float(0.62), float(0.4), rd.max(trail)),
     cover,
-  );
+  ).mul(float(1).sub(splash.mul(0.8)));
   // soil settles dark in the gaps between stones and under the litter
   const ao = float(1)
     .sub(

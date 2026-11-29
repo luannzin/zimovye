@@ -1,7 +1,13 @@
 // First person on foot. The body is a vertical capsule that walks on the heightmap, stands on rocks,
 // rubble and wall tops, slides around trunks and stone, and is pushed out of the Hollow's rock by its
 // distance field. Movement runs in short substeps so nothing thin can be walked through.
-import { BLOCK, caveAt, HALF, heightAt, WATER_Y, type World, wellAt } from "@zimovye/world";
+//
+// On the water (world: river.ts, ice.ts): the ice is stood on, and slick (a step takes longer to
+// start and stop, the wind's shove carries further); open water is waded, slower the deeper, the
+// current pushing at the legs; past chest deep the body swims, low in it, carried by the current.
+// From the water the ice is a wall: climbing out takes a few heaves on its edge (quicker with a
+// hand from someone standing by it), and an edge too thin breaks away under them.
+import { BLOCK, caveAt, HALF, heightAt, type World, wellAt } from "@zimovye/world";
 import * as THREE from "three/webgpu";
 
 const R = 0.38,
@@ -15,7 +21,22 @@ const R = 0.38,
   RISE = 0.26,
   STEP = 0.5,
   CELL = 8,
-  NC = (HALF * 2) / CELL;
+  NC = (HALF * 2) / CELL,
+  /** past this deep the body swims, this far under the surface */
+  SWIM = 1.3,
+  FLOAT = 1.22;
+
+/** The water as the body meets it (ice.ts). */
+export type PlayerWater = {
+  /** at (x, z) into `out`: level (-1000 dry), ice thickness (m, 0 open), depth (m), current x, z (m/s) */
+  at(x: number, z: number, out: Float32Array): Float32Array;
+  /** a heave on the ice's edge at (x, z) from the water: true when it holds (else it broke away) */
+  edge(x: number, z: number): boolean;
+  /** how much faster a climb out goes (a hand from someone standing by: 1 alone) */
+  help(): number;
+  /** how stiff the clothes are, frozen wet (0..1: slows every step) */
+  stiff(): number;
+};
 
 type Obstacles = {
   /** circles: x, z, radius, top (Infinity: a trunk) */
@@ -78,6 +99,7 @@ export function makePlayer(
   pressed: () => number,
   /** the wind on a body at (x, z): m/s along x and z into `out` (its gusts, less in a wall's lee) */
   blow: (x: number, z: number, out: Float32Array) => void,
+  waters: PlayerWater,
 ) {
   const obs = index(world);
   const pos = new THREE.Vector3(world.spawn[0], world.spawn[1], world.spawn[2]);
@@ -118,10 +140,18 @@ export function makePlayer(
   const surface = (x: number, z: number) =>
     heightAt(world.ground.height, x, z) - wellAt(W.wells, W.grid, x, z);
 
+  const wq = new Float32Array(5);
   /** Highest thing to stand on under (x, z) that the feet at y can step onto. */
   function ground(x: number, z: number, y: number) {
     let g = surface(x, z);
-    if (g < WATER_Y - 1.3) g = WATER_Y - 1.3; // wade, don't sink
+    waters.at(x, z, wq);
+    if (wq[0] > g + 0.02) {
+      // on the ice (unless in the water under its edge: from there it's climbed, not stepped onto),
+      // swimming low in deep open water, wading on the bed in the shallows
+      if (wq[1] > 0) {
+        if (!(y < wq[0] - 0.3)) g = wq[0] + 0.03;
+      } else if (wq[2] > SWIM) g = wq[0] - FLOAT;
+    }
     const e = obs.cells.get(Math.floor((z + HALF) / CELL) * NC + Math.floor((x + HALF) / CELL));
     if (!e) return g;
     for (const i of e.c) {
@@ -251,7 +281,23 @@ export function makePlayer(
     stagger = 0,
     braced = 0,
     slideX = 0,
-    slideZ = 0;
+    slideZ = 0,
+    // the water: swimming, how deep the wading is (m), the ice underfoot (m), the current on the body
+    // (m/s), a climb out in progress (0..1) and the wait to the next heave, pressed against the ice's
+    // edge from the water (and where), being dragged under it (0..1), the last landing's speed
+    swimming = false,
+    wade = 0,
+    onIce = 0,
+    flowX = 0,
+    flowZ = 0,
+    climb = 0,
+    heave = 0,
+    atEdge = false,
+    edgeX = 0,
+    edgeZ = 0,
+    dragged = 0,
+    landing = 0,
+    climbedOut = false;
   const air = new Float32Array(2);
 
   /** Whether a point (the camera) is inside a trunk, a stone or a wall, with a margin. */
@@ -288,7 +334,16 @@ export function makePlayer(
       pos.y += (k("Space") - k("KeyC")) * sp * dt + mz * Math.sin(pitch) * sp * dt;
       vel.set(0, 0, 0);
     } else {
-      const wet = pos.y < WATER_Y - 0.4;
+      // the water at the feet
+      waters.at(pos.x, pos.z, wq);
+      const level = wq[0];
+      const inWater = level > -100 && pos.y < level - 0.25;
+      swimming = inWater && wq[1] === 0 && wq[2] > SWIM - 0.05;
+      wade = inWater && !swimming ? Math.min(1.3, level - pos.y) : 0;
+      onIce = !inWater && wq[1] > 0 && pos.y >= level - 0.05 && pos.y < level + 0.2 ? wq[1] : 0;
+      flowX = inWater ? wq[3] : 0;
+      flowZ = inWater ? wq[4] : 0;
+      const stiff = waters.stiff();
       const len = Math.hypot(mx, mz) || 1;
       const dx = (fwd.x * mz + right.x * mx) / len,
         dz = (fwd.z * mz + right.z * mx) / len;
@@ -347,13 +402,21 @@ export function makePlayer(
       gale = gust;
       stagger *= Math.exp(-dt * 2);
       shove += stagger;
+      // on bare ice nothing holds the feet: the same gust slides the body much further
+      if (onIce) shove *= 2.6;
+      if (inWater) shove = 0;
       // (eased: the drag takes hold and lets go over a second)
       const ease = Math.min(1, dt * 1.5);
       slideX += (ux * shove - slideX) * ease;
       slideZ += (uz * shove - slideZ) * ease;
-      const speed = pace * (1 - 0.5 * deep) * (wet ? 0.6 : 1) * surge * into;
-      let wx = dx * speed,
-        wz = dz * speed;
+      // wading, the deeper the slower; swimming, a slow crawl; frozen clothes stiffen every step
+      const speed = swimming
+        ? (run ? 1.15 : 0.75) * into
+        : pace * (1 - 0.5 * deep) * (1 - 0.55 * Math.min(1, wade / 1.1)) * surge * into * (1 - 0.22 * stiff);
+      // and the current carries what's in it: the legs in a ford, the whole body swimming (hard
+      // swimming holds against a river's run, barely)
+      let wx = dx * speed + flowX * (swimming ? 0.55 : wade * 0.4),
+        wz = dz * speed + flowZ * (swimming ? 0.55 : wade * 0.4);
       // the well's walls give under a foot going up them and slide back to the trunk: walking out of
       // a deep one stalls halfway (run, or jump, to scramble out)
       if (wall > 0.1 && onGround) {
@@ -366,23 +429,36 @@ export function makePlayer(
         wx -= ox * wall * 0.4;
         wz -= oz * wall * 0.4;
       }
-      // starting, stopping and turning are slow in a drift: the snow holds the legs
-      const acc = onGround ? 14 * (1 - 0.65 * deep) : 2.5;
+      // starting, stopping and turning are slow in a drift (the snow holds the legs), slower on bare
+      // ice (nothing does), and in the water
+      const acc = onGround ? 14 * (1 - 0.65 * deep) * (onIce ? 0.2 : 1) * (inWater ? 0.35 : 1) : 2.5;
       vel.x += (wx - vel.x) * Math.min(1, acc * dt);
       vel.z += (wz - vel.z) * Math.min(1, acc * dt);
       vel.y -= 22 * dt;
-      if (onGround && k("Space")) {
+      if (onGround && k("Space") && !inWater) {
         vel.y = 6.4;
         onGround = false;
       }
       const n = Math.ceil(((Math.hypot(vel.x, vel.y, vel.z) + Math.hypot(slideX, slideZ)) * dt) / 0.25) || 1;
-      const was = onGround;
+      const was = onGround,
+        falling = Math.max(0, -vel.y);
       onGround = false;
+      atEdge = false;
       for (let i = 0; i < n; i++) {
+        const px = pos.x,
+          pz = pos.z;
         pos.addScaledVector(vel, dt / n);
         pos.x += (slideX * dt) / n;
         pos.z += (slideZ * dt) / n;
         push();
+        // from the water, the ice's edge is a wall (climbed, below)
+        if (inWater && waters.at(pos.x, pos.z, wq)[1] > 0) {
+          edgeX = pos.x;
+          edgeZ = pos.z;
+          pos.x = px;
+          pos.z = pz;
+          atEdge = true;
+        }
         if (rock()) onGround = true;
         const g = ground(pos.x, pos.z, pos.y);
         if (pos.y <= g + 0.02 || (was && vel.y <= 0 && pos.y - g < 0.4)) {
@@ -391,15 +467,46 @@ export function makePlayer(
           onGround = true;
         }
       }
+      landing = onGround && !was ? falling : 0;
+      // climbing out: heaving on the edge, pressed into it; a heave on ice too thin breaks it away
+      // (ice.ts widens the hole) and the climb starts again further on
+      climbedOut = false;
+      if (atEdge && (mx || mz)) {
+        heave -= dt;
+        if (heave <= 0) {
+          heave = 0.6;
+          if (!waters.edge(edgeX, edgeZ)) climb = 0;
+        }
+        climb += (dt / 2.6) * waters.help();
+        if (climb >= 1) {
+          const ex = edgeX - pos.x,
+            ez = edgeZ - pos.z,
+            el = Math.hypot(ex, ez) || 1;
+          pos.x = edgeX + (ex / el) * 0.45;
+          pos.z = edgeZ + (ez / el) * 0.45;
+          pos.y = waters.at(pos.x, pos.z, wq)[0] + 0.03;
+          vel.set(0, 0, 0);
+          climb = 0;
+          climbedOut = true;
+        }
+      } else climb = Math.max(0, climb - dt * 0.6);
+      // pinned by the current against the ice downstream of a hole and doing nothing about it (not
+      // heaving at the edge, not swimming off it), the body is dragged under
+      const cur = Math.hypot(flowX, flowZ);
+      const into2 = atEdge ? ((edgeX - pos.x) * flowX + (edgeZ - pos.z) * flowZ) / Math.max(cur, 1e-3) : 0;
+      dragged =
+        atEdge && cur > 0.55 && into2 > 0 && !(mx || mz)
+          ? Math.min(1, dragged + dt * 0.3 * (cur - 0.35))
+          : Math.max(0, dragged - dt * 0.6);
       pos.x = Math.max(-HALF + 40, Math.min(HALF - 40, pos.x));
       pos.z = Math.max(-HALF + 40, Math.min(HALF - 40, pos.z));
       moving = Math.hypot(vel.x, vel.z);
       // a step every half turn of `bob`; in deep snow the stride is short (trails.ts) and each step a
       // high, slow one
       if (onGround && moving > 0.3) bob += (dt * moving * Math.PI) / (0.75 - 0.25 * deep);
-      running = !!run && moving > 2.4 * (1 - 0.5 * deep);
-      // the feet stand on the trench's floor
-      sunk += ((onGround ? pressed() : 0) - sunk) * Math.min(1, dt * 2.5);
+      running = !!run && moving > (swimming ? 0.5 : 2.4 * (1 - 0.5 * deep));
+      // the feet stand on the trench's floor (not in the water, nor on the ice)
+      sunk += ((onGround && !inWater && !onIce ? pressed() : 0) - sunk) * Math.min(1, dt * 2.5);
     }
     breath += dt;
     // a body breathing and walking: two slow sines and a small step bob, a little more trudging.
@@ -424,7 +531,8 @@ export function makePlayer(
           .addScaledVector(look, -d)
           .addScaledVector(right, SIDE * (s / 12));
         eye.y += RISE * (s / 12);
-        if (eye.y < surface(eye.x, eye.z) + 0.35 || inside(eye)) {
+        // (the water's surface is as solid to the camera as the ground: it never goes under)
+        if (eye.y < Math.max(surface(eye.x, eye.z), waters.at(eye.x, eye.z, wq)[0]) + 0.35 || inside(eye)) {
           reach = Math.max(0.5, d - 0.45);
           break;
         }
@@ -438,6 +546,8 @@ export function makePlayer(
       eye.y += RISE * near;
       camera.position.lerpVectors(head, eye, e);
     } else camera.position.copy(head);
+    const top = waters.at(camera.position.x, camera.position.z, wq)[0];
+    if (camera.position.y < top + 0.2) camera.position.y = top + 0.2;
     camera.rotation.set(
       pitch + Math.sin(breath * 0.9) * 0.002,
       yaw + Math.sin(breath * 0.63) * 0.002,
@@ -497,6 +607,34 @@ export function makePlayer(
     /** 0 first person .. 1 over the shoulder */
     get behind() {
       return behind;
+    },
+    /** in water past the chest, swimming */
+    get swimming() {
+      return swimming && !fly;
+    },
+    /** how deep the water at the feet is, wading (m; 0 out of it, and swimming) */
+    get wade() {
+      return fly ? 0 : wade;
+    },
+    /** the ice underfoot, metres thick (0 off it) */
+    get onIce() {
+      return fly ? 0 : onIce;
+    },
+    /** a climb out onto the ice under way, 0..1 */
+    get climb() {
+      return climb;
+    },
+    /** true the frame the body got out onto the ice */
+    get climbedOut() {
+      return climbedOut;
+    },
+    /** pinned under the ice's edge by the current, 0..1 */
+    get dragged() {
+      return dragged;
+    },
+    /** how fast the body came down, the frame it landed (m/s; 0 otherwise) */
+    get landing() {
+      return landing;
     },
   };
 }

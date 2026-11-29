@@ -30,6 +30,8 @@ type Site = {
   covered: boolean;
   inRock: boolean;
   plateau: number;
+  /** on a slow river's bank, 0..1: reeds stand along it */
+  bank: number;
 };
 
 type Rule = { cell: number; scale: [number, number]; p: (s: Site) => number };
@@ -76,7 +78,7 @@ const RULES: Record<Kind, Rule> = {
   reed: {
     cell: 2.3,
     scale: [0.7, 1.3],
-    p: (s) => s.w[1] * (s.h > WATER_Y - 1.1 && s.h < WATER_Y + 0.7 ? 0.9 : 0),
+    p: (s) => Math.max(s.w[1] * (s.h > WATER_Y - 1.1 && s.h < WATER_Y + 0.7 ? 0.9 : 0), s.bank * 0.7),
   },
   stone: {
     cell: 70,
@@ -103,19 +105,25 @@ const RULES: Record<Kind, Rule> = {
   },
 };
 
-/** `clear`: circles (x, z, radius) where nothing taller than a fern may stand: the village's plots. */
+/**
+ * `clear`: circles (x, z, radius) where nothing taller than a fern may stand: the village's plots.
+ * `river(x, z)`: how far (x, z) lies outside the river's water, metres (negative in it), and how
+ * slow it runs there (0..1), into `out` (river.ts).
+ */
 export function scatter(
   g: Ground,
   roads: RoadIndex,
   field: Float32Array,
   noise: Noise,
   seed: number,
-  clear: Float32Array = new Float32Array(0),
+  clear: Float32Array,
+  river: (x: number, z: number, out: Float32Array) => void,
 ) {
   const out = {} as Record<Kind, Float32Array>;
   const w = new Float32Array(5),
-    rd = new Float32Array(2);
-  const site: Site = { h: 0, w, slope: 0, road: 0, covered: false, inRock: false, plateau: 0 };
+    rd = new Float32Array(2),
+    rv = new Float32Array(2);
+  const site: Site = { h: 0, w, slope: 0, road: 0, covered: false, inRock: false, plateau: 0, bank: 0 };
   const gy = graveyard();
   KINDS.forEach((kind, ki) => {
     const rule = RULES[kind],
@@ -179,6 +187,10 @@ export function scatter(
         if (Math.hypot(x - clear[c], z - clear[c + 1]) < clear[c + 2] + (kind === "oak" ? 5 : 2))
           return false;
     }
+    // nothing stands in the river; trees keep back from its edge, reeds line its slow reaches
+    river(x, z, rv);
+    if (rv[0] < (kind === "reed" ? -0.6 : kind === "fern" || kind === "shroom" ? 0.8 : 2.5)) return false;
+    site.bank = rv[0] < Infinity ? smooth(3.5, 0.4, rv[0]) * rv[1] : 0;
     const i = clamp(Math.round(x + HALF), 0, SIZE - 1),
       j = clamp(Math.round(z + HALF), 0, SIZE - 1),
       o = (j * SIZE + i) * 4;

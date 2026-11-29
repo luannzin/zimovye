@@ -31,6 +31,10 @@ self.onmessage = (e: MessageEvent<In>) => {
     w.drift.buffer,
     w.wells.wells.buffer,
     w.wells.grid.buffer,
+    w.river.pts.buffer,
+    w.river.boulders.buffer,
+    w.water.level.buffer,
+    w.water.ice.buffer,
     ...Object.values(w.props).map((p) => p.buffer),
     ...w.roads.map((r) => r.buffer),
   ];

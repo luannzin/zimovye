@@ -10,6 +10,7 @@ Three.js r187 (WebGPU, TSL), React + coss ui for the interface, Trystero for the
 | How does a frame get drawn? | `apps/client/src/gfx/*` (one file per system), `apps/client/src/main.ts` (wiring and loop) |
 | What does each region look like? | `apps/client/src/gfx/mood.ts` (`MOODS`) |
 | Where does the snow pile, and what keeps it off? | `packages/world/src/wind.ts` (the prevailing wind, drifts, `Shelter`), `apps/client/src/gfx/cover.ts` (the flakes' roof map) |
+| Where's the water, how's it frozen, and what does it do to a body? | `packages/world/src/river.ts` (the river's course and level, its cut, the level and ice maps), `apps/client/src/gfx/water.ts` (the water, the ice, the fall, the banks), `gfx/steam.ts`, `ice.ts` (cracks, holes, breaking through), `player.ts` (on the ice, wading, swimming, climbing out), `body.ts` (wet) |
 | How does it look and read? | `DESIGN.md` (and `docs/REFERENCES.md` for the board behind it) |
 | What's planned, and why this stack? | `docs/PLAN.md` |
 | Who is the survivor, what gear and colours, what is the creature? | `docs/CHARACTERS.md` |

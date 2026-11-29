@@ -53,7 +53,7 @@ type Node1 = THREE.Node<"float">;
 type Node3 = ReturnType<typeof vec3>;
 type Node2 = THREE.Node<"vec2">;
 type Node4 = THREE.Node<"vec4">;
-type Tex = { ground0: THREE.Texture; detail: THREE.Texture; atlas: THREE.Texture };
+type Tex = { ground0: THREE.Texture; detail: THREE.Texture; atlas: THREE.Texture; level: THREE.Texture };
 
 /**
  * Instance attributes for one (variant, detail) pair, and the TSL that places a vertex with them:
@@ -222,7 +222,11 @@ function leafMat(P: Place, t: Tex, mood: MoodState, colA: number, colB: number) 
     .mul(smoothstep(0.55, 0.9, ao))
     .mul(0.6)
     .toVar();
-  m.colorNode = mix(albedo.mul(ao), mood.SNOW.mul(0.85), snow);
+  m.colorNode = mix(
+    mix(albedo.mul(ao), mood.SNOW.mul(0.85), snow),
+    mood.SNOW.mul(0.8),
+    mood.rime(positionWorld).mul(0.65),
+  );
   // and cards right at the eye are cut away: a card that passes the camera (standing under a crown)
   // would fill half the frame with one flat magnified leaf
   const nearEye = smoothstep(1.2, 2.6, positionWorld.sub(cameraPosition).length());
@@ -270,7 +274,13 @@ function needleMat(P: Place, t: Tex, mood: MoodState) {
   const top = smoothstep(0.15, 0.45, seen.y);
   const lying = mood.snowOn(float(1), positionWorld);
   const snow = key.mul(top).mul(lying).mul(P.load).toVar();
-  m.colorNode = mix(needles.mul(ao).mul(mix(float(0.5), float(1), top)), mood.SNOW.mul(0.92), snow);
+  // downwind of open water every needle is furred with hoarfrost, under the boughs too
+  const frost = mood.rime(positionWorld).mul(float(1).sub(snow)).mul(ao.mul(0.4).add(0.6));
+  m.colorNode = mix(
+    mix(needles.mul(ao).mul(mix(float(0.5), float(1), top)), mood.SNOW.mul(0.92), snow),
+    mood.SNOW.mul(0.8),
+    frost.mul(0.8),
+  );
   const nearEye = smoothstep(1.0, 2.2, positionWorld.sub(cameraPosition).length());
   m.opacityNode = tx.a.mul(mipLift(t)).mul(nearEye);
   const v = normalize(positionWorld.sub(cameraPosition));
@@ -380,17 +390,24 @@ function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolea
   const up = smoothstep(0.45, 0.85, nw.y.add(g.sub(0.5).mul(0.5)));
   const lichen = smoothstep(0.62, 0.8, cell.add(n.mul(0.3))).mul(up.add(0.25).min(1));
   const stone = mix(base, mix(vec3(0.16, 0.16, 0.1), vec3(0.2, 0.11, 0.05), P.seed), lichen.mul(0.4));
-  m.roughnessNode = float(0.88);
+  // standing in the river: dark and wet up to a forearm over the water, glazed with clear ice, a
+  // collar of white ice where the water laps it; no snow on the wet part (a cap of it on top)
+  const lvl = texture(t.level, wp.xz.add(HALF).div(SIZE)).r;
+  const above = wp.y.sub(lvl);
+  const splash = smoothstep(0.7, 0.05, above).mul(smoothstep(-0.6, -0.2, above));
+  const collar = smoothstep(0.09, 0.0, above.abs()).mul(smoothstep(0.35, 0.6, g.add(n.mul(0.3))));
+  m.roughnessNode = mix(float(0.88), float(0.15), splash);
   // snow caps on every top, a rim on the ledges, plastered on the face to the wind
-  const snow = mood.snowOn(nw.y.add(g.sub(0.5).mul(0.4)), wp, nw);
+  const snow = mood.snowOn(nw.y.add(g.sub(0.5).mul(0.4)), wp, nw).mul(float(1).sub(splash));
+  const wetStone = mix(stone.mul(float(1).sub(splash.mul(0.55))), vec3(0.55, 0.62, 0.68), collar.mul(0.8));
   if (!mossy) {
-    m.colorNode = mix(stone, mood.SNOW, snow);
+    m.colorNode = mix(wetStone, mood.SNOW, snow);
     return m;
   }
   const g0 = texture(t.ground0, wp.xz.add(HALF + 0.5).div(SIZE));
   const wet = g0.x.add(g0.y);
   m.colorNode = mix(
-    mix(stone, vec3(0.04, 0.07, 0.022).mul(g.add(0.5)), up.mul(wet.mul(0.85).add(0.1))),
+    mix(wetStone, vec3(0.04, 0.07, 0.022).mul(g.add(0.5)), up.mul(wet.mul(0.85).add(0.1))),
     mood.SNOW,
     snow,
   );

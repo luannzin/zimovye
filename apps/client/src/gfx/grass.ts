@@ -338,7 +338,8 @@ export function makeGrass(
     base.mulAssign(mix(float(0.62), float(1.2), vv.pow(0.7)));
     return mix(base.mul(mix(float(0.85), float(1.1), seed)), petalV, headV);
   })();
-  m.colorNode = albedo;
+  // downwind of open water the sedge is furred white with hoarfrost, thickest toward the tips
+  m.colorNode = mix(albedo, mood.SNOW.mul(0.85), mood.rime(positionWorld).mul(vv.mul(0.5).add(0.35)));
   // matte: a sky-blue sheen on every blade reads as plastic
   m.roughnessNode = float(0.82);
   // the sky reaches the tips, barely the roots, and less of it under the trees

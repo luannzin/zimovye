@@ -20,7 +20,7 @@ export type Details = {
   contact: number;
   /** depth of field: 0 off, 1 the world past the body a little soft */
   dof: number;
-  /** the water's mirror: 0 off, at a third or at half the screen's resolution */
+  /** the water's reflections (screen space, gfx/water.ts): 0 off, a short march, a long one */
   reflections: number;
   /** the sky as image-based light: 0 a flat hemisphere, 1 on */
   sky: number;
@@ -120,7 +120,7 @@ export const DETAILS: {
     key: "reflections",
     label: "Reflections",
     levels: ["Off", "Low", "High"],
-    hint: "The water's mirror.",
+    hint: "The banks, trees and bodies mirrored in open water and black ice.",
     presets: [0, 1, 2, 2],
   },
   {

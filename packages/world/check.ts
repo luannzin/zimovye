@@ -2,6 +2,7 @@
 import {
   BLOCK,
   buildDrift,
+  buildWater,
   buildWells,
   buildWorld,
   CROWN,
@@ -12,6 +13,7 @@ import {
   HOUSE,
   HOUSES,
   heightAt,
+  iceAt,
   KEEP,
   KINDS,
   Land,
@@ -19,9 +21,14 @@ import {
   POLE,
   PROP,
   prevailing,
+  RiverIndex,
+  RoadIndex,
+  RS,
   SEED,
   Shelter,
   SIZE,
+  sampleRoads,
+  traceRiver,
   WATER_Y,
   WELL,
   wellAt,
@@ -212,4 +219,73 @@ console.log(
 );
 assert(pits === nw && thin > nw * 0.9 && calm > nw * 0.9, "a big spruce stands in a tree well");
 assert(far === open, "no pit out in the open snow");
+
+// the river: the same every build; its level only falls, from the spring to the marsh's own; a fall
+// with an open plunge pool, a ford shallow and open enough to wade; its banks hold it (no spill past
+// the water's edge); frozen pools that bear a body, ice thin enough to break, and nothing growing in it
+const R = w.river,
+  RP = R.pts;
+const land = new Land(SEED);
+const r2 = traceRiver(land, new RoadIndex(sampleRoads(land)));
+assert(
+  r2.pts.every((v, i) => v === RP[i]),
+  "deterministic river",
+);
+const rivers = new RiverIndex(R);
+const water2 = buildWater(height, R, rivers, land.noise, SEED);
+assert(
+  water2.ice.every((v, i) => v === w.water.ice[i]),
+  "deterministic ice",
+);
+let rises = 0;
+for (let i = 1; i < R.n; i++) if (RP[i * RS + 2] > RP[(i - 1) * RS + 2] + 1e-5) rises++;
+assert(rises === 0, `the river's level never rises downstream (${rises})`);
+assert(Math.abs(RP[(R.n - 1) * RS + 2] - WATER_Y) < 1e-4, "the river runs into the marsh");
+assert(R.falls > 0 && R.drop >= 4.5, `a fall (${R.drop.toFixed(1)} m)`);
+const centre = (i: number) => [RP[i * RS], RP[i * RS + 1]];
+const [px, pz] = centre(R.falls + 4);
+assert(iceAt(w.water.ice, px, pz) === 0, "the plunge pool is open");
+assert(R.ford > 0, "a ford");
+const [fx, fz] = centre(R.ford);
+assert(
+  iceAt(w.water.ice, fx, fz) === 0 && RP[R.ford * RS + 2] - heightAt(height, fx, fz) < 0.7,
+  "the ford is open and shallow enough to wade",
+);
+let spill = 0,
+  checked = 0,
+  bears = 0,
+  breaks = 0;
+for (let i = 2; i < R.n - 2; i++) {
+  const o = i * RS,
+    surf = RP[o + 2];
+  if (surf <= WATER_Y + 0.05 || Math.abs(i - R.falls) < 3) continue;
+  const a = (i - 1) * RS,
+    b = (i + 1) * RS;
+  const tx = RP[b] - RP[a],
+    tz = RP[b + 1] - RP[a + 1],
+    tl = Math.hypot(tx, tz);
+  for (const side of [1, -1]) {
+    const lat = side * (RP[o + 3] + 1.2);
+    const x = RP[o] - (tz / tl) * lat,
+      z = RP[o + 1] + (tx / tl) * lat;
+    checked++;
+    if (heightAt(height, x, z) < surf - 0.02) spill++;
+    const t = iceAt(w.water.ice, RP[o] - (tz / tl) * lat * 0.7, RP[o + 1] + (tx / tl) * lat * 0.7);
+    if (t > 0.1) bears++;
+    if (t > 0 && t < 0.045) breaks++;
+  }
+}
+console.log(
+  `river       ${R.n * 2} m, fall ${R.drop.toFixed(1)} m, ${spill}/${checked} spills, ${bears} bear, ${breaks} break`,
+);
+assert(spill <= checked * 0.01, "the banks hold the river");
+assert(bears > checked * 0.3 && breaks > 0, "ice that bears a body, and ice that doesn't");
+for (const k of ["oak", "pine", "dead"] as const) {
+  const p = w.props[k],
+    q = new Float32Array(3);
+  for (let i = 0; i < p.length; i += 5) {
+    rivers.near(p[i], p[i + 2], q);
+    assert(q[0] === Infinity || q[0] > RP[Math.floor(q[1]) * RS + 3], `no ${k} in the river`);
+  }
+}
 console.log("ok");

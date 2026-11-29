@@ -1,7 +1,8 @@
 // The map: drawn once from the world as an image the interface shows under everyone's marks, both
 // behind Tab and turning in the minimap. A winter survey sheet: snow-pale relief, the woods as dark
-// stipple, roads as dark lines, the ice, the fort's stones, and the Column in ember.
-import { BLOCK, COLUMN, HALF, SIZE, WATER_Y, type World } from "@zimovye/world";
+// stipple, roads as dark lines, the ice (the river's and the marsh's, open water darker), the fort's
+// stones, and the Column in ember.
+import { BLOCK, COLUMN, HALF, LEVEL, SIZE, type World } from "@zimovye/world";
 
 const PX = 1024,
   STEP = SIZE / PX;
@@ -51,13 +52,15 @@ export function drawMap(w: World) {
       }
       const rock = Math.max(G1[k] / 255, 1 - sum);
       const road = G1[k + 1] / 255;
-      const ice = ht < WATER_Y - 0.15;
+      const lv = w.water.level[(j >> 2) * LEVEL + (i >> 2)];
+      const ice = lv > ht + 0.15;
+      const open = ice && w.water.ice[(j * SIZE + i) * 2] === 0;
       const o = (y * PX + x) * 4;
       for (let q = 0; q < 3; q++) {
         let v = (c[q] / Math.max(sum, 0.001)) * (1 - rock) + ROCK[q] * rock;
         v *= shade * (0.9 + Math.min(0.2, ht / 900));
         v = v * (1 - road * 0.85) + ROAD[q] * road * 0.85;
-        if (ice) v = ICE[q] * (0.9 + 0.1 * shade);
+        if (ice) v = ICE[q] * (0.9 + 0.1 * shade) * (open ? 0.55 : 1);
         img.data[o + q] = v;
       }
       img.data[o + 3] = 255;

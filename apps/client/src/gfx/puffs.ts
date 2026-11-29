@@ -23,12 +23,17 @@ import { behindWorld } from "./overlay";
 import type { Wind } from "./wind";
 
 const N = 768;
-/** kinds: a clod of snow, a cloud of powder, a breath, a lump off a bough, powder sifting down off one */
+/**
+ * kinds: a clod of snow, a cloud of powder, a breath, a lump off a bough, powder sifting down off
+ * one, spray off a leg wading or a body going in, a shard of broken ice
+ */
 const CLOD = 0,
   POWDER = 1,
   BREATH = 2,
   LUMP = 3,
-  SIFT = 4;
+  SIFT = 4,
+  SPRAY = 5,
+  SHARD = 6;
 
 export function makePuffs(mood: MoodState, wind: Wind) {
   // x, y, z, start time; vx, vy, vz, kind
@@ -45,15 +50,21 @@ export function makePuffs(mood: MoodState, wind: Wind) {
   const A = attribute("puffA", "vec4"),
     B = attribute("puffB", "vec4");
   const kind = B.w;
-  const isLump = kind.greaterThan(2.5).and(kind.lessThan(3.5)),
-    isSift = kind.greaterThan(3.5);
-  // (lumps fly like clods; sifting powder hangs like breath)
-  const isClod = kind.lessThan(0.5).or(isLump),
-    isBreath = kind.greaterThan(1.5).and(isLump.not());
+  const isSpray = kind.greaterThan(4.5).and(kind.lessThan(5.5)),
+    isShard = kind.greaterThan(5.5);
+  const isLump = kind.greaterThan(2.5).and(kind.lessThan(3.5)).or(isShard),
+    isSift = kind.greaterThan(3.5).and(kind.lessThan(4.5));
+  // (lumps, shards and spray fly like clods; sifting powder hangs like breath)
+  const isClod = kind.lessThan(0.5).or(isLump).or(isSpray),
+    isBreath = kind.greaterThan(1.5).and(kind.lessThan(2.5)).or(isSift);
   const life = select(
-    isLump,
-    float(1.8),
-    select(isSift, float(2.6), select(isClod, float(0.75), select(isBreath, float(2.2), float(1.6)))),
+    isSpray,
+    float(0.7),
+    select(
+      isLump,
+      float(1.8),
+      select(isSift, float(2.6), select(isClod, float(0.75), select(isBreath, float(2.2), float(1.6)))),
+    ),
   );
   const age = now.sub(A.w);
   const t = age.div(life);
@@ -88,15 +99,23 @@ export function makePuffs(mood: MoodState, wind: Wind) {
     return p;
   })();
   const size = select(
-    isLump,
-    mix(float(0.05), float(0.13), s),
+    isSpray,
+    mix(float(0.012), float(0.035), s),
     select(
-      isSift,
-      mix(float(0.3), float(1.3), t.sqrt()),
+      isShard,
+      mix(float(0.06), float(0.22), s),
       select(
-        isClod,
-        mix(float(0.025), float(0.055), s),
-        select(isBreath, mix(float(0.07), float(0.5), t.sqrt()), mix(float(0.18), float(0.7), t.sqrt())),
+        isLump,
+        mix(float(0.05), float(0.13), s),
+        select(
+          isSift,
+          mix(float(0.3), float(1.3), t.sqrt()),
+          select(
+            isClod,
+            mix(float(0.025), float(0.055), s),
+            select(isBreath, mix(float(0.07), float(0.5), t.sqrt()), mix(float(0.18), float(0.7), t.sqrt())),
+          ),
+        ),
       ),
     ),
   ).mul(select(alive, float(1), float(0)));
@@ -122,10 +141,12 @@ export function makePuffs(mood: MoodState, wind: Wind) {
   ).mul(fadeIn);
   m.opacityNode = shape.mul(opacity).mul(behindWorld(select(isClod, float(0.05), float(0.35))));
   // lit as the snow on the ground is: the sky and a little sun; breath a shade greyer
+  // (spray is water, greyer; a shard of ice is clear, a little blue)
   m.colorNode = mood.u.horizon
     .mul(2.3)
     .add(mood.u.sunColor.mul(mood.u.sunPower.mul(0.25)))
     .mul(select(isBreath, float(0.85), float(1)))
+    .mul(select(isSpray, vec3(0.55, 0.6, 0.62), select(isShard, vec3(0.62, 0.74, 0.82), vec3(1, 1, 1))))
     .mul(mood.u.open.mul(0.75).add(0.25));
   const mesh = new THREE.Mesh(g, m);
   mesh.count = N;
@@ -213,6 +234,40 @@ export function makePuffs(mood: MoodState, wind: Wind) {
           Math.random() * 0.2,
         );
       }
+    },
+    /**
+     * Water thrown up at (x, y, z) (the surface): a leg wading along (fx, fz), `hard` 0..1, or a body
+     * breaking through the ice (`broke`): spray, and shards of the ice flung up round the hole.
+     */
+    splash(x: number, y: number, z: number, fx: number, fz: number, hard: number, broke = false) {
+      const n = broke ? 26 : Math.round(2 + 5 * hard);
+      for (let i = 0; i < n; i++) {
+        const sp = broke ? 1 + Math.random() * 2.5 : 0.4 + Math.random() * (0.8 + hard);
+        const a = Math.random() * 6.283;
+        emit(
+          SPRAY,
+          x + rnd() * 0.15,
+          y + 0.03,
+          z + rnd() * 0.15,
+          (broke ? Math.cos(a) : fx) * sp + rnd() * 0.4,
+          (broke ? 2.2 : 0.9) + Math.random() * (broke ? 2.5 : 1 + hard),
+          (broke ? Math.sin(a) : fz) * sp + rnd() * 0.4,
+        );
+      }
+      if (broke)
+        for (let i = 0; i < 12; i++) {
+          const a = Math.random() * 6.283,
+            sp = 0.6 + Math.random() * 1.6;
+          emit(
+            SHARD,
+            x + Math.cos(a) * 0.5,
+            y + 0.05,
+            z + Math.sin(a) * 0.5,
+            Math.cos(a) * sp,
+            1 + Math.random() * 2,
+            Math.sin(a) * sp,
+          );
+        }
     },
     /** A breath out of a mouth at (x, y, z) facing (fx, fz); `heavy` 1 out of breath. */
     breathe(x: number, y: number, z: number, fx: number, fz: number, heavy: number) {

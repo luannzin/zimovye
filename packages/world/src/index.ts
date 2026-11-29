@@ -4,7 +4,8 @@
 
 import { CAVE_DIM, caveField, joinField, surfaceNets } from "./cave";
 import { erode } from "./erosion";
-import { smooth } from "./noise";
+import { hash2, smooth } from "./noise";
+import { buildWater, RiverIndex, riverCarve, riverField, traceRiver } from "./river";
 import { buildRuins } from "./ruins";
 import { scatter } from "./scatter";
 import {
@@ -26,6 +27,7 @@ import { buildDrift, buildWells } from "./wind";
 export * from "./cave";
 export * from "./erosion";
 export * from "./noise";
+export * from "./river";
 export * from "./ruins";
 export * from "./scatter";
 export * from "./terrain";
@@ -55,7 +57,9 @@ export function jobs(workers: number): Job[] {
 export function runJob(seed: number, job: Job): Ground | Float32Array {
   const land = new Land(seed);
   if (job.kind === "cave") return caveField(land.noise, job.from, job.to);
-  return groundRows(land, new RoadIndex(sampleRoads(land)), job.from, job.to);
+  const roads = new RoadIndex(sampleRoads(land));
+  const river = traceRiver(land, roads);
+  return groundRows(land, roads, job.from, job.to, riverCarve(river, new RiverIndex(river), land.noise));
 }
 
 export function finishWorld(
@@ -67,20 +71,29 @@ export function finishWorld(
   const land = new Land(seed);
   const roads = sampleRoads(land);
   const index = new RoadIndex(roads);
+  const river = traceRiver(land, index);
+  const rivers = new RiverIndex(river);
   const ground = joinGround(groundParts);
   const field = joinField(fieldParts);
   log("Rain on the hills…");
-  // roads, the keep's plateau and the Hollow's floor keep their shape; the rest takes the rain
-  const rd = new Float32Array(2);
+  // roads, the keep's plateau, the Hollow's floor and the river's bed and banks keep their shape;
+  // the rest takes the rain
+  const rd = new Float32Array(2),
+    rq = new Float32Array(3);
   const wear = erode(ground, seed, (x, z) => {
     index.near(x, z, rd);
+    rivers.near(x, z, rq);
+    const bank = rq[0] < Infinity ? smooth(4, 22, rq[0] - riverField(river, rq[1], 3)) : 1;
     return (
       smooth(5, 16, rd[0]) *
+      bank *
       smooth(KEEP.plateau - 22, KEEP.plateau - 6, Math.hypot(x - KEEP.x, z - KEEP.z)) *
       smooth(HOLLOW.radius - 10, HOLLOW.radius + 30, Math.hypot(x - HOLLOW.x, z - HOLLOW.z))
     );
   });
   groundNormals(ground);
+  log("Freezing the water…");
+  const water = buildWater(ground.height, river, rivers, land.noise, seed);
   log("Hollowing the mountain…");
   const cave = surfaceNets(field);
   log("Raising the ostrog…");
@@ -88,7 +101,31 @@ export function finishWorld(
   log("Building Zarechye…");
   const village = buildVillage(ground.height, roads[0], seed);
   log("Growing the woods…");
-  const props = scatter(ground, index, field, land.noise, seed, village.clear);
+  const props = scatter(ground, index, field, land.noise, seed, village.clear, (x, z, out) => {
+    rivers.near(x, z, rq);
+    if (rq[0] === Infinity) {
+      out[0] = Infinity;
+      return;
+    }
+    out[0] = rq[0] - riverField(river, rq[1], 3);
+    out[1] = riverField(river, rq[1], 6);
+  });
+  // the boulders in the rapids, among the rocks: half sunk in the bed, their tops out of the water
+  {
+    const B = river.boulders,
+      rocks = Array.from(props.rock);
+    for (let b = 0; b < B.length; b += 4) {
+      const s = B[b + 2] / 1.05;
+      rocks.push(
+        B[b],
+        heightAt(ground.height, B[b], B[b + 1]) - 0.35 * s,
+        B[b + 1],
+        hash2(b, 61, seed) * 6.28,
+        s,
+      );
+    }
+    props.rock = new Float32Array(rocks);
+  }
   const s = roads[0].pts;
   const spawn = [s[6], heightAt(ground.height, s[6], s[7]), s[7]];
   // what bodies collide with: the ruins' solid stones and the village's walls, in one block list
@@ -115,6 +152,8 @@ export function finishWorld(
     drift,
     wells,
     spawn,
+    river,
+    water,
   };
 }
 

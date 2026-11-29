@@ -129,6 +129,29 @@ a real izba with carved window frames (`refs/buildings/`); a snow plume off a cr
 - **Legs vanish into it.** The boots are never seen in deep snow; the body is cut off at the shin.
 - **Wind takes snow off the edges.** A plume blows off the crag's lee and off the ridge line.
 
+## Water: RDR2, God of War, and the real thing
+
+Step 3's board (docs/PLAN.md). Two frames came with the brief; the photographs were fetched from
+Wikimedia Commons, each free to use under the licence `refs/water/SOURCES.txt` lists beside its
+author and page (all public domain, CC0, CC BY or CC BY-SA: for looking at, not for shipping).
+
+| File | What it teaches |
+|---|---|
+| `refs/water/rdr2-winter-creek.webp` | A creek between snow banks: dark slate water, bright ripple highlights, the snow rounding over the bank in pillows, stones under it near the edge |
+| `refs/water/gow-ragnarok-frozen-lake.webp` | Black ice with white cracks and swept snow, broken slabs at a pressure ridge, the ice's edge thick and blue-white |
+| `refs/trees/rdr2-spruce-valley-fog.webp` | Snow-capped stones in a dark creek, rounded banks hanging over it |
+| `commons-winter-creek-tschlin-valsot.jpg`, `commons-snowy-banks-along-creek-at-lake-louise-in-banff.jpg`, `commons-mcdonaldcreek-snowy-day-*.jpg`, `commons-little-jacks-creek-*.jpg`, `commons-winter-morning-on-mission-creek-*.jpg` | Open creeks in deep snow: pillows overhanging the water, snow caps on every stone, the water near-black against the white |
+| `commons-frazil-ice-in-yosemite-creek.png`, `commons-frazil-or-pancake-ice-*.jpg`, `commons-pancake-ice.jpg` | Slush riding the current in clots, shelf ice with a sharp edge, pancakes with turned-up rims |
+| `commons-baikal-ice-air-bubbles.jpg`, `commons-baikal-ice-texture.jpg`, `commons-baikal-stone-in-ice.jpg`, `commons-snowstorm-on-lake-baikal.jpg` | Gas frozen in clear ice in stacked white discs, white fracture planes, a stone seen through it |
+| `commons-moscow-small-pressure-ridges-of-river-ice-*.jpg` | River ice buckled into ridges of broken slabs |
+| `commons-winter-rauhreif-regnitz-*.jpg`, `commons-winter-regnitz-bruderwald-*.jpg` | Hoarfrost furring every twig along open water |
+| `commons-7-behind-the-frozen-falls.jpg`, `commons-falls-at-winter-*.jpg`, `commons-chester-creek-duluth-*.jpg`, `commons-ice-climbers-at-johnston-canyon-*.jpg` | Frozen falls: columns of old ice, blue in the grooves, water still running behind, a cone at the foot |
+| `commons-icicles-on-the-bank-of-*.jpg`, `commons-icicles-on-the-steep-banks-of-the-swale-*.jpg` | Icicles hanging under the banks' overhangs to the water |
+| `commons-baptoloko-apud-vila-o-savino-*.jpg`, `commons-amur-below-khabarovsk-*.jpg` | An иордань cut in river ice; a winter crossing over a frozen branch |
+
+Still wanted: Crimson Desert's water (any river or fall); RDR2's river water close (the Dakota) for
+the bar of flow and foam; a body in deep water or on ice, close.
+
 ## The engine side: abyssal-garden
 
 [Noniv/abyssal-garden](https://github.com/Noniv/abyssal-garden): a procedural WebGPU scene in one

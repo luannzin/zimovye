@@ -1,7 +1,7 @@
 // Each region has a mood: its sun (or moon), sky, air and grade. The camera's position blends them,
 // so walking from the woods into the mire turns afternoon into a moonlit night over a few hundred
 // metres. Everything that reads the mood reads these uniforms.
-import { HOLLOW_SUN, type Land, NREG, underRock, type World } from "@zimovye/world";
+import { HALF, HOLLOW_SUN, type Land, NREG, SIZE, underRock, type World } from "@zimovye/world";
 import {
   abs,
   cameraPosition,
@@ -307,6 +307,8 @@ export function makeMood(
   shadows: number,
   skyLight: boolean,
   wind: Wind,
+  /** hoarfrost downwind of open water (textures.ts) */
+  rimeMap: THREE.Texture,
 ) {
   const cu = () => uniform(new THREE.Color()),
     fu = () => uniform(0);
@@ -554,10 +556,23 @@ export function makeMood(
    * plastered too, in ragged streaks: the windward side of every trunk, post and wall goes white and
    * the lee side stays dark, so the wind (and the shelter from it) reads in a white-out.
    */
+  /**
+   * Hoarfrost at `wp`, 0..1: the steam off open water freezes onto everything downwind of it, every
+   * side alike (not only what faces up), in a fine fur that breaks up as it thins out.
+   */
+  const rime = (wp: Node3) => {
+    const r = texture(rimeMap, wp.xz.add(HALF).div(SIZE)).r;
+    const fur = texture(detail, wp.xz.mul(1.9).add(wp.y.mul(1.3))).y;
+    return smoothstep(0.25, 0.75, r.add(fur.sub(0.5).mul(0.5))).mul(u.open);
+  };
+
   const snowOn = (up: Node1, wp: Node3, n?: Node3) => {
     const patch = texture(detail, wp.xz.div(37)).x.add(texture(detail, wp.xz.div(7.3)).y.mul(0.35));
     const flat = smoothstep(0.42, 0.85, up);
-    const lying = smoothstep(0.22, 0.42, flat.mul(u.snow.add(patch.sub(0.68).mul(0.75))));
+    // (hoarfrost furs whatever's near open water, every side of it; on a bare cliff only a frosting)
+    const lying = smoothstep(0.22, 0.42, flat.mul(u.snow.add(patch.sub(0.68).mul(0.75)))).max(
+      rime(wp).mul(smoothstep(0.3, 0.75, up).mul(0.55)),
+    );
     if (!n) return lying;
     // in streaks running down the face, never the whole of it: the wood or the bark still shows
     // through, so a wall keeps its dark shape against the snow
@@ -653,6 +668,7 @@ export function makeMood(
     dome,
     fogNode,
     snowOn,
+    rime,
     /** fresh snow's albedo (linear): a touch blue, it's lit by the sky */
     SNOW: vec3(0.7, 0.73, 0.78),
     update,

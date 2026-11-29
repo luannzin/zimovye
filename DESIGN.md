@@ -91,7 +91,7 @@ What Elden Ring does, at a browser's budget:
 | Place | Russian | Light | Air | What moves |
 |---|---|---|---|---|
 | Chernolesye, the black wood | Чернолесье | Low sun slit under the overcast, shafts between pines | Blue-grey haze, snow off the branches | Snow, a little ash |
-| Gniloye, the rotten marsh | Гнилое | Moonlight on ice, stars through a tear in the cloud | Low white mist on the frozen water | Snow, faint green motes over the bad water |
+| Gniloye, the rotten marsh | Гнилое | Moonlight on ice, stars through a tear in the cloud | Low white mist on the frozen water, steam off its leads | Snow, faint green motes over the bad water |
 | The Old Ostrog, the fort | Старый острог | Red dusk under a storm, fires still burning | Warm smoke | Embers and ash |
 | Shaft No. 9, the mine | Шахта № 9 | Grey mountain white-out; inside, shafts down the chimneys | Dark, wet, dust in the light | Dust |
 | Kolkhoz Zarya, the fields | Колхоз «Заря» | Wide pale overcast | Thin and far | Dry reeds through the snow, blowing snow |
@@ -127,6 +127,33 @@ What Elden Ring does, at a browser's budget:
   and hard to climb out of.
 - Oaks hold their dead leaves in rust-brown clumps, low and inside the crown, the dark limbs showing
   between them with a line of snow along their tops.
+
+## Water
+
+The bar is RDR2's creeks and God of War's frozen lake (`refs/water/`): dark, clear water between
+white banks, black ice with white cracks under swept snow. Every tell is true to real winter, and
+every tell is play.
+
+- **Fast water never freezes; slow water freezes first.** Pools are frozen bank to bank, runs keep an
+  open lead down the current's line (on the outside of the bend), rapids, the plunge pool and the
+  ford stay open. Ice is thick at the banks and thin at the lead's edge.
+- **Thin ice holds no snow.** White and snowed over is thick; grey is thinner; black and bare is
+  thin. Footprints in the dusting show the ice under it. Over the marsh's seeps the ice is full of
+  frozen gas in white discs, layer under layer, and thin.
+- **Open water is dark.** Its bed shows through the shallows (stones, then tea-black within a metre or
+  two), its banks stand in most of what it would mirror, so the sun's glints off the ripples are
+  what's bright. It runs with the current; white only where it shoals or a stone breaks it.
+- **The snow rounds over the banks** of open water in pillows, cut under by the water, icicles hanging
+  under them; the stone at the waterline is wet and glazed, a collar of ice where the water laps.
+- **Open water steams in the cold,** and the steam's hoarfrost furs the trees, the sedge and the stone
+  downwind of it: a line of white trees marks open water before you see it.
+- **The fall** is a curtain of old ice in columns, deep blue-green in its grooves, the black water
+  still running behind it in threads; a drapery of icicle pillars off the lip; a cone of ice at its
+  foot, a plunge pool steaming under it.
+- **The ice is quick going and slick.** Across thin ice keep moving; jumping on it is how it breaks.
+  Going through is the worst that can happen out here: the cold shock, the lantern out, the current,
+  and getting out heaving at an edge that may break again. A friend at the edge makes it quick.
+  Soaked, the clothes keep nothing of the cold off and freeze stiff.
 
 ## HUD: contextual, like GTA VI
 

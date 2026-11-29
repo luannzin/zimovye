@@ -11,6 +11,8 @@ import {
   Land,
   NREG,
   REGIONS,
+  RS,
+  riverTangent,
   Shelter,
   SIZE,
   wellAt,
@@ -43,6 +45,8 @@ import { overlay } from "./gfx/overlay";
 import { makeParticles } from "./gfx/particles";
 import { makePost } from "./gfx/post";
 import { makePuffs } from "./gfx/puffs";
+import { makeRipples } from "./gfx/ripples";
+import { makeSteam } from "./gfx/steam";
 import { makeCave, makeRuins } from "./gfx/stone";
 import { makeTerrain } from "./gfx/terrain";
 import { detailTexture, foliageAtlas, groundTextures } from "./gfx/textures";
@@ -52,6 +56,7 @@ import { makeVillage } from "./gfx/village";
 import { type Doing, makeWanderers } from "./gfx/wanderers";
 import { makeWater } from "./gfx/water";
 import { makeWind } from "./gfx/wind";
+import { makeIce } from "./ice";
 import { drawMap, toMap } from "./map";
 import { type Lobby, newSecret, openLobby, poseAt, secretFromHash } from "./net";
 import { makePlayer } from "./player";
@@ -103,10 +108,19 @@ async function boot() {
   // the settings asked for; what's built from them catches up (`dressed`, `lensed` below)
   let want = loadVideo(firstPreset());
   ui.set({ video: want });
+  // the water reads the frame under it and the world's maps besides its own (gfx/water.ts): ask for
+  // more textures to a shader than WebGPU's floor of 16 where the GPU has them (nearly all do)
+  const adapter = await (
+    navigator as Navigator & {
+      gpu?: { requestAdapter(o?: object): Promise<{ limits: Record<string, number> } | null> };
+    }
+  ).gpu?.requestAdapter({ powerPreference: "high-performance" });
+  const most = adapter?.limits.maxSampledTexturesPerShaderStage ?? 16;
   const renderer = new THREE.WebGPURenderer({
     canvas,
     antialias: false,
     powerPreference: "high-performance",
+    ...(most > 16 ? { requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(most, 32) } } : {}),
   });
   await renderer.init();
   renderer.setSize(innerWidth, innerHeight, false);
@@ -151,7 +165,7 @@ async function boot() {
   const tex = groundTextures(world);
   const detail = detailTexture();
   const wind = makeWind(world.seed);
-  const mood = makeMood(land, world, detail, want.shadows, want.sky > 0, wind);
+  const mood = makeMood(land, world, detail, want.shadows, want.sky > 0, wind, tex.rime);
   scene.add(mood.sun, mood.sun.target, mood.hemi, mood.dome);
   scene.fogNode = mood.fogNode;
   const trails = makeTrails();
@@ -180,6 +194,30 @@ async function boot() {
     wanderers.group,
   );
   const cover = makeCover(renderer, scene, wind);
+  // the ice under everyone (ice.ts): its thickness, the cracks spreading in it, the holes broken in it
+  const ice = makeIce(world);
+  // the live water round the camera: wakes, rings, foam (gfx/ripples.ts)
+  const ripples = makeRipples(renderer, tex);
+  /**
+   * Water thrown up at (x, y, z): the spray (puffs.ts), and the drops falling back, each ringing the
+   * surface where it lands a moment later. `hard` 0..1; `broke`: a body going through the ice.
+   */
+  const drops = new Float32Array(48 * 3).fill(-1),
+    dropAt = { n: 0, clock: 0 };
+  function splash(x: number, y: number, z: number, fx: number, fz: number, hard: number, broke = false) {
+    puffs.splash(x, y, z, fx, fz, hard, broke);
+    ripples.kick(x, z, broke ? 1.8 : 0.3 + 0.2 * hard, broke ? 0.14 : 0.012 + 0.02 * hard);
+    const n = broke ? 14 : 2 + Math.round(3 * hard);
+    for (let i = 0; i < n; i++) {
+      const o = dropAt.n * 3,
+        a = Math.random() * 6.283,
+        r = (broke ? 1 : 0.25) + Math.random() * (broke ? 2.2 : 0.9);
+      drops[o] = x + Math.cos(a) * r + fx * r * 0.6;
+      drops[o + 1] = z + Math.sin(a) * r + fz * r * 0.6;
+      drops[o + 2] = dropAt.clock + 0.25 + Math.random() * (broke ? 0.7 : 0.35);
+      dropAt.n = (dropAt.n + 1) % 48;
+    }
+  }
 
   // What the video details change (video.ts), built apart so a change rebuilds only this, in place,
   // the world and the models kept: the ground's shading, the props' reach, the grass, the weather,
@@ -190,7 +228,7 @@ async function boot() {
     const terrain = makeTerrain(tex, detail, mood, v.shadows, trails, v.distance);
     const flora = makeFlora(
       world,
-      { ground0: tex.ground0, detail, atlas },
+      { ground0: tex.ground0, detail, atlas, level: tex.level },
       mood,
       v.distance,
       models,
@@ -199,20 +237,33 @@ async function boot() {
     );
     const grass = v.grass > 0 ? makeGrass(tex, detail, mood, v.grass, trails) : null;
     const particles = makeParticles(tex.height, mood, wind, v.effects, cover);
-    const group = new THREE.Group().add(
-      terrain.group,
-      flora.group,
-      makeWater(tex.height, detail, mood, v.reflections),
+    const water = makeWater(
+      world,
+      land.noise,
+      tex,
+      detail,
+      mood,
+      wind,
+      trails,
+      // (the reflection's march reads the depth many times: only where the GPU has textures to spare)
+      most > 16 ? v.reflections : 0,
+      v.effects,
+      ripples,
     );
+    const steam = makeSteam(world, mood, wind, v.effects);
+    const group = new THREE.Group().add(terrain.group, flora.group, water.group);
     if (grass) group.add(grass.mesh);
+    const fx = new THREE.Group().add(particles.group, steam.mesh);
     // image-based light from the sky itself, redrawn when the sky has changed enough (mood.ts)
     const pmrem = v.sky > 0 ? new THREE.PMREMGenerator(renderer) : null;
     let envRT: THREE.RenderTarget | null = null;
     return {
       group,
-      /** the specks, drawn over the settled image (overlay.ts) */
-      fx: particles.group,
+      /** the specks and the steam off the water, drawn over the settled image (overlay.ts) */
+      fx,
       particles,
+      water,
+      steam,
       sky() {
         if (pmrem && mood.envDue()) {
           envRT = pmrem.fromScene(mood.skyScene, 0, 1, 3000, { size: 256, renderTarget: envRT as never });
@@ -228,11 +279,12 @@ async function boot() {
         grass?.update(camera.position);
         cover.update(camera.position);
         particles.update(camera, canvas.height);
+        steam.face(camera);
       },
       dispose() {
         scene.remove(group);
-        overlay.remove(particles.group);
-        for (const g of [group, particles.group])
+        overlay.remove(fx);
+        for (const g of [group, fx])
           g.traverse((o) => {
             const m = o as THREE.Mesh;
             if (!m.isMesh) return;
@@ -279,7 +331,13 @@ async function boot() {
   // the roads (trodden) or under the mine's rock, banked against walls and bare behind them (the
   // drifts: world wind.ts). The shader's patches aren't counted: close enough.
   const G1 = world.ground.ground1;
+  const wq = new Float32Array(5);
   function snowDepth(x: number, z: number) {
+    // on the water: none on open water, a wind-scoured dusting on the ice (quick going: the frozen
+    // river is the road through a white-out)
+    ice.water(x, z, wq);
+    if (wq[0] > heightAt(world.ground.height, x, z) + 0.02)
+      return wq[1] > 0 ? Math.min(0.18, 0.3 * mood.u.snow.value * mood.u.open.value) : 0;
     const i = Math.min(SIZE - 1, Math.max(0, Math.round(x + HALF))),
       j = Math.min(SIZE - 1, Math.max(0, Math.round(z + HALF))),
       o = (j * SIZE + i) * 4;
@@ -306,6 +364,24 @@ async function boot() {
     return d * (1 - 0.85 * Math.min(1, trails.depthAt(x, z) / (d * 0.36)));
   }
   const body = makeBody();
+  /** what you weigh with all you carry, kg (the ice takes it: ice.ts) */
+  const weight = () => 75 + load(kit);
+  // someone standing at the ice's edge within reach of you in the water: a hand to pull you out
+  let helper = "";
+  function helping() {
+    helper = "";
+    if (!lobby) return 1;
+    const t = performance.now() - 100;
+    for (const r of lobby.people.values()) {
+      if (!poseAt(r, t, pose)) continue;
+      if (Math.hypot(pose[0] - player.pos.x, pose[2] - player.pos.z) > 2.6) continue;
+      ice.water(pose[0], pose[2], wq);
+      if (pose[1] < wq[0] - 0.3) continue;
+      helper = r.name || "A survivor";
+      return 3;
+    }
+    return 1;
+  }
   const player = makePlayer(
     world,
     camera,
@@ -320,6 +396,12 @@ async function boot() {
       const s = wind.u.speed.value * wind.at(x, z) * mood.u.open.value * (1 - 0.8 * sheltered[1]);
       out[0] = wind.u.dir.value.x * s;
       out[1] = wind.u.dir.value.y * s;
+    },
+    {
+      at: ice.water,
+      edge: (x, z) => ice.edge(x, z, weight()),
+      help: helping,
+      stiff: () => body.stiff,
     },
   );
   const stage = makeStage(camera, (x, z) => heightAt(world.ground.height, x, z));
@@ -638,7 +720,11 @@ async function boot() {
     if (lobby) return;
     history.replaceState(null, "", `#${secret}`);
     ui.set({ invite: location.href, full: false });
-    lobby = await openLobby(secret, me, party);
+    lobby = await openLobby(secret, me, party, (x, z, r) => {
+      ice.hole(x, z, r);
+      ice.water(x, z, wq);
+      splash(x, wq[0], z, 0, 0, 1, true);
+    });
     party();
     // arrived to a room already at eight: say so and leave
     setTimeout(() => {
@@ -687,9 +773,20 @@ async function boot() {
       const p = VIEWS[i];
       player.teleport(p[0], p[1], p[2], p[3], p[4], p[5]);
     }
+    // 0: on the river's bank at the ford, facing upstream across the open water (world: river.ts)
+    if (playing && e.key === "0") {
+      const R = world.river,
+        P = R.pts,
+        o = R.ford * RS,
+        up = (R.ford - 12) * RS;
+      const [tx, tz] = riverTangent(R, R.ford, [0, 0]);
+      const hw = P[o + 3] + 1.5;
+      player.teleport(P[o] + tz * hw, P[o + 1] - tx * hw, P[up], P[o + 2], P[up + 1]);
+    }
     if (e.code === "KeyH") showStats = !showStats;
     if (e.code === "KeyF" && playing) {
       if (!holding()) ui.note("No lantern in hand");
+      else if (wick > 0 && !lanternOn) ui.note("The wick is wet: it won't take yet");
       else {
         lanternOn = !lanternOn;
         ui.note(lanternOn ? "Lantern lit" : "Lantern out", lanternOn ? "warm" : undefined);
@@ -768,6 +865,10 @@ async function boot() {
       wrapped: clothed,
       windproof: sealed,
       load: burden,
+      immersed: player.swimming ? 1 : Math.min(1, player.wade / 1.3),
+      swimming: player.swimming,
+      climbing: player.climb > 0.02,
+      dragged: player.dragged,
     });
     if (down) {
       body.reset();
@@ -793,6 +894,13 @@ async function boot() {
 
   /** Someone's feet at (x, z) facing `heading`: the trail, and snow kicked up at each print. */
   function step(id: string, x: number, z: number, heading: number, hard: number) {
+    // wading, each stride throws water
+    ice.water(x, z, wq);
+    if (wq[0] > -100 && wq[1] === 0 && wq[2] > 0.15 && wq[2] < 1.3) {
+      if (trails.walk(id, x, z, heading, 0.5))
+        splash(x, wq[0], z, Math.sin(heading), -Math.cos(heading), Math.min(1, wq[2] + hard * 0.5));
+      return;
+    }
     const depth = snowDepth(x, z);
     if (!trails.walk(id, x, z, heading, depth) || depth < 0.25) return;
     const px = trails.print[0],
@@ -803,6 +911,165 @@ async function boot() {
       trails.depthAt(px, pz) * 0.6;
     puffs.kick(px, y, pz, Math.sin(heading), -Math.cos(heading), depth, hard);
   }
+  // --- the water round the bodies in it: legs wading push it aside and drag a wake behind them, a
+  // swimmer churns it and each stroke rings it and throws spray, the air comes up in bubbles round
+  // a body just gone in, drops thrown up fall back and ring it where they land, and the pans of ice
+  // are shoved aside (gfx/ripples.ts, gfx/water.ts) ---
+  const was = new THREE.Vector3(Number.NaN, 0, 0),
+    push = new Float32Array(4),
+    seen = new Map<string, Float32Array>();
+  let stroke = 0,
+    hand = 1,
+    bubbling = 0;
+  function stirWater(dt: number) {
+    const p = player.pos;
+    const vx = Number.isNaN(was.x) ? 0 : (p.x - was.x) / Math.max(dt, 1e-3),
+      vz = Number.isNaN(was.x) ? 0 : (p.z - was.z) / Math.max(dt, 1e-3);
+    was.copy(p);
+    let pushing = false;
+    const fx = -Math.sin(player.yaw),
+      fz = -Math.cos(player.yaw),
+      rx = Math.cos(player.yaw),
+      rz = -Math.sin(player.yaw);
+    if (player.swimming) {
+      ripples.stir(p.x, p.z, 0.5, vx, vz, 1);
+      // a stroke a stride: the hand going in ahead, left and right in turn
+      stroke += dt * (0.4 + Math.min(1.2, Math.hypot(vx, vz)));
+      if (stroke > 0.75) {
+        stroke = 0;
+        hand = -hand;
+        const hx = p.x + fx * 0.55 + rx * 0.3 * hand,
+          hz = p.z + fz * 0.55 + rz * 0.3 * hand;
+        ice.water(hx, hz, wq);
+        if (wq[1] === 0) splash(hx, wq[0], hz, fx, fz, 0.35);
+      }
+      pushing = true;
+    } else if (player.wade > 0.08) {
+      const k = Math.min(1, player.wade / 1.1);
+      ripples.stir(p.x + rx * 0.15, p.z + rz * 0.15, 0.14 + 0.06 * k, vx, vz, 0.35 + 0.5 * k);
+      ripples.stir(p.x - rx * 0.15, p.z - rz * 0.15, 0.14 + 0.06 * k, vx, vz, 0.35 + 0.5 * k);
+      pushing = true;
+    }
+    if (pushing) push.set([p.x, p.z, vx, vz]);
+    // the air comes up after a body's gone in, and now and then round a swimmer
+    if (body.plunged) bubbling = 4;
+    bubbling = Math.max(0, bubbling - dt);
+    if (
+      (bubbling > 0 && Math.random() < dt * 30 * (bubbling / 4)) ||
+      (player.swimming && Math.random() < dt * 2)
+    )
+      ripples.kick(
+        p.x + (Math.random() - 0.5) * 1.4,
+        p.z + (Math.random() - 0.5) * 1.4,
+        0.05 + Math.random() * 0.08,
+        -0.012,
+      );
+    // the others in the water
+    if (lobby) {
+      const t = performance.now() - 100;
+      for (const r of lobby.people.values()) {
+        if (!poseAt(r, t, pose)) continue;
+        let prev = seen.get(r.id);
+        if (!prev) {
+          prev = new Float32Array([pose[0], pose[2]]);
+          seen.set(r.id, prev);
+        }
+        const ux = (pose[0] - prev[0]) / Math.max(dt, 1e-3),
+          uz = (pose[2] - prev[1]) / Math.max(dt, 1e-3);
+        prev[0] = pose[0];
+        prev[1] = pose[2];
+        ice.water(pose[0], pose[2], wq);
+        if (wq[1] > 0 || pose[1] > wq[0] - 0.1) continue;
+        ripples.stir(
+          pose[0],
+          pose[2],
+          wq[0] - pose[1] > 1 ? 0.5 : 0.3,
+          ux,
+          uz,
+          Math.min(1, (wq[0] - pose[1]) / 1.2),
+        );
+      }
+    }
+    // drops landing
+    dropAt.clock += dt;
+    for (let k = 0; k < 48; k++) {
+      const o = k * 3;
+      if (drops[o + 2] > 0 && drops[o + 2] <= dropAt.clock) {
+        ripples.kick(drops[o], drops[o + 1], 0.09 + Math.random() * 0.06, 0.004);
+        drops[o + 2] = -1;
+      }
+    }
+    d.water.update(camera.position, dt, ice.rivers, pushing ? push : null);
+    ripples.holes(ice.holes);
+    ripples.update(dt, camera.position);
+  }
+
+  // --- the ice: what your weight does to it, what the others' does, going in and getting out ---
+  let creaked = 0,
+    wick = 0;
+  /** when each note was last said, seconds */
+  const said = new Map<string, number>();
+  /** A note once (or again after `again` seconds). */
+  const tell = (key: string, text: string, tone?: "warm" | "cold", again = Infinity) => {
+    const now = performance.now() / 1000;
+    if (now - (said.get(key) ?? -Infinity) < again) return;
+    said.set(key, now);
+    ui.note(text, tone);
+  };
+  function onIce(dt: number, playing: boolean) {
+    ice.update(dt);
+    const p = player.pos;
+    if (playing && player.grounded && player.onIce > 0) {
+      // standing, walking, running, landing a jump: each comes down harder
+      const impact = player.landing > 3.5 ? 2.4 : player.running ? 1.35 : 1;
+      const got = ice.load("me", p.x, p.z, weight(), impact, dt, true);
+      if (got === 1) {
+        creaked += dt;
+        if (creaked > 0.2) tell("creak", "The ice cracks under you", "cold", 25);
+      } else creaked = 0;
+      if (got === 2) {
+        const h = ice.holes,
+          o = ice.made * 4;
+        lobby?.broke(h[o], h[o + 1], h[o + 2]);
+        ice.water(p.x, p.z, wq);
+        splash(p.x, wq[0], p.z, 0, 0, 1, true);
+        tell("broke", "The ice gives way", "cold", 5);
+      }
+      // the first time on it, and the first time near ice too thin to bear you: what to read in it
+      tell("ice", "Ice: quick going, and slick underfoot");
+      if (player.onIce < 0.09) tell("thin", "Dark ice with no snow on it is thin ice", "cold");
+    }
+    // the others' weight cracks the ice under them too (their breaks come over the wire)
+    if (lobby) {
+      const t = performance.now() - 100;
+      for (const r of lobby.people.values())
+        if (poseAt(r, t, pose)) {
+          ice.water(pose[0], pose[2], wq);
+          if (wq[1] > 0 && Math.abs(pose[1] - wq[0] - 0.03) < 0.1)
+            ice.load(r.id, pose[0], pose[2], 90, 1, dt, false);
+        }
+    }
+    if (!playing) return;
+    // going in: the cold shock, a burst of breath, the lantern drowned
+    if (body.plunged) {
+      tell("in", "In the water: the cold takes your breath. Get out", "cold", 8);
+      const f = Math.sin(-player.yaw),
+        g = -Math.cos(player.yaw);
+      for (let i = 0; i < 3; i++) puffs.breathe(p.x, p.y + 1.5, p.z, f, g, 1);
+      if (lanternOn && holding()) {
+        lanternOn = false;
+        wick = 25;
+        tell("wick", "The lantern's gone out in the water", "cold", 8);
+      }
+    }
+    wick = Math.max(0, wick - dt);
+    if (player.climb > 0.05) tell("climb", "Heave at the edge: keep pushing into the ice", undefined, 30);
+    if (player.climbedOut) tell("out", helper ? `${helper} pulls you out` : "Out on the ice", "warm", 5);
+    if (player.dragged > 0.3)
+      tell("under", "The current drags you under the ice: swim against it", "cold", 10);
+    if (body.stiff > 0.5) tell("stiff", "Your wet clothes are freezing stiff", "cold", 60);
+  }
+
   let frost = 0,
     inWell = false;
   const doing: Doing = {
@@ -847,10 +1114,12 @@ async function boot() {
     tick(dt, playing && !ui.get().invOpen);
     // what's over you and upwind of you, for the snow on the coat and the cold
     shelterAt(player.pos.x, player.pos.y - player.sunk, player.pos.z, sheltered);
+    onIce(dt, playing);
     if (playing) {
       areaCheck();
       vitals(dt);
     }
+    stirWater(dt);
     // everyone's feet in the snow (trails.ts), remote ones where they're drawn: 100 ms ago; each step
     // in the drift kicks snow up
     if (player.grounded) step("me", player.pos.x, player.pos.z, -player.yaw, player.running ? 1 : 0);
@@ -884,10 +1153,14 @@ async function boot() {
     );
     puffs.update(dt, camera);
     trails.update(dt, camera.position.x, camera.position.z, mood.u.snowfall.value);
+    // the water: holes and cracks drawn, pans of ice carried along, steam off the open water
+    d.water.marks(ice.holes, ice.cracks);
+    d.steam.update(dt, camera.position);
     // your body: in the menu's shot and over the shoulder, gone once the camera is behind your eyes
     // (it breathes either way: you see your breath in first person too)
     doing.x = player.pos.x;
-    doing.y = player.pos.y - player.sunk;
+    // (swimming, the body rides the water up and down a little with each stroke)
+    doing.y = player.pos.y - player.sunk + (player.swimming ? Math.sin(dropAt.clock * 2.6) * 0.05 : 0);
     doing.z = player.pos.z;
     doing.yaw = player.yaw;
     doing.speed = player.speed;
@@ -972,6 +1245,11 @@ async function boot() {
         look,
         world,
         boughs,
+        ice,
+        ripples,
+        get water() {
+          return d.water;
+        },
         /** Draws a frame and saves it at full resolution as shots/<name>.png (vite.config.ts). */
         async shot(name: string) {
           post.pipe.render();

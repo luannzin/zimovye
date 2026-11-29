@@ -126,35 +126,41 @@ export class Land {
 /** A road sampled every 2 m: x, z, and a smoothed height so it climbs as a ramp. */
 export type Road = { pts: Float32Array; n: number };
 
+/** Control points (x, z pairs) as a Catmull-Rom curve, sampled about every 2 m: x, z, 0 per sample. */
+export function catmull(c: number[]) {
+  const k = c.length / 2;
+  const out: number[] = [];
+  for (let s = 0; s < k - 1; s++) {
+    const i0 = Math.max(s - 1, 0),
+      i1 = s,
+      i2 = s + 1,
+      i3 = Math.min(s + 2, k - 1);
+    const len = Math.hypot(c[i2 * 2] - c[i1 * 2], c[i2 * 2 + 1] - c[i1 * 2 + 1]);
+    const steps = Math.max(2, Math.ceil(len / 2));
+    for (let j = 0; j < steps; j++) {
+      const u = j / steps,
+        uu = u * u,
+        uuu = uu * u;
+      for (let o = 0; o < 2; o++) {
+        const a = c[i0 * 2 + o],
+          b = c[i1 * 2 + o],
+          cc = c[i2 * 2 + o],
+          d = c[i3 * 2 + o];
+        out.push(
+          0.5 * (2 * b + (cc - a) * u + (2 * a - 5 * b + 4 * cc - d) * uu + (3 * b - a - 3 * cc + d) * uuu),
+        );
+      }
+      out.push(0);
+    }
+  }
+  out.push(c[(k - 1) * 2], c[(k - 1) * 2 + 1], 0);
+  return out;
+}
+
 export function sampleRoads(land: Land): Road[] {
   const w = new Float32Array(NREG);
   return ROADS.map((c) => {
-    const k = c.length / 2;
-    const out: number[] = [];
-    for (let s = 0; s < k - 1; s++) {
-      const i0 = Math.max(s - 1, 0),
-        i1 = s,
-        i2 = s + 1,
-        i3 = Math.min(s + 2, k - 1);
-      const len = Math.hypot(c[i2 * 2] - c[i1 * 2], c[i2 * 2 + 1] - c[i1 * 2 + 1]);
-      const steps = Math.max(2, Math.ceil(len / 2));
-      for (let j = 0; j < steps; j++) {
-        const u = j / steps,
-          uu = u * u,
-          uuu = uu * u;
-        for (let o = 0; o < 2; o++) {
-          const a = c[i0 * 2 + o],
-            b = c[i1 * 2 + o],
-            cc = c[i2 * 2 + o],
-            d = c[i3 * 2 + o];
-          out.push(
-            0.5 * (2 * b + (cc - a) * u + (2 * a - 5 * b + 4 * cc - d) * uu + (3 * b - a - 3 * cc + d) * uuu),
-          );
-        }
-        out.push(0);
-      }
-    }
-    out.push(c[(k - 1) * 2], c[(k - 1) * 2 + 1], 0);
+    const out = catmull(c);
     const n = out.length / 3;
     const pts = new Float32Array(out);
     for (let i = 0; i < n; i++) pts[i * 3 + 2] = land.rawHeight(pts[i * 3], pts[i * 3 + 1], w);
@@ -241,8 +247,37 @@ export type Ground = {
   ground1: Uint8Array;
 };
 
+/**
+ * The land at (x, z) with the roads laid into it, before the river cuts its bed (river.ts reads this
+ * too, to find where it can run). Leaves the region weights in `w` (and the edge in `land.edge`) and
+ * the nearest road's distance and height in `rd`.
+ */
+export function groundAt(
+  land: Land,
+  roads: RoadIndex,
+  x: number,
+  z: number,
+  w: Float32Array,
+  rd: Float32Array,
+) {
+  let h = land.rawHeight(x, z, w);
+  roads.near(x, z, rd);
+  if (rd[0] < ROAD_REACH) {
+    const n = land.noise;
+    h = lerp(h, rd[1] + 0.15 * n.n2(x / 3, z / 3), smooth(10, 3.5, rd[0]));
+  }
+  return h;
+}
+
 /** Rows [j0, j1) of the ground, normals left for groundNormals(). Rows are independent, so workers split them. */
-export function groundRows(land: Land, roads: RoadIndex, j0: number, j1: number): Ground {
+export function groundRows(
+  land: Land,
+  roads: RoadIndex,
+  j0: number,
+  j1: number,
+  /** cuts the river's bed and banks into the land (river.ts) */
+  carve: (x: number, z: number, h: number) => number,
+): Ground {
   const rows = j1 - j0;
   const height = new Float32Array(SIZE * rows);
   const ground0 = new Uint8Array(SIZE * rows * 4);
@@ -256,13 +291,11 @@ export function groundRows(land: Land, roads: RoadIndex, j0: number, j1: number)
     for (let i = 0; i < SIZE; i++) {
       const x = i - HALF,
         k = (j - j0) * SIZE + i;
-      let h = land.rawHeight(x, z, w);
+      const h = carve(x, z, groundAt(land, roads, x, z, w, rd));
       const edge = land.edge;
-      roads.near(x, z, rd);
       let road = 0;
       if (rd[0] < ROAD_REACH) {
         const wob = 1.2 * n.n2(x / 9, z / 9);
-        h = lerp(h, rd[1] + 0.15 * n.n2(x / 3, z / 3), smooth(10, 3.5, rd[0]));
         road = smooth(3.6 + wob, 2 + wob, rd[0]);
       }
       height[k] = h;

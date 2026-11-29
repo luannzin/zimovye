@@ -48,12 +48,23 @@ export async function openLobby(
   secret: string,
   me: Profile,
   onChange: (people: Map<string, Remote>) => void,
+  /** someone broke through the ice at (x, z), a hole `r` across */
+  onHole: (x: number, z: number, r: number) => void,
 ) {
   const room = joinRoom({ appId: APP_ID, password: secret }, await roomName(secret));
   const people = new Map<string, Remote>();
   const hello = room.makeAction<Profile>("hello");
   // binary payloads arrive as a Uint8Array (trystero 0.27), never as an ArrayBuffer
   const pose = room.makeAction<Uint8Array>("pose");
+  // a break in the ice: rare, so everyone's holes are the same holes
+  const hole = room.makeAction<Uint8Array>("hole");
+  hole.onMessage((buf, { peerId }) => {
+    if (!people.has(peerId) || !(buf instanceof Uint8Array) || buf.byteLength !== 12) return;
+    const f = new Float32Array(buf.slice().buffer);
+    if (!f.every(Number.isFinite) || Math.abs(f[0]) > 1024 || Math.abs(f[1]) > 1024 || f[2] <= 0 || f[2] > 4)
+      return;
+    onHole(f[0], f[1], f[2]);
+  });
 
   room.onPeerJoin(({ peerId }) => void hello.send(me, { target: peerId }));
   room.onPeerLeave(({ peerId }) => {
@@ -94,6 +105,10 @@ export async function openLobby(
       out[3] = yaw;
       out[4] = lantern ? 1 : 0;
       void pose.send(outBytes.slice());
+    },
+    /** Tells everyone the ice broke under you at (x, z), a hole `r` across. */
+    broke(x: number, z: number, r: number) {
+      if (people.size) void hole.send(new Uint8Array(new Float32Array([x, z, r]).buffer));
     },
     /** Tells everyone who you are again (a new name, or a change of clothes). */
     rename(p: Profile) {

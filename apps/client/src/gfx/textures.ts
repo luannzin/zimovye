@@ -1,6 +1,19 @@
 // Every texture is made here at load: the ground data from the world build, one tileable detail
 // noise that every material samples at several scales, and a foliage atlas drawn on a canvas.
-import { prevailing, rng, SIZE, WEAR, WELL, WELL_N, type World } from "@zimovye/world";
+import {
+  HALF,
+  LEVEL,
+  prevailing,
+  RiverIndex,
+  riverField,
+  riverTangent,
+  rng,
+  SIZE,
+  WEAR,
+  WELL,
+  WELL_N,
+  type World,
+} from "@zimovye/world";
 import * as THREE from "three/webgpu";
 
 /** Tree wells per row of the wells' data texture. */
@@ -43,6 +56,41 @@ export function groundTextures(w: World) {
   const wd = new Float32Array(WELL_ROW * rows * 4);
   wd.set(w.wells.wells);
   const wells = nearest(new THREE.DataTexture(wd, WELL_ROW, rows, THREE.RGBAFormat, THREE.FloatType));
+  // the water (world: river.ts): its level, 4 m a texel (half floats, so it filters everywhere;
+  // -1000 where it's dry), and its ice, a metre a texel: thickness (R, 2.55 m at 1) and gas frozen
+  // in (G)
+  const lv = new Uint16Array(w.water.level.length);
+  for (let i = 0; i < lv.length; i++) lv[i] = THREE.DataUtils.toHalfFloat(w.water.level[i]);
+  const level = new THREE.DataTexture(lv, LEVEL, LEVEL, THREE.RedFormat, THREE.HalfFloatType);
+  level.magFilter = level.minFilter = THREE.LinearFilter;
+  level.needsUpdate = true;
+  const ice = new THREE.DataTexture(w.water.ice, SIZE, SIZE, THREE.RGFormat, THREE.UnsignedByteType);
+  ice.magFilter = THREE.LinearFilter;
+  ice.minFilter = THREE.LinearMipmapLinearFilter;
+  ice.generateMipmaps = true;
+  ice.needsUpdate = true;
+  // the river's current, 4 m a texel, m/s along x and z (fastest down its line, slack at the edges)
+  const fl = new Uint16Array(LEVEL * LEVEL * 2);
+  {
+    const R = w.river,
+      idx = new RiverIndex(R),
+      q = new Float32Array(3),
+      t = new Float32Array(2);
+    for (let j = 0; j < LEVEL; j++)
+      for (let i = 0; i < LEVEL; i++) {
+        idx.near(i * 4 + 2 - HALF, j * 4 + 2 - HALF, q);
+        if (q[0] === Infinity) continue;
+        const hw = riverField(R, q[1], 3);
+        if (q[0] > hw + 3) continue;
+        riverTangent(R, q[1], t);
+        const sp = riverField(R, q[1], 5) * Math.max(0.1, 1 - (q[0] / Math.max(hw, 0.5)) ** 2);
+        fl[(j * LEVEL + i) * 2] = THREE.DataUtils.toHalfFloat(t[0] * sp);
+        fl[(j * LEVEL + i) * 2 + 1] = THREE.DataUtils.toHalfFloat(t[1] * sp);
+      }
+  }
+  const flow = new THREE.DataTexture(fl, LEVEL, LEVEL, THREE.RGFormat, THREE.HalfFloatType);
+  flow.magFilter = flow.minFilter = THREE.LinearFilter;
+  flow.needsUpdate = true;
   return {
     height,
     ground0: rgba(w.ground.ground0),
@@ -51,6 +99,10 @@ export function groundTextures(w: World) {
     drift,
     wellGrid,
     wells,
+    level,
+    ice,
+    flow,
+    rime: rimeTexture(w),
     /** the prevailing wind, downwind (x, z): the snow's ripples lie across it */
     wind: prevailing(w.seed),
     canopy: canopyTexture(w),
@@ -59,6 +111,55 @@ export function groundTextures(w: World) {
 }
 
 export type GroundTex = ReturnType<typeof groundTextures>;
+
+/**
+ * Hoarfrost, 512 x 512 (4 m a texel): open water in the cold breathes a steam that freezes on
+ * everything downwind of it, so the trees and the grass along a lead or a rapid go white with it,
+ * thickest on the lee side (and the line of white trees marks open water from far off). The share
+ * of open water near each texel, spread 30 m and pushed 20 m down the prevailing wind.
+ */
+function rimeTexture(w: World) {
+  const N = 512,
+    k = SIZE / N;
+  const open = new Float32Array(N * N);
+  const I = w.water.ice,
+    L = w.water.level,
+    H = w.ground.height;
+  for (let j = 0; j < SIZE; j += 2)
+    for (let i = 0; i < SIZE; i += 2) {
+      const t = j * SIZE + i;
+      if (I[t * 2] !== 0 || L[(j >> 2) * LEVEL + (i >> 2)] <= H[t] + 0.05) continue;
+      open[Math.floor(j / k) * N + Math.floor(i / k)] += 1 / ((k / 2) * (k / 2));
+    }
+  // a blur pushed downwind: each texel gathers from upwind of it
+  const [wx, wz] = prevailing(w.seed);
+  const R = 7,
+    shift = 5;
+  const out = new Uint8Array(N * N);
+  const tmp = new Float32Array(N * N);
+  for (let pass = 0; pass < 2; pass++) {
+    const src = pass === 0 ? open : tmp,
+      dst = pass === 0 ? tmp : open;
+    for (let z = 0; z < N; z++)
+      for (let x = 0; x < N; x++) {
+        let s = 0,
+          c = 0;
+        for (let d = -R; d <= R; d++) {
+          const sx = pass === 0 ? x + d - Math.round(wx * shift * 0.5) : x - Math.round(wx * shift * 0.5),
+            sz = pass === 0 ? z - Math.round(wz * shift * 0.5) : z + d - Math.round(wz * shift * 0.5);
+          if (sx < 0 || sz < 0 || sx >= N || sz >= N) continue;
+          s += src[sz * N + sx];
+          c++;
+        }
+        dst[z * N + x] = c ? s / c : 0;
+      }
+  }
+  for (let i = 0; i < N * N; i++) out[i] = Math.round(255 * (1 - Math.exp(-open[i] * 9)));
+  const t = new THREE.DataTexture(out, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 
 /**
  * How much canopy is overhead, 512 x 512 (4 m a texel): each oak and pine's crown splatted as a
