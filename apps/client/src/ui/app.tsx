@@ -1,9 +1,21 @@
 // Intro, menu and HUD over the running world (DESIGN.md). The intro (intro.tsx) is a studio card and
-// the title over the land being raised (gfx/survey.ts), cut onto the world when it's built; the menu is a few words in the
-// bottom-left over the live shot of you standing in the world; the HUD says nothing until it
-// matters, then says it at a glance from a corner: status top-left, the party top-right, the
-// minimap and the feed bottom-left, the place you've entered in the middle for a moment.
-import { Droplet, Flame, Footprints, Heart, Radiation, Snowflake, Utensils } from "lucide-react";
+// the title over the land being raised (gfx/survey.ts), cut onto the world when it's built; the menu
+// is a few words in the bottom-left over the live shot of you standing in the world; the HUD says
+// nothing until it matters, then says it at a glance from an edge: status top-left, what's in hand
+// and your roubles top-right, the radar and the feed bottom-left, what the keys do bottom-right, the
+// subtitles bottom-middle (the HUD's pieces: hud.tsx; the map screen: worldmap.tsx).
+import {
+  Droplet,
+  Flame,
+  Footprints,
+  Heart,
+  House,
+  MapPin,
+  Radiation,
+  Snowflake,
+  Target,
+  Utensils,
+} from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -21,12 +33,25 @@ import {
   type Video,
   withPreset,
 } from "../video";
+import {
+  Actions,
+  Badge,
+  Gear,
+  Hint,
+  Pickups,
+  shadow,
+  Talk,
+  Tip,
+  useFrame,
+  useTick,
+  VOICES,
+  Wheel,
+} from "./hud";
 import { Intro } from "./intro";
 import { Inventory } from "./inventory";
 import { Wordmark } from "./mark";
 import { type Person, ui, useUI, type Vitals } from "./store";
-
-const shadow = "[text-shadow:0_1px_8px_rgb(0_0_0/0.85)]";
+import { Initials, MapScreen } from "./worldmap";
 
 export function App() {
   const s = useUI();
@@ -37,8 +62,9 @@ export function App() {
       {(s.phase === "menu" || s.phase === "entering") && intro !== "on" && (
         <Menu leaving={s.phase === "entering"} />
       )}
-      {s.phase === "playing" && !s.invOpen && <Hud />}
-      {s.phase === "playing" && s.mapOpen && !s.invOpen && <WorldMap />}
+      {s.phase === "playing" && !s.invOpen && !s.mapOpen && <Hud />}
+      {s.phase === "playing" && s.mapOpen && !s.invOpen && <MapScreen />}
+      {s.phase === "playing" && s.wheel && !s.invOpen && !s.mapOpen && <Wheel />}
       {s.phase === "playing" && s.invOpen && <Inventory />}
       {intro !== "off" && (
         <Intro
@@ -528,35 +554,10 @@ function Party({ people, align = "start" }: { people: Person[]; align?: "start" 
   );
 }
 
-/** Re-renders every `ms`, for views of `ui.live` that don't need the display's full rate. */
-function useTick(ms: number) {
-  const [, set] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => set((n) => n + 1), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-}
-
-/** Runs `f` every animation frame while mounted. */
-function useFrame(f: () => void) {
-  const ref = useRef(f);
-  ref.current = f;
-  useEffect(() => {
-    let id = 0;
-    const loop = () => {
-      ref.current();
-      id = requestAnimationFrame(loop);
-    };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, []);
-}
-
 function Hud() {
   const s = useUI();
   // everything speaks up for a few seconds on entering, then only what has something to say
   const [peek, setPeek] = useState(true);
-  const [hint, setHint] = useState(true);
   const [quiet, setQuiet] = useState(false);
   const count = s.party.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-runs on purpose when the party changes size
@@ -566,18 +567,15 @@ function Hud() {
     return () => clearTimeout(a);
   }, [count]);
   useEffect(() => {
-    const a = setTimeout(() => setPeek(false), 4000),
-      b = setTimeout(() => setHint(false), 7000);
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-    };
+    const a = setTimeout(() => setPeek(false), 4000);
+    return () => clearTimeout(a);
   }, []);
   // (the cold's frost over the view is drawn by the lens: gfx/post.ts)
   return (
     <div className="pointer-events-none fixed inset-0">
       <Status v={s.vitals} peek={peek} />
-      <div className="absolute top-5 right-6 flex flex-col items-end gap-3">
+      <div className="absolute top-5 right-7 flex flex-col items-end gap-4">
+        <Gear />
         {count > 1 && (
           <div className={`transition-opacity duration-700 ${quiet ? "opacity-60" : "opacity-100"}`}>
             <Party people={s.party} align="end" />
@@ -595,31 +593,19 @@ function Hud() {
         {s.area ? `${s.area.name}, ${s.area.ru}` : ""}
       </p>
       {s.area && <AreaName key={s.area.key} name={s.area.name} ru={s.area.ru} />}
-      <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-8 lg:px-[300px]">
-        {s.line && <Line key={s.line.key} who={s.line.who} ru={s.line.ru} text={s.line.text} />}
+      <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-9 lg:px-[300px]">
         {s.box && <Box box={s.box} pictures={s.pictures} />}
-        {s.prompt && !s.box && <Prompt {...s.prompt} />}
+        {s.line && <Line key={s.line.key} who={s.line.who} voice={s.line.voice} text={s.line.text} />}
       </div>
       <div className="absolute bottom-6 left-6 flex flex-col items-start gap-2.5">
         <Feed />
         <Minimap />
       </div>
-      <p
-        className={`absolute right-6 bottom-6 m-0 flex items-center gap-3 text-frost-soft text-sm transition-opacity duration-700 ${shadow} ${hint ? "opacity-100" : "opacity-0"}`}
-      >
-        <span className="flex items-center gap-1.5">
-          <Kbd>E</Kbd> use
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Kbd>Tab</Kbd> kit
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Kbd>M</Kbd> map
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Kbd>Esc</Kbd> menu
-        </span>
-      </p>
+      <Tip />
+      <Talk />
+      <Hint />
+      <Pickups />
+      <Actions />
     </div>
   );
 }
@@ -683,7 +669,11 @@ const METERS: {
   },
 ];
 
-/** Four thin bars top-left, each shown while it isn't at rest (GTA VI's status meters). */
+/**
+ * The status bars top-left (GTA VI's): an icon on a disc of the meter's colour, a full bar of it, and
+ * a notch where it turns dangerous; each shown while it isn't at rest. A meter running low pulses;
+ * a falling one leaves a pale trail behind it for a moment, so a loss is seen as it happens.
+ */
 function Status({ v, peek }: { v: Vitals; peek: boolean }) {
   return (
     <ul className="absolute top-5 left-6 m-0 flex list-none flex-col gap-2 p-0" aria-label="Status">
@@ -700,17 +690,26 @@ function Status({ v, peek }: { v: Vitals; peek: boolean }) {
             aria-hidden={!on}
           >
             <span
-              className={`grid size-6 place-items-center rounded-full border border-rule bg-glass text-frost backdrop-blur-sm ${low ? "hud-alarm" : ""}`}
+              className={`grid size-[22px] place-items-center rounded-full text-soot ring-1 ring-black/40 ${m.bar} ${low ? "hud-alarm" : ""}`}
             >
-              {freezing ? <Snowflake className="size-3" /> : m.icon}
+              {freezing ? <Snowflake className="size-3" strokeWidth={2.4} /> : m.icon}
             </span>
             <span className="sr-only">
               {m.label} {Math.round(x * 100)}%{freezing ? ", freezing" : ""}
             </span>
-            <span className={`relative block h-1 w-40 overflow-hidden rounded-full ${m.track}`}>
+            <span className={`relative block h-[7px] w-40 overflow-hidden rounded-[2px] ${m.track}`}>
+              {/* the trail: the last value, catching up a moment later */}
               <i
-                className={`absolute inset-y-0 left-0 block w-full origin-left rounded-full transition-[transform,background-color] duration-700 ease-out ${freezing ? "bg-frost" : m.bar}`}
+                className="absolute inset-y-0 left-0 block w-full origin-left bg-frost/60 transition-transform delay-300 duration-1000 ease-out"
                 style={{ transform: `scaleX(${x})` }}
+              />
+              <i
+                className={`absolute inset-y-0 left-0 block w-full origin-left transition-[transform,background-color] duration-300 ease-out ${freezing ? "bg-frost" : m.bar}`}
+                style={{ transform: `scaleX(${x})` }}
+              />
+              <i
+                className="absolute inset-y-0 block w-0.5 bg-soot/70"
+                style={{ left: m.key === "rad" ? "70%" : "25%" }}
               />
             </span>
           </li>
@@ -766,19 +765,40 @@ function place(u: number, v: number, inset: number) {
 }
 
 /**
- * The minimap: frosted glass, the district turning with you, north on the rim, the others as their
- * colours, the Column in ember with the distance to it.
+ * The radar (GTA VI's): frosted glass, the district turning with you, north on the rim; home, where
+ * you're headed and your marker as pins held to the rim when they're off it, the party as their
+ * initials, and the things lying about near you as their badges; the distance to where you're headed
+ * at the top.
  */
 function Minimap() {
-  const { mapImage, party } = useUI();
+  const { mapImage, party, lying, objective } = useUI();
   useTick(100);
   const sheet = useRef<HTMLDivElement>(null),
     north = useRef<HTMLSpanElement>(null),
     goal = useRef<HTMLSpanElement>(null),
+    home = useRef<HTMLSpanElement>(null),
+    mark = useRef<HTMLSpanElement>(null),
     dist = useRef<HTMLSpanElement>(null),
-    dots = useRef(new Map<string, HTMLSpanElement>());
+    dots = useRef(new Map<string, HTMLSpanElement>()),
+    things = useRef(new Map<number, HTMLSpanElement>());
   useFrame(() => {
-    const { me, others, goal: g } = ui.live;
+    const { me, others, goal: g, home: h, marker: m } = ui.live;
+    if (home.current) {
+      const [x, y] = place(h.u, h.v, 12);
+      home.current.style.transform = `translate(${x}px, ${y}px)`;
+    }
+    if (mark.current) {
+      const [x, y] = place(m.u, m.v, 12);
+      mark.current.style.transform = `translate(${x}px, ${y}px)`;
+      mark.current.style.opacity = m.on ? "1" : "0";
+    }
+    for (const l of lying) {
+      const el = things.current.get(l.i);
+      if (!el) continue;
+      const [x, y, out] = place(l.u, l.v, 0);
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      el.style.opacity = out ? "0" : "1";
+    }
     if (sheet.current)
       sheet.current.style.transform = `translate(${CX}px, ${CY}px) rotate(${-me.heading}rad) translate(${-me.u * WORLD}px, ${-me.v * WORLD}px)`;
     if (north.current) {
@@ -801,11 +821,13 @@ function Minimap() {
     for (const o of others) {
       const el = dots.current.get(o.id);
       if (!el) continue;
-      const [x, y] = place(o.u, o.v, 8);
+      const [x, y] = place(o.u, o.v, 12);
       el.style.transform = `translate(${x}px, ${y}px)`;
     }
   });
   const seeds = new Map(party.map((p) => [p.id, p.seed]));
+  const pin =
+    "absolute top-0 left-0 -mt-[11px] -ml-[11px] grid size-[22px] place-items-center rounded-full text-soot ring-2 ring-soot/60";
   return (
     <div
       className="relative overflow-hidden rounded-xl border border-rule bg-glass shadow-[0_6px_30px_rgb(0_0_0/0.35)] backdrop-blur-sm"
@@ -821,6 +843,24 @@ function Minimap() {
           <img src={mapImage} alt="" className="block size-full" />
         </div>
       )}
+      {lying.map((l) => (
+        <span
+          key={l.i}
+          ref={(el) => {
+            if (el) things.current.set(l.i, el);
+            else things.current.delete(l.i);
+          }}
+          className="absolute top-0 left-0 -mt-[9px] -ml-[9px] opacity-0"
+        >
+          <Badge kind={l.kind} size={18} />
+        </span>
+      ))}
+      <span ref={home} className={pin} style={{ background: "#ff7ab6" }}>
+        <House className="size-3" strokeWidth={2.4} />
+      </span>
+      <span ref={mark} className={`${pin} opacity-0`} style={{ background: "#c4a7ff" }}>
+        <MapPin className="size-3" strokeWidth={2.4} />
+      </span>
       {ui.live.others.map((o) => (
         <span
           key={o.id}
@@ -828,14 +868,14 @@ function Minimap() {
             if (el) dots.current.set(o.id, el);
             else dots.current.delete(o.id);
           }}
-          className="absolute top-0 left-0 -mt-1.5 -ml-1.5 block size-3 rounded-full ring-2 ring-black/50"
-          style={{ background: partyColor(seeds.get(o.id) ?? o.seed) }}
-        />
+          className="absolute top-0 left-0 -mt-[11px] -ml-[11px]"
+        >
+          <Initials name={o.name} color={partyColor(seeds.get(o.id) ?? o.seed)} size={22} />
+        </span>
       ))}
-      <span
-        ref={goal}
-        className="absolute top-0 left-0 -mt-1.5 -ml-1.5 block size-3 rotate-45 bg-ember shadow-[0_0_10px_rgb(255_122_47/0.9)] ring-1 ring-black/40"
-      />
+      <span ref={goal} className={`${pin} ${objective ? "" : "opacity-0"}`} style={{ background: "#ffb347" }}>
+        <Target className="size-3" strokeWidth={2.4} />
+      </span>
       <span
         ref={north}
         className="absolute top-0 left-0 -mt-2.5 -ml-2.5 grid size-5 place-items-center rounded-full bg-soot/80 font-display font-semibold text-[10px] text-frost"
@@ -851,105 +891,11 @@ function Minimap() {
       >
         <path d="M0 -7 L6 6 L0 3 L-6 6 Z" fill="#e9eef2" stroke="#0b0d10" strokeWidth="1.2" />
       </svg>
-      <span className="absolute top-2 left-2.5 flex items-center gap-1.5 rounded-sm bg-soot/55 px-1.5 py-0.5 font-display text-[11px] text-frost tabular-nums tracking-wide">
-        <i className="block size-1.5 rotate-45 bg-ember" />
+      <span className="absolute top-2 left-2.5 flex items-center gap-1.5 rounded-sm bg-soot/60 px-1.5 py-0.5 font-display font-semibold text-[12px] text-frost tabular-nums tracking-wide">
+        <i className="block size-1.5 rotate-45 bg-amber" />
         <span ref={dist} />
       </span>
     </div>
-  );
-}
-
-/** The map, on Tab: the district from above, place names, everyone's marks. */
-function WorldMap() {
-  const s = useUI();
-  useTick(66);
-  const { me, others } = ui.live;
-  const seeds = new Map(s.party.map((p) => [p.id, p.seed]));
-  return (
-    <section
-      aria-label="Map"
-      className="pointer-events-none fixed inset-0 grid place-items-center bg-soot/65 backdrop-blur-sm transition-opacity duration-200 starting:opacity-0"
-    >
-      <div className="relative aspect-square w-[min(84vh,84vw)] overflow-hidden rounded-xl border border-rule shadow-[0_8px_48px_rgb(0_0_0/0.6)]">
-        {s.mapImage && <img src={s.mapImage} alt="" className="absolute inset-0 size-full" />}
-        {s.mapLabels.map((l) => (
-          <span
-            key={l.name}
-            className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-display font-semibold text-[11px] text-soot/80 uppercase tracking-[0.16em] sm:text-sm"
-            style={{ left: `${l.u * 100}%`, top: `${l.v * 100}%` }}
-          >
-            {l.name}
-          </span>
-        ))}
-        {others.map((m) => (
-          <span
-            key={m.id}
-            className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
-            style={{ left: `${m.u * 100}%`, top: `${m.v * 100}%` }}
-          >
-            <Dot seed={seeds.get(m.id) ?? m.seed} size={12} />
-            <span className={`whitespace-nowrap font-display text-frost text-xs ${shadow}`}>
-              {m.name || "Survivor"}
-            </span>
-          </span>
-        ))}
-        <svg
-          viewBox="-8 -8 16 16"
-          aria-hidden="true"
-          className="absolute size-5 -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_1px_4px_rgb(0_0_0/0.8)]"
-          style={{ left: `${me.u * 100}%`, top: `${me.v * 100}%`, rotate: `${me.heading}rad` }}
-        >
-          <path d="M0 -7 L5 6 L0 3 L-5 6 Z" fill="#e9eef2" stroke="#0b0d10" strokeWidth="1.2" />
-        </svg>
-      </div>
-      <ul className="sr-only">
-        <li>You</li>
-        {others.map((m) => (
-          <li key={m.id}>{m.name || "Survivor"}</li>
-        ))}
-      </ul>
-      <p
-        className={`absolute right-6 bottom-6 m-0 flex items-center gap-2 text-frost-soft text-sm ${shadow}`}
-      >
-        <Kbd>Tab</Kbd> close map
-      </p>
-    </section>
-  );
-}
-
-/** What E does here: the key and the verb; a held search fills a ring round the key. */
-function Prompt({ verb, hold, off }: { verb: string; hold: number; off?: boolean }) {
-  return (
-    <p
-      className={`m-0 flex items-center gap-2.5 font-display text-frost text-sm uppercase tracking-wide ${shadow} ${off ? "opacity-55" : ""}`}
-    >
-      {!off && (
-        <span className="relative grid place-items-center">
-          <Kbd>E</Kbd>
-          {hold > 0 && (
-            <svg
-              className="-inset-1.5 pointer-events-none absolute size-[calc(100%+12px)]"
-              viewBox="0 0 36 36"
-              aria-hidden
-            >
-              <circle cx="18" cy="18" r="16" fill="none" stroke="rgb(233 238 242 / 0.2)" strokeWidth="2" />
-              <circle
-                cx="18"
-                cy="18"
-                r="16"
-                fill="none"
-                stroke="var(--color-frost)"
-                strokeWidth="2"
-                strokeDasharray={`${hold * 100.5} 100.5`}
-                transform="rotate(-90 18 18)"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
-        </span>
-      )}
-      {verb}
-    </p>
   );
 }
 
@@ -1002,32 +948,19 @@ function Box({
       ) : (
         <p className="m-0 text-frost-soft text-sm">Nothing left worth taking.</p>
       )}
-      <footer className="mt-3 flex items-center gap-4 text-frost-soft text-xs">
-        {box.items.length > 0 && (
-          <span className="flex items-center gap-1.5">
-            <Kbd>E</Kbd> Take everything that fits
-          </span>
-        )}
-        <span className="flex items-center gap-1.5">
-          <Kbd>Q</Kbd> Leave it
-        </span>
-      </footer>
     </section>
   );
 }
 
-/** A line said: who says it (nobody, for what you see), and the words. */
-function Line({ who, ru, text }: { who: string; ru: string; text: string }) {
+/** A line said (GTA VI's subtitles): who says it in their own colour (nobody, for what you see), and the words. */
+function Line({ who, voice, text }: { who: string; voice: string; text: string }) {
   return (
     <p
-      className={`hud-line m-0 max-w-[min(680px,100%)] text-center text-[17px] leading-snug ${shadow} ${who ? "text-frost" : "text-frost-soft italic"}`}
+      className={`hud-line m-0 max-w-[min(760px,100%)] text-balance text-center font-medium text-[19px] leading-snug [text-shadow:0_1px_3px_rgb(0_0_0/0.95),0_0_14px_rgb(0_0_0/0.7)] ${who ? "text-frost" : "text-frost-soft italic"}`}
     >
       {who && (
-        <span
-          className="mr-2 font-display font-semibold text-amber text-sm uppercase tracking-[0.08em]"
-          title={ru}
-        >
-          {who}
+        <span className="mr-1.5 font-semibold" style={{ color: VOICES[voice] ?? "var(--color-amber)" }}>
+          {who}:
         </span>
       )}
       {text}

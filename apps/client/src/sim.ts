@@ -3,7 +3,7 @@
 // network: the host runs `step` and `act` (session.ts), every player keeps a copy of the `State`,
 // and a save is the state as JSON. What a place holds is rolled from the seed, so the state only
 // says what was taken from it.
-import { hash2 } from "@zimovye/world";
+import { hash2, LOOT_KINDS, lootKind } from "@zimovye/world";
 import { KIND, TONES } from "./gear";
 
 /** Seconds of play in a day (docs/GAME.md: about 48 minutes). */
@@ -56,7 +56,11 @@ export function fresh(seed: number): State {
 
 // --- what a place holds ------------------------------------------------------------------------------
 
-export type Found = { kind: string; tone: number };
+/** A thing found: a kind of kit (gear.ts) or of loot (world: loot.ts), its dye, how many (notes, cartridges). */
+export type Found = { kind: string; tone: number; n?: number };
+/** Anything that can be found: kit, or loot that isn't kit (money, cartridges, papers). */
+const FINDABLE = (k: unknown): k is string =>
+  typeof k === "string" && (KIND.has(k) || (LOOT_KINDS as readonly string[]).includes(k));
 /** What each kind of place can hold: how many things, and what, weighted. */
 const TABLES: Record<string, { n: [number, number]; from: [string, number][] }> = {
   izba: {
@@ -95,7 +99,10 @@ const TABLES: Record<string, { n: [number, number]; from: [string, number][] }> 
   },
 };
 
-/** What the place `box` held before anyone searched it (ids: `izba:3`, `shed:12`, `car:20`, `aid`). */
+/**
+ * What the place `box` held before anyone searched it (ids: `izba:3`, `shed:12`, `car:20`, `aid`, and
+ * `loot:7`, the 7th thing lying about: world/loot.ts).
+ */
 export function contents(seed: number, box: string): Found[] {
   if (box === "aid")
     return [
@@ -103,6 +110,7 @@ export function contents(seed: number, box: string): Found[] {
       { kind: "item_bandage", tone: 0 },
     ];
   const m = /^([a-z]+):(\d{1,4})$/.exec(box);
+  if (m?.[1] === "loot") return [{ ...lootKind(seed, Number(m[2])), tone: 0 }];
   const t = m && TABLES[m[1]];
   if (!m || !t) return [];
   const k = Number(m[2]),
@@ -141,8 +149,8 @@ export type Intent =
   | { t: "take"; box: string; i: number }
   | { t: "give"; kind: string }
   | { t: "talk"; who: Who };
-/** The host's answer to the one who asked: a thing to put in the pack, or one handed back. */
-export type Reply = { t: "got"; kind: string; tone: number } | { t: "back"; kind: string } | null;
+/** The host's answer to the one who asked: a thing found (`n` of it), or one handed back. */
+export type Reply = { t: "got"; kind: string; tone: number; n?: number } | { t: "back"; kind: string } | null;
 
 /** An intent off the network, or null when it isn't one. */
 export function intent(x: unknown): Intent | null {
@@ -159,10 +167,19 @@ export function intent(x: unknown): Intent | null {
 /** A reply off the network, or null when it isn't one. */
 export function reply(x: unknown): Reply {
   const o = x as Record<string, unknown>;
-  if (!o || typeof o.kind !== "string" || !KIND.has(o.kind)) return null;
-  if (o.t === "back") return { t: "back", kind: o.kind };
-  if (o.t === "got" && Number.isInteger(o.tone) && (o.tone as number) >= 0 && (o.tone as number) < 8)
-    return { t: "got", kind: o.kind, tone: o.tone as number };
+  if (!o || !FINDABLE(o.kind)) return null;
+  if (o.t === "back" && KIND.has(o.kind)) return { t: "back", kind: o.kind };
+  const n = o.n === undefined ? 1 : o.n;
+  if (
+    o.t === "got" &&
+    Number.isInteger(o.tone) &&
+    (o.tone as number) >= 0 &&
+    (o.tone as number) < 8 &&
+    Number.isInteger(n) &&
+    (n as number) >= 1 &&
+    (n as number) <= 1000
+  )
+    return { t: "got", kind: o.kind, tone: o.tone as number, n: n as number };
   return null;
 }
 
@@ -255,6 +272,81 @@ export function say(s: State, who: Who, pid: string): string[] {
     "Four of us left in Zarechye, counting Ilya. And you. I write it down every evening.",
     "Search the houses. Their people won't be needing any of it.",
   ];
+}
+
+/** Something to ask a villager: what the option says, and what's said back (none: goodbye). */
+export type Topic = { label: string; lines: string[] };
+
+/** What `who` can be asked now, by player `pid`; the last is always goodbye. */
+export function topics(s: State, who: Who, pid: string): Topic[] {
+  const out: Topic[] = [];
+  if (who === "nina")
+    out.push({ label: s.ilya === "dead" ? "Nina…" : "How is Ilya?", lines: say(s, who, pid) });
+  if (who === "pyotr") {
+    if (s.ilya === "sick")
+      out.push({
+        label: "Where would there be medicine?",
+        lines: say({ ...s, time: DAY / 2 }, who, pid),
+      });
+    out.push({ label: "How are things?", lines: say(s, who, pid).slice(0, 1) });
+    out.push({
+      label: "What's out there?",
+      lines: [
+        "Wolves, at night, in packs, and bolder every week.",
+        "And something bigger. Tracks by the ostrog like a bear's, but wider than any bear's.",
+      ],
+    });
+  }
+  if (who === "vera") {
+    out.push({ label: "How many are left?", lines: say(s, who, pid) });
+    out.push({
+      label: "What do you write in that book?",
+      lines: [
+        "Who's left, and who's gone. Somebody has to remember who lived here.",
+        "The district's people, all of them. Not just the ones the radio counted.",
+      ],
+    });
+  }
+  out.push({ label: "Goodbye", lines: [] });
+  return out;
+}
+
+/** What's written on a paper found lying about (`kind` letter or photo), the `i`th: the seed's. */
+export function paper(seed: number, i: number, kind: "letter" | "photo") {
+  const NAMES = [
+    "Galina",
+    "Anatoly",
+    "Lyuba",
+    "Semyon",
+    "Tamara",
+    "Viktor",
+    "Zoya",
+    "Grigory",
+    "Olga",
+    "Mikhail",
+  ];
+  const name = (k: number) => NAMES[Math.floor(hash2(i, k, seed) * NAMES.length)];
+  const pick = <T>(list: T[], k: number) => list[Math.floor(hash2(i, k, seed) * list.length)];
+  if (kind === "photo")
+    return pick(
+      [
+        `${name(1)} and ${name(2)} by a lake in summer. On the back: "Before the shift, the last good day."`,
+        `A class photograph outside the school. One face is circled in pencil: ${name(3)}.`,
+        `Miners at the head of Shaft No. 9, squinting into the sun. Someone has written the date: the week before.`,
+        `A wedding: ${name(4)}, laughing, snow in her hair. "We'll come back for you," on the back.`,
+      ],
+      5,
+    );
+  return pick(
+    [
+      `${name(1)}, they're taking the families from the other side of the river first. They say ours come tomorrow. — ${name(2)}`,
+      `To whoever finds this: the evacuation order came the day BEFORE the flash. Ask why. — ${name(3)}`,
+      `Mama, the soldiers turned the buses round at the checkpoint. We are walking back to Zarechye. — ${name(4)}`,
+      `${name(1)}, the clocks in the closed city stopped at 4:12. Ours stopped at 4:40. Think about that. — ${name(2)}`,
+      `List of families for the second convoy: ${name(1)}, ${name(3)}, ${name(4)}... (the rest is burnt)`,
+    ],
+    6,
+  );
 }
 
 /** What Ilya's door says. */

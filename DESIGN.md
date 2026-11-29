@@ -171,18 +171,25 @@ every tell is play.
 
 ## HUD: contextual, like GTA VI
 
-The rule from GTA VI: say nothing until it matters, then say it at a glance. Everything lives in
-the corners and fades out when it has nothing to say.
+The rule from GTA VI: say nothing until it matters, then say it at a glance. Everything lives at an
+edge and fades out when it has nothing to say; no buttons explain the basics (the tips do, once).
+The pieces are `apps/client/src/ui/hud.tsx`; the map screen `ui/worldmap.tsx`.
 
 | Where | What | When |
 |---|---|---|
-| Top left | Status: thin bars (health, stamina, warmth, radiation, food, water), each with its colour and a round icon | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
-| Bottom middle | What `E` does here (a ring fills round the key while a search is held), the place being searched (what's in it, `E` takes what fits, `Q` leaves), the line being said (the speaker in amber; what you see, not hear, in italic) | In reach of something; while searching; while someone speaks |
-| Bottom left | Minimap: a rounded rectangle of frosted glass, the district turning with you, north marked, you a white arrow, others their colour, the Column in ember with its distance | Always while playing |
-| Above the minimap | Notifications: someone joined, someone left, the lantern's on | Slide in, hold 4 s, leave |
-| Top right | The party: colour dot and name | In a lobby; settles to 60% after 4 s |
+| Top left | Status (GTA VI's bars): health, stamina, warmth, radiation, food, water, each an icon on a disc of its colour and a full bar of it with a notch where it turns dangerous; a loss leaves a pale trail for a moment | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
+| Top right | What's in your hand (its picture, LIT or OUT for the lantern), cartridges if you carry a rifle or have any, your roubles on a green wallet | Always while playing |
+| Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Letter`, with its badge | Slides in with an overshoot, holds 4 s, leaves |
+| Bottom right | What the keys do now (GTA VI's): each action and its key (a ring fills round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
+| Over a thing to pick up | Its key, its badge (each kind its icon and colour) and its name | In reach of it |
+| Left, a little below the top third | A conversation's options, threaded on a line, the chosen one on its `E` (the wheel or the arrows move it) | While talking |
+| Left, 40% down | A tip, once ever each: how to do what's at hand, the keys drawn as keys | The first time something can be done |
+| Bottom middle | The place being searched (what's in it), and the line being said: the speaker's name in their colour (Nina amber, Pyotr teal, Vera lilac), the words in bold white; what you see, not hear, in italic | While searching; while someone speaks |
+| Bottom left | Radar: frosted glass, the district turning with you, north on the rim; home (pink), where you're headed (amber) and your marker (lilac) as pins held to the rim, the party as their initials, the things lying about near you as their badges; the distance to where you're headed at the top | Always while playing |
+| Above the radar | Notifications: someone joined, someone left, the lantern's on | Slide in, hold 4 s, leave |
 | Middle, 40% down | Area reveal: the name in Oswald, the Russian under it, a thin rule | On crossing into a place |
-| Middle, over a veil | The map: the district from above, place names, everyone's marks | `M` (until maps are paper: docs/GAME.md) |
+| Over a blur | The item wheel (GTA VI's): in hand, and items (eaten, drunk, used), round a ring; the mouse leans to one, a card on the right shows what it does as bars | While `R` is held; let go to take it |
+| Full screen | Tabs across the top: Kit, Map, Journal (`Q` and `E` between them). The map: the district as a sheet in perspective, dragged, turned (right drag), tilted flat or 2.5D (`R`), zoomed; what's on it stands up off it facing you, each with a card on hover; double-click sets your marker. The journal: what's to be done, and the papers found | `M` (until maps are paper: docs/GAME.md) |
 | Top right, under the party | Frame rate, render scale, position | `H` |
 
 - **Glass, not boxes.** Panels are `glass` with a 1px `rule` border and 10px radius; text sits on
@@ -199,20 +206,24 @@ the corners and fades out when it has nothing to say.
 
 Look: mouse. Move: `W` `A` `S` `D` (a walker's pace, 1.9 m/s). Run: `Shift` (a runner's, 4.6 m/s; uses
 stamina). The paces are a body's, so the motion-captured legs never slide. Jump: `Space`. Lantern: `F` (warms you,
-slowly; lit to begin with; it has to be in a hand). Use: `E` (held to search), `Q` to leave a
-search. View: `V` (over the shoulder, where play starts, or first person). Kit: `Tab` or `I`. Map: `M`.
-Menu: `Esc`. Viewpoints: `1` to `9`. Stats: `H`.
+slowly; lit to begin with; it has to be in a hand). Use: `E` (held to search; talk, pick up), `Q`
+to leave a search or a conversation (the wheel or `↑` `↓` choose what to ask). Item wheel: hold `R`.
+View: `V` (over the shoulder, where play starts, or first person). Kit: `Tab` or `I`. Map and
+journal: `M`. Menu: `Esc`. Viewpoints: `1` to `9`. Stats: `H`.
 
 ## Kit
 
-The inventory (`Tab` or `I`) is the world too: the camera comes round in front of you and holds you in the
-left quarter, the lens softening what's behind; your kit is on the right over a soot veil, in the
-HUD's type, laid out after Misery's (refs: its paper doll and segmented meters). What's worn is a
-body: head, face and eyes at the top, the pack and what's slung either side of the coat, a hand
-either side of the gloves, a pocket at each hip, trousers and boots below. An empty slot shows the
-outline of what goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll
-the pack's grid, and under it three segmented meters: warmth, windproof, load (red and pulsing when
-over what you carry easily). Every name has its Russian under it.
+The inventory (`Tab` or `I`) is the world too, laid out like Resident Evil 4's case: the camera comes
+round in front of you and holds you in the right third, the lens softening what's behind; your kit
+is on the left over a soot veil, under the same tabs as the map screen (Kit, Map, Journal), in the
+HUD's type, after Misery's (refs: its paper doll and segmented meters). What's worn is a body: head,
+face and eyes at the top, the pack and what's slung either side of the coat, a hand either side of
+the gloves, a pocket at each hip, trousers and boots below. An empty slot shows the outline of what
+goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll the pack's grid,
+and the grid is the pack: its own cloth (a sack pale canvas, the rucksack khaki, the frame pack dark
+olive), a weave over it, the cells sewn in, the bag's shadow deep at the top, a leather rim round it
+with a running stitch. Under it three segmented meters: warmth, windproof, load (red and pulsing
+when over what you carry easily). Every name has its Russian under it.
 
 - **One hairline** runs from the slot under the pointer (or the slot what's in your hand would go
   to) to what it dresses on the body, a ring pulsing where it lands, and the camera moves there.

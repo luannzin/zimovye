@@ -45,6 +45,7 @@ import {
 } from "../gear";
 import { sound } from "./sound";
 import { ui, useUI, type Vitals } from "./store";
+import { Tabs } from "./worldmap";
 
 /** A cell of the pack, in pixels. */
 const CELL = 42;
@@ -533,7 +534,7 @@ export function Inventory() {
       {/* the body: drag to turn round it, scroll to come nearer, drop a thing on it to wear it */}
       <div
         data-drop="body"
-        className={`absolute inset-y-0 left-0 w-[34%] cursor-grab active:cursor-grabbing ${held && heldSlot ? "inv-body-hot" : ""}`}
+        className={`absolute inset-y-0 right-0 w-[34%] cursor-grab active:cursor-grabbing ${held && heldSlot ? "inv-body-hot" : ""}`}
         onPointerDown={(e) => {
           setMenu(null);
           if (held) {
@@ -563,10 +564,11 @@ export function Inventory() {
         )}
       </div>
 
-      <div className="inv-veil pointer-events-none absolute inset-y-0 right-0 w-[72%] bg-[linear-gradient(90deg,transparent,rgb(11_13_16/0.74)_22%,rgb(11_13_16/0.92))]" />
+      <div className="inv-veil pointer-events-none absolute inset-y-0 left-0 w-[72%] bg-[linear-gradient(270deg,transparent,rgb(11_13_16/0.74)_22%,rgb(11_13_16/0.92))]" />
       <Lead slot={leading} />
+      <Tabs at={0} />
 
-      <div className="inv-panel absolute inset-y-0 right-0 flex w-[min(860px,66vw)] flex-col gap-4 overflow-y-auto py-[clamp(16px,3.4vh,36px)] pr-[clamp(18px,3vw,48px)] pl-3">
+      <div className="inv-panel absolute top-[58px] bottom-0 left-0 flex w-[min(880px,66vw)] flex-col gap-4 overflow-y-auto py-[clamp(14px,3vh,30px)] pr-3 pl-[clamp(18px,3vw,48px)]">
         <header className="flex items-end gap-6 border-rule border-b pb-3">
           <Title en="Kit" ru="Снаряжение" big />
           <button
@@ -679,75 +681,83 @@ export function Inventory() {
               )}
             </div>
             {pack ? (
-              <div
-                ref={grid}
-                data-drop="pack"
-                className="inv-grid relative rounded-md border border-rule bg-soot/55"
-                style={{
-                  width: cols * CELL + 2,
-                  height: rows * CELL + 2,
-                  backgroundSize: `${CELL}px ${CELL}px`,
-                }}
-                onPointerDown={(e) => {
-                  if (held) onDown(e, () => dropOnCell(...cellAt(e.clientX, e.clientY)));
-                }}
-                onPointerLeave={() => setCell(null)}
-              >
-                {foot && (
-                  <i
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute block rounded-[3px] transition-[left,top] duration-75 ${foot.ok ? "bg-frost/14 ring-1 ring-frost/60" : foot.swap ? "bg-amber/12 ring-1 ring-amber/60" : "bg-health/14 ring-1 ring-health/60"}`}
-                    style={{
-                      left: foot.x * CELL + 1,
-                      top: foot.y * CELL + 1,
-                      width: foot.w * CELL,
-                      height: foot.h * CELL,
-                    }}
-                  />
-                )}
-                {kit.pack.map((p) => {
-                  const k = kindOf(p.item);
-                  const [w, h] = size(p);
-                  const from: From = { at: "pack", x: p.x, y: p.y, turned: p.turned };
-                  return (
-                    <button
-                      key={p.item.uid}
-                      type="button"
-                      aria-label={`${k.name}, ${w} by ${h}`}
-                      onPointerDown={(e) => {
-                        if (held) return;
-                        const r = e.currentTarget.getBoundingClientRect();
-                        const gx = Math.min(w - 1, Math.floor((e.clientX - r.left) / CELL)),
-                          gy = Math.min(h - 1, Math.floor((e.clientY - r.top) / CELL));
-                        onDown(e, () => {}, p.item, from, gx, gy);
+              // the pack's own cloth, its leather rim sewn round it (RE4's case: the grid is the bag)
+              <div className="inv-case" data-pack={kit.worn.back?.kind}>
+                <div
+                  ref={grid}
+                  data-drop="pack"
+                  className="inv-grid relative"
+                  style={{
+                    width: cols * CELL + 2,
+                    height: rows * CELL + 2,
+                    backgroundSize: `${CELL}px ${CELL}px, ${CELL}px ${CELL}px, auto, auto`,
+                  }}
+                  onPointerDown={(e) => {
+                    if (held) onDown(e, () => dropOnCell(...cellAt(e.clientX, e.clientY)));
+                  }}
+                  onPointerLeave={() => setCell(null)}
+                >
+                  {foot && (
+                    <i
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute block rounded-[3px] transition-[left,top] duration-75 ${foot.ok ? "bg-frost/14 ring-1 ring-frost/60" : foot.swap ? "bg-amber/12 ring-1 ring-amber/60" : "bg-health/14 ring-1 ring-health/60"}`}
+                      style={{
+                        left: foot.x * CELL + 1,
+                        top: foot.y * CELL + 1,
+                        width: foot.w * CELL,
+                        height: foot.h * CELL,
                       }}
-                      onContextMenu={(e) => {
-                        if (held) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setMenu({ item: p.item, from, x: e.clientX, y: e.clientY });
-                      }}
-                      onPointerEnter={() => hover(p.item, from, slotFor(kit, p.item))}
-                      onPointerLeave={() => hover(null)}
-                      className={`inv-item group absolute cursor-pointer rounded-[4px] border border-frost/10 bg-[radial-gradient(ellipse_at_40%_30%,rgb(233_238_242/0.07),transparent_70%)] outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-frost/[0.05] focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
-                      style={{ left: p.x * CELL + 1, top: p.y * CELL + 1, width: w * CELL, height: h * CELL }}
-                    >
-                      <Picture
-                        src={pic(s.pictures, p.item)}
-                        k={k}
-                        box={[w * CELL, h * CELL]}
-                        turned={p.turned}
-                        settle={settled?.uid === p.item.uid ? settled.n : 0}
-                      />
-                      {k.warmth ? (
-                        <Ticks
-                          value={k.warmth}
-                          className="absolute right-1 bottom-1 opacity-0 group-hover:opacity-100"
+                    />
+                  )}
+                  {kit.pack.map((p) => {
+                    const k = kindOf(p.item);
+                    const [w, h] = size(p);
+                    const from: From = { at: "pack", x: p.x, y: p.y, turned: p.turned };
+                    return (
+                      <button
+                        key={p.item.uid}
+                        type="button"
+                        aria-label={`${k.name}, ${w} by ${h}`}
+                        onPointerDown={(e) => {
+                          if (held) return;
+                          const r = e.currentTarget.getBoundingClientRect();
+                          const gx = Math.min(w - 1, Math.floor((e.clientX - r.left) / CELL)),
+                            gy = Math.min(h - 1, Math.floor((e.clientY - r.top) / CELL));
+                          onDown(e, () => {}, p.item, from, gx, gy);
+                        }}
+                        onContextMenu={(e) => {
+                          if (held) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setMenu({ item: p.item, from, x: e.clientX, y: e.clientY });
+                        }}
+                        onPointerEnter={() => hover(p.item, from, slotFor(kit, p.item))}
+                        onPointerLeave={() => hover(null)}
+                        className={`inv-item group absolute cursor-pointer rounded-[4px] border border-frost/10 bg-[radial-gradient(ellipse_at_40%_30%,rgb(233_238_242/0.07),transparent_70%)] outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-frost/[0.05] focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
+                        style={{
+                          left: p.x * CELL + 1,
+                          top: p.y * CELL + 1,
+                          width: w * CELL,
+                          height: h * CELL,
+                        }}
+                      >
+                        <Picture
+                          src={pic(s.pictures, p.item)}
+                          k={k}
+                          box={[w * CELL, h * CELL]}
+                          turned={p.turned}
+                          settle={settled?.uid === p.item.uid ? settled.n : 0}
                         />
-                      ) : null}
-                    </button>
-                  );
-                })}
+                        {k.warmth ? (
+                          <Ticks
+                            value={k.warmth}
+                            className="absolute right-1 bottom-1 opacity-0 group-hover:opacity-100"
+                          />
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               <p className="m-0 max-w-64 text-frost-muted text-sm">

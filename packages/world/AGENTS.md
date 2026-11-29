@@ -20,6 +20,7 @@ link's, `seedOf`), so every world is a district of its own. No DOM, no Three.js,
 | `src/village.ts` | Zarechye: houses, props, poles and wires, solid blocks, the fire (`fireSpot`) |
 | `src/ruins.ts` | The ostrog's stone blocks and towers, ruins, the graveyard |
 | `src/scatter.ts` | Trees, rocks and plants placed over the land |
+| `src/loot.ts` | What lies about to be picked up (`LOOT_KINDS`, `lootKind`, `placeLoot`): kind and count by seed and index, placed by ruins, roads, the village, the mine, the ostrog |
 | `src/noise.ts` | `rng`, `hash2`, noise and small math shared by everything |
 | `check.ts` | The contracts, run by `bun run check` |
 

@@ -16,7 +16,10 @@ import {
   iceAt,
   KINDS,
   Land,
+  LOOT,
+  LOOT_KINDS,
   layout,
+  lootKind,
   NREG,
   POLE,
   PROP,
@@ -144,6 +147,14 @@ function check(seed: number) {
     "every kind placed",
   );
   assert(SIZE === 2048, "size");
+  // what lies about: plenty of it, each on dry land, and of the kind the seed says
+  const nl = w.loot.length / LOOT;
+  console.log(`loot        ${nl} things lying about`);
+  assert(nl >= 30, `things to pick up (${nl})`);
+  for (let i = 0; i < w.loot.length; i += LOOT) {
+    assert(w.loot[i + 1] > WATER_Y + 0.5, "loot lies on dry land");
+    assert(LOOT_KINDS[w.loot[i + 3]] === lootKind(seed, i / LOOT).kind, "loot is the kind the seed says");
+  }
 
   // the village: houses standing back from the road, no tree inside a plot, nobody walled in at spawn
   const V = w.village;

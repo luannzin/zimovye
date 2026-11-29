@@ -87,6 +87,21 @@ export const sound = {
   turn() {
     hiss(3000, 1.2, 0.03, 0.005, 0.06);
   },
+  /** the choice moved on (a line in a conversation, a place on the wheel): a soft click */
+  hover() {
+    knock(1800, 0.018, 0.03, "triangle");
+  },
+  /** notes and coins into the pocket: paper, then a chink */
+  coins() {
+    hiss(2600, 0.8, 0.04, 0.01, 0.12);
+    knock(3200, 0.03, 0.08, "triangle", 0.06);
+    knock(4100, 0.022, 0.07, "triangle", 0.11);
+  },
+  /** a paper unfolded */
+  rustle() {
+    hiss(3400, 0.6, 0.045, 0.03, 0.25);
+    hiss(1900, 0.8, 0.03, 0.02, 0.18, 0.12);
+  },
   /** hands through a house while E is held: cloth, a drawer, something knocked over, a door's creak */
   rummage() {
     for (let i = 0; i < 6; i++) {

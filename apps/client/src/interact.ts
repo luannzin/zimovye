@@ -1,18 +1,32 @@
 // What E does where you stand (docs/GAME.md, The first playable): search a house, a shed, a car or the
-// mine's first-aid room (a held E, then E takes what fits and Q leaves it); talk to a villager; look
-// in on Ilya and give him what he needs; drink tea at the fire. And the villagers themselves, standing
+// mine's first-aid room (a held E, then E takes what fits and Q leaves it); pick up what lies about
+// (world: loot.ts); talk to a villager (options to scroll through, E to ask, Q to leave); look in on
+// Ilya and give him what he needs; drink tea at the fire. And the villagers themselves, standing
 // round the fire for the bodies to draw (gfx/wanderers.ts). Knows the world's places, the session and
-// the kit; draws nothing: the HUD shows the prompt, the place searched and the lines (ui/app.tsx).
-import { HOUSE, HOUSES, heightAt, PROP, type World } from "@zimovye/world";
+// the kit; draws nothing: the HUD shows what you can do on the right, the place searched, the
+// conversation, the lines and the tooltip over a thing to pick up (ui/app.tsx).
+import { HOUSE, HOUSES, heightAt, LOOT, LOOT_KINDS, PROP, type World } from "@zimovye/world";
 import { carried, KIND, type Loadout, stow, without } from "./gear";
 import type { Remote } from "./net";
 import type { Session } from "./session";
-import { dayOf, ilyaSays, left, nightAt, type Reply, say, VILLAGERS, type Who } from "./sim";
+import {
+  dayOf,
+  ilyaSays,
+  left,
+  nightAt,
+  paper,
+  type Reply,
+  type Topic,
+  topics,
+  VILLAGERS,
+  type Who,
+} from "./sim";
 import { sound } from "./ui/sound";
-import { ui } from "./ui/store";
+import { type Action, ui } from "./ui/store";
 
 type Place =
   | { t: "box"; box: string; title: string; ru: string; verb: string }
+  | { t: "loot"; i: number; kind: string }
   | { t: "talk"; who: Who }
   | { t: "ilya" }
   | { t: "fire" };
@@ -48,11 +62,20 @@ const RING = 2.3;
 
 // what each kind of place is called, and what E does there
 const BOXES: Record<string, [title: string, ru: string, verb: string]> = {
-  izba: ["House", "Изба", "Search the house"],
+  izba: ["House", "Изба", "Search"],
   burnt: ["Burnt house", "Пепелище", "Search the ashes"],
-  shed: ["Shed", "Сарай", "Search the shed"],
-  car: ["Car", "Машина", "Search the car"],
-  aid: ["First-aid room", "Медпункт", "Search the first-aid cabinet"],
+  shed: ["Shed", "Сарай", "Search"],
+  car: ["Car", "Машина", "Search"],
+  aid: ["First-aid cabinet", "Медпункт", "Search"],
+};
+
+// the tip the first time each kind of place is in reach (ui/store.ts `hint`)
+const HINTS: Record<Place["t"], string> = {
+  box: "Hold [E] to search. What you take is gone for everyone.",
+  loot: "Press [E] to pick it up. Roubles, cartridges and papers go in your pockets.",
+  talk: "Press [E] to talk. Scroll or use [↑] [↓] to choose what to ask, [Q] to leave.",
+  ilya: "Press [E] to look in on Ilya.",
+  fire: "Press [E] for tea by the fire. Standing near it warms and dries you.",
 };
 
 // what the kettle gives, said as it's poured (one after another)
@@ -69,6 +92,8 @@ export function makeInteract(
   kit: { get: () => Loadout; set: (k: Loadout) => void },
   /** a drink from the kettle: thirst and the cold taken off */
   tea: () => void,
+  /** something picked up that isn't kit: money, cartridges, a paper (with what's written on it) */
+  gain: (kind: string, n: number, text?: string) => void,
 ) {
   const G = world.ground.height;
   const [fx, fy, fz] = world.village.fire;
@@ -115,6 +140,18 @@ export function makeInteract(
   const [ax, az] = world.layout.cave.aid;
   box("aid", { x: ax, y: heightAt(G, ax, az), z: az, r: 2.4 });
   spots.push({ t: "fire", x: fx, y: fy, z: fz, r: 3.1 });
+  // what lies about
+  const L = world.loot;
+  for (let o = 0; o < L.length; o += LOOT)
+    spots.push({
+      t: "loot",
+      i: o / LOOT,
+      kind: LOOT_KINDS[L[o + 3]],
+      x: L[o],
+      y: L[o + 1],
+      z: L[o + 2],
+      r: 1.7,
+    });
 
   // the villagers, as the bodies draw people: a pose that faces the fire (or whoever they talk to)
   const people = new Map<string, Remote>();
@@ -149,48 +186,55 @@ export function makeInteract(
     return people;
   }
 
-  // --- the prompt, the held search, the place open, the lines being said ---
+  // --- what's in reach, the held search, the place open, the conversation, the lines being said ---
   let target: Spot | null = null,
     held = 0,
     holding = false,
     open: Extract<Spot, { t: "box" }> | null = null,
     teaT = 0,
     teaN = 0,
-    talking: Who | null = null,
     lineKey = 0;
+  /** the conversation: who with, what can be asked, which is chosen */
+  let talk: { spot: Extract<Spot, { t: "talk" }>; options: Topic[]; sel: number } | null = null;
+  /** the things asked for that are papers, to know which one came (the reply says only its kind) */
+  const asked: number[] = [];
   const timers: number[] = [];
-  let shown = "";
+  let shown = "",
+    said = "";
 
   /** Says `lines` one after another, each long enough to read; `who` "" for what you see, not hear. */
-  function speak(who: string, ru: string, lines: string[]) {
+  function speak(who: string, ru: string, lines: string[], voice = "") {
     for (const t of timers.splice(0)) clearTimeout(t);
     let at = 0;
     for (const text of lines) {
-      timers.push(window.setTimeout(() => ui.set({ line: { who, ru, text, key: ++lineKey } }), at * 1000));
+      timers.push(
+        window.setTimeout(() => ui.set({ line: { who, ru, voice, text, key: ++lineKey } }), at * 1000),
+      );
       at += Math.max(3, text.split(" ").length * 0.33);
     }
-    timers.push(
-      window.setTimeout(() => {
-        ui.set({ line: null });
-        talking = null;
-      }, at * 1000),
-    );
+    timers.push(window.setTimeout(() => ui.set({ line: null }), at * 1000));
   }
 
   const antibiotics = () => carried(kit.get()).find((it) => it.kind === "item_antibiotics") ?? null;
+  const gone = (s: Spot) =>
+    (s.t === "box" || s.t === "loot") &&
+    session.state.taken[s.t === "box" ? s.box : `loot:${s.i}`] !== undefined &&
+    left(session.state, s.t === "box" ? s.box : `loot:${s.i}`).length === 0;
 
-  function verb(s: Spot): { verb: string; off?: boolean } {
-    if (s.t === "box") {
-      const searched = session.state.taken[s.box] !== undefined && left(session.state, s.box).length === 0;
-      return searched ? { verb: "Searched: nothing left", off: true } : { verb: s.verb };
-    }
-    if (s.t === "talk") return { verb: `Talk to ${VILLAGERS[s.who].name}` };
+  /** What E does at a spot, and what the spot is called on the right-hand list. */
+  function verb(s: Spot): { verb: string; name: string; off?: boolean } {
+    if (s.t === "box")
+      return gone(s) ? { verb: "Nothing left", name: s.title, off: true } : { verb: s.verb, name: s.title };
+    if (s.t === "talk") return { verb: "Talk", name: VILLAGERS[s.who].name };
+    if (s.t === "loot") return { verb: "Pick up", name: s.kind };
     if (s.t === "ilya")
       return {
-        verb:
-          antibiotics() && session.state.ilya === "sick" ? "Give Ilya the antibiotics" : "Look in on Ilya",
+        verb: antibiotics() && session.state.ilya === "sick" ? "Give the antibiotics" : "Look in",
+        name: "Ilya's house",
       };
-    return teaT > 0 ? { verb: "The kettle's on the coals", off: true } : { verb: "Drink tea by the fire" };
+    return teaT > 0
+      ? { verb: "The kettle's on the coals", name: "The fire", off: true }
+      : { verb: "Drink tea", name: "The fire" };
   }
 
   function showBox() {
@@ -202,6 +246,10 @@ export function makeInteract(
     ui.set({ box: { title: open.title, ru: open.ru, items } });
   }
   function close() {
+    if (talk) {
+      talk = null;
+      ui.set({ talk: null });
+    }
     if (!open) return;
     open = null;
     shown = "";
@@ -234,12 +282,41 @@ export function makeInteract(
     if (full) ui.note("No room for the rest", "cold");
   }
 
+  /** The conversation, as the HUD shows it. */
+  function showTalk() {
+    if (!talk) return;
+    const v = VILLAGERS[talk.spot.who];
+    ui.set({
+      talk: { who: talk.spot.who, name: v.name, options: talk.options.map((o) => o.label), sel: talk.sel },
+    });
+  }
+  /** Asks the chosen thing (or says goodbye). */
+  function ask() {
+    if (!talk) return;
+    const { spot, options, sel } = talk;
+    const o = options[sel];
+    if (!o.lines.length) {
+      close();
+      return;
+    }
+    const v = VILLAGERS[spot.who];
+    speak(v.name, v.ru, o.lines, spot.who);
+    // the first time Nina tells someone about Ilya, she has asked them (sim.ts `act`)
+    session.ask({ t: "talk", who: spot.who });
+    talk.options = topics(session.state, spot.who, pid);
+    talk.sel = Math.min(sel, talk.options.length - 1);
+    showTalk();
+  }
+
   function use(s: Spot) {
     if (s.t === "talk") {
-      const v = VILLAGERS[s.who];
-      talking = s.who;
-      speak(v.name, v.ru, say(session.state, s.who, pid));
-      session.ask({ t: "talk", who: s.who });
+      talk = { spot: s, options: topics(session.state, s.who, pid), sel: 0 };
+      sound.open();
+      showTalk();
+    } else if (s.t === "loot") {
+      if (session.ask({ t: "take", box: `loot:${s.i}`, i: 0 })) {
+        if (s.kind === "letter" || s.kind === "photo") asked.push(s.i);
+      } else ui.note("Nobody's holding the world yet: wait a moment", "cold");
     } else if (s.t === "ilya") {
       const a = antibiotics();
       if (a && session.state.ilya === "sick") {
@@ -257,14 +334,20 @@ export function makeInteract(
     }
   }
 
+  const move = (by: number) => {
+    if (!talk) return;
+    talk.sel = (talk.sel + by + talk.options.length) % talk.options.length;
+    sound.hover();
+    showTalk();
+  };
+  const busy = () => ui.get().phase !== "playing" || ui.get().invOpen || ui.get().mapOpen || ui.get().wheel;
   addEventListener("keydown", (e) => {
-    if (ui.get().phase !== "playing" || ui.get().invOpen || e.repeat) return;
+    if (busy() || e.repeat) return;
     if (e.code === "KeyQ") close();
+    if (talk && (e.code === "ArrowUp" || e.code === "ArrowDown")) move(e.code === "ArrowUp" ? -1 : 1);
     if (e.code !== "KeyE") return;
-    if (open) {
-      takeAll();
-      return;
-    }
+    if (talk) return ask();
+    if (open) return takeAll();
     if (!target || verb(target).off) return;
     if (target.t === "box") {
       holding = true;
@@ -275,20 +358,66 @@ export function makeInteract(
   addEventListener("keyup", (e) => {
     if (e.code === "KeyE") holding = false;
   });
+  addEventListener("wheel", (e) => {
+    if (talk && !busy()) move(Math.sign(e.deltaY));
+  });
+
+  /** The right-hand list: what the keys do here, and who or what it's about. */
+  function actions(): { list: Action[]; name: string; voice?: string } | null {
+    if (talk)
+      return {
+        list: [
+          { label: "Ask", key: "E" },
+          { label: "Leave", key: "Q" },
+        ],
+        name: VILLAGERS[talk.spot.who].name,
+        voice: talk.spot.who,
+      };
+    if (open)
+      return {
+        list: [
+          { label: "Take everything", key: "E" },
+          { label: "Leave", key: "Q" },
+        ],
+        name: open.title,
+      };
+    if (!target || target.t === "loot") return null;
+    const v = verb(target);
+    return {
+      list: [{ label: v.verb, key: "E", hold: target.t === "box" ? held : undefined, off: v.off }],
+      name: v.name,
+      voice: target.t === "talk" ? target.who : undefined,
+    };
+  }
 
   return {
     /** the villagers standing round the fire, for the bodies (gfx/wanderers.ts) */
     standing,
-    /** The host answered: a found thing goes into the kit, a refused one comes back. */
+    /** Nina's house, where Ilya lies */
+    ilya: spots.find((s) => s.t === "ilya") ?? { x: fx, z: fz },
+    /** the thing lying about in reach, for its tooltip (main.ts puts it on the screen) */
+    get tip() {
+      return target?.t === "loot" && !gone(target) ? target : null;
+    },
+    /** The host answered: a found thing goes into the kit (or the wallet, the cartridges, the journal), a refused one comes back. */
     reply(r: Reply) {
       if (!r) return;
-      const k = kit.get();
-      const next = stow(k, r.kind, r.t === "got" ? r.tone : 0);
+      if (r.t === "got" && !KIND.has(r.kind)) {
+        let text: string | undefined;
+        if (r.kind === "letter" || r.kind === "photo") {
+          const k = asked.findIndex((i) => LOOT_KINDS[L[i * LOOT + 3]] === r.kind);
+          text = paper(world.seed, k >= 0 ? asked.splice(k, 1)[0] : 0, r.kind);
+        }
+        sound.found(1);
+        gain(r.kind, r.n ?? 1, text);
+        return;
+      }
+      const next = stow(kit.get(), r.kind, r.t === "got" ? r.tone : 0);
       if (next) {
         kit.set(next);
         if (r.t === "got") {
           sound.found(1);
-          ui.note(`${KIND.get(r.kind)?.name ?? "Something"} put away`, "warm");
+          gain(r.kind, 1);
         }
       } else ui.note(`No room: the ${KIND.get(r.kind)?.name.toLowerCase()} is left behind`, "cold");
     },
@@ -306,7 +435,7 @@ export function makeInteract(
           const dx = s.x - x,
             dz = s.z - z,
             d = Math.hypot(dx, dz);
-          if (d > s.r) continue;
+          if (d > s.r || (s.t === "loot" && gone(s))) continue;
           const face = d > 0.01 ? (dx * fxd + dz * fzd) / d : 1;
           const sc = d - 1.5 * face;
           if (sc < score) {
@@ -316,8 +445,10 @@ export function makeInteract(
         }
       if (best !== target) holding = false;
       target = best;
-      // walked away from the place open: it closes
-      if (open && Math.hypot(open.x - x, open.z - z) > open.r + 1.5) close();
+      if (target) ui.hint(`near:${target.t}`, HINTS[target.t]);
+      // walked away from the place open or the one talked to: it closes
+      const away = open ?? talk?.spot;
+      if (away && Math.hypot(away.x - x, away.z - z) > away.r + 1.5) close();
       if (holding && target?.t === "box") {
         held += dt / SEARCH;
         if (held >= 1) {
@@ -330,21 +461,22 @@ export function makeInteract(
         }
       } else held = 0;
       showBox();
-      // the prompt, only when it changes
-      const p = ui.get().prompt;
-      const want = target && !open ? { ...verb(target), hold: target.t === "box" ? held : 0 } : null;
-      if (
-        (want === null) !== (p === null) ||
-        (want && p && (want.verb !== p.verb || Math.abs(want.hold - p.hold) > 0.01 || !!want.off !== !!p.off))
-      )
-        ui.set({ prompt: want });
+      // the right-hand list and the tooltip, only when they change
+      const a = playing ? actions() : null;
+      const tip = this.tip?.kind ?? null;
+      const key = JSON.stringify([a, tip]);
+      if (key !== said) {
+        said = key;
+        ui.set({ actions: a, tip });
+      }
       // whoever's talking turns to you; the rest face the fire, a little restless
+      const speaking = ui.get().line?.voice;
       for (const [who, r] of villager) {
         const q = r.poses[0];
-        const want =
-          who === talking
-            ? Math.atan2(q[1] - x, q[3] - z)
-            : Math.atan2(q[1] - fx, q[3] - fz) + 0.15 * Math.sin(performance.now() / 2900 + q[1]);
+        const facing = who === talk?.spot.who || who === speaking;
+        const want = facing
+          ? Math.atan2(q[1] - x, q[3] - z)
+          : Math.atan2(q[1] - fx, q[3] - fz) + 0.15 * Math.sin(performance.now() / 2900 + q[1]);
         let d = want - q[4];
         d = Math.atan2(Math.sin(d), Math.cos(d));
         q[4] += d * Math.min(1, dt * 3);

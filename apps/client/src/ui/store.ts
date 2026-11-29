@@ -19,6 +19,14 @@ export type Vitals = {
   water: number;
 };
 export type Note = { id: number; text: string; tone?: "warm" | "cold" };
+/** Something the keys do now, on the right-hand list: what, which key, how far a held key has got. */
+export type Action = { label: string; key: string; hold?: number; off?: boolean };
+/** A thing just picked up, on its way up the right side: its kind (gear or loot), how many. */
+export type Pickup = { id: number; kind: string; n: number };
+/** A paper found: what it is, what's written on it, the day it was found. */
+export type Paper = { kind: "letter" | "photo"; text: string; day: number };
+/** A thing lying about, on the map and the radar: where (map 0..1), its kind, its place in world.loot. */
+export type Lying = { i: number; u: number; v: number; kind: string };
 
 export type UIState = {
   phase: Phase;
@@ -51,12 +59,35 @@ export type UIState = {
   invOpen: boolean;
   kit: Loadout | null;
   pictures: Record<string, string>;
-  /** what E does here (interact.ts), and how far a held E has got (0..1) */
-  prompt: { verb: string; hold: number; off?: boolean } | null;
+  /** what the keys do here (interact.ts), on the right, and who or what it's about (`voice`: a villager's id) */
+  actions: { list: Action[]; name: string; voice?: string } | null;
+  /** a thing lying about in reach: its kind (where it is on the screen: `live.tip`) */
+  tip: string | null;
+  /** a conversation: with whom (a villager's id and name), what can be asked, which is chosen */
+  talk: { who: string; name: string; options: string[]; sel: number } | null;
   /** a place being searched: what it's called and what's still in it */
   box: { title: string; ru: string; items: { kind: string; tone: number }[] } | null;
-  /** someone speaking: who, and the line (a counter so the same line can be said twice) */
-  line: { who: string; ru: string; text: string; key: number } | null;
+  /** someone speaking: who (and whose voice: a villager's id, for the colour), the line (a counter so the same line can be said twice) */
+  line: { who: string; ru: string; voice: string; text: string; key: number } | null;
+  /** roubles and cartridges in your pockets */
+  money: number;
+  ammo: number;
+  /** what's in your hand (a gear kind), and the lantern lit or not */
+  hand: { kind: string; lit: boolean } | null;
+  /** what was just picked up, newest last */
+  pickups: Pickup[];
+  /** the papers found in this world */
+  journal: Paper[];
+  /** the things still lying about */
+  lying: Lying[];
+  /** the item wheel (held R): open */
+  wheel: boolean;
+  /** which of the map screen's tabs shows (worldmap.tsx TABS: 1 the map, 2 the journal) */
+  mapTab: number;
+  /** what's to be done now (the journal, the map's marker where you're headed) */
+  objective: { title: string; text: string } | null;
+  /** a tip on the left, how to do what's at hand (keys as `[E]`), shown once ever each */
+  hint: { id: number; text: string } | null;
   /** the world being played (its save slot and link: saves.ts), null before one is chosen */
   world: string | null;
   /** the worlds kept in this browser, the last played first, as the menu lists them */
@@ -87,14 +118,42 @@ let state: UIState = {
   invOpen: false,
   kit: null,
   pictures: {},
-  prompt: null,
+  actions: null,
+  tip: null,
+  talk: null,
   box: null,
   line: null,
+  money: 0,
+  ammo: 0,
+  hand: null,
+  pickups: [],
+  journal: [],
+  lying: [],
+  wheel: false,
+  mapTab: 1,
+  objective: null,
+  hint: null,
   world: null,
   worlds: [],
 };
 const listeners = new Set<() => void>();
 let noteId = 0;
+/** the tips waiting their turn, and the ones already shown (kept: each is shown once ever) */
+const hints: string[] = [];
+const seen = new Set<string>(
+  (() => {
+    try {
+      return JSON.parse(localStorage.getItem("hints") ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  })(),
+);
+function nextHint() {
+  const text = hints.shift();
+  ui.set({ hint: text ? { id: ++noteId, text } : null });
+  if (text) setTimeout(nextHint, Math.max(5000, text.length * 70));
+}
 
 export const ui = {
   get: () => state,
@@ -112,6 +171,22 @@ export const ui = {
     ui.set({ notes: [...state.notes.slice(-3), n] });
     setTimeout(() => ui.set({ notes: state.notes.filter((x) => x !== n) }), 4000);
   },
+  /** Shows a tip on the left (keys as `[E]`), once ever for `key`, after any tip already showing. */
+  hint(key: string, text: string) {
+    if (seen.has(key)) return;
+    seen.add(key);
+    try {
+      localStorage.setItem("hints", JSON.stringify([...seen]));
+    } catch {}
+    hints.push(text);
+    if (!state.hint) nextHint();
+  },
+  /** Shows a thing picked up on the right; it leaves on its own after 4 s. */
+  pickup(kind: string, n: number) {
+    const p = { id: ++noteId, kind, n };
+    ui.set({ pickups: [...state.pickups.slice(-3), p] });
+    setTimeout(() => ui.set({ pickups: state.pickups.filter((x) => x !== p) }), 4000);
+  },
   /**
    * Written by the game every frame and read by the HUD in its own animation frame, so the minimap
    * turns at the display's rate without a React render per frame. `others` changes ten times a second.
@@ -119,8 +194,14 @@ export const ui = {
   live: {
     me: { u: 0.5, v: 0.5, heading: 0 },
     others: [] as Mark[],
-    /** the Column on the map, and how far it is (m) */
+    /** where you're headed on the map (the objective, or your own marker), and how far it is (m) */
     goal: { u: 0.5, v: 0, dist: 0 },
+    /** the fire at home, on the map */
+    home: { u: 0.5, v: 0.5 },
+    /** your marker on the map (set there: `on`) */
+    marker: { u: 0.5, v: 0.5, on: false },
+    /** the thing in reach's tooltip, on the screen (px), and whether it shows */
+    tip: { x: 0, y: 0, on: false },
     /** in the inventory: where on the screen (px) each slot dresses the body */
     anchors: Object.fromEntries(SLOTS.map(({ slot }) => [slot, [0, 0]])) as Record<Slot, [number, number]>,
   },
@@ -146,6 +227,10 @@ export const ui = {
     orbit: (_dx: number, _dz: number) => {},
     /** eats, drinks or uses a thing from the kit (it's gone after) */
     use: (_it: Item) => {},
+    /** opens or closes the map (the pointer is freed to move it) */
+    map: (_open: boolean) => {},
+    /** takes a thing from the kit into the right hand (null: empty hands) */
+    hold: (_it: Item | null) => {},
     /** begins a new world (a new save slot and link) and plays it */
     newWorld: async () => {},
     /** plays a world kept here, by its id (its link opens again) */

@@ -19,7 +19,7 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 | `src/session.ts` | Who hosts, the host's broadcast, host migration |
 | `src/saves.ts` | One IndexedDB save slot a world, keyed by its link |
 | `src/net.ts` | The lobby: hello, poses, ice holes, world/act/reply messages |
-| `src/interact.ts` | What `E` does: search, talk, Ilya, the kettle; the villagers round the fire |
+| `src/interact.ts` | What `E` does: search, pick up, talk (options), Ilya, the kettle; the right-hand action list; the villagers round the fire |
 | `src/map.ts`, `src/video.ts` | The map image; the video settings and presets |
 | `src/gfx/` | Drawing (own `AGENTS.md`) |
 | `src/ui/` | The interface (own `AGENTS.md`) |

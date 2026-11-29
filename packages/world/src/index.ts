@@ -4,6 +4,7 @@
 
 import { CAVE_DIM, caveField, joinField, surfaceNets } from "./cave";
 import { erode } from "./erosion";
+import { placeLoot } from "./loot";
 import { hash2, smooth } from "./noise";
 import { buildWater, RiverIndex, riverCarve, riverField, traceRiver } from "./river";
 import { buildRuins } from "./ruins";
@@ -26,6 +27,7 @@ import { buildDrift, buildWells } from "./wind";
 export * from "./cave";
 export * from "./erosion";
 export * from "./layout";
+export * from "./loot";
 export * from "./noise";
 export * from "./river";
 export * from "./ruins";
@@ -156,6 +158,11 @@ export function finishWorld(
   // thin under the spruces; and the pits round the big ones' trunks
   const drift = buildDrift(ground.height, solid, village.houses, props.pine, seed);
   const wells = buildWells(props.pine, seed);
+  // what lies about to be picked up, out of the river
+  const loot = placeLoot(ground.height, L, seed, solid, village.clear, (x, z) => {
+    rivers.near(x, z, rq);
+    return rq[0] < Infinity && rq[0] < riverField(river, rq[1], 3) + 3;
+  });
   return {
     seed,
     /** where everything lies (layout.ts) */
@@ -175,6 +182,8 @@ export function finishWorld(
     spawn,
     river,
     water,
+    /** what lies about to be picked up (loot.ts `LOOT`) */
+    loot,
   };
 }
 

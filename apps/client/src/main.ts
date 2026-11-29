@@ -8,6 +8,8 @@ import {
   heightAt,
   Land,
   type Layout,
+  LOOT,
+  LOOT_KINDS,
   NREG,
   RS,
   riverTangent,
@@ -22,6 +24,7 @@ import { makeBody } from "./body";
 import { buildWorld } from "./build";
 import {
   capacity,
+  carried,
   encode,
   KIND,
   type Loadout,
@@ -31,6 +34,7 @@ import {
   SLOTS,
   type Slot,
   starting,
+  stow,
   windproof,
   without,
   wrapped,
@@ -42,6 +46,7 @@ import { makeCover, roofs } from "./gfx/cover";
 import { makeFire } from "./gfx/fire";
 import { makeFlora } from "./gfx/flora";
 import { makeGrass } from "./gfx/grass";
+import { makeLoot } from "./gfx/loot";
 import { loadModels, loadRig } from "./gfx/models";
 import { makeMood } from "./gfx/mood";
 import { overlay } from "./gfx/overlay";
@@ -72,7 +77,7 @@ import { makeStage } from "./stage";
 import { SEEN } from "./ui/intro";
 import { mountUI } from "./ui/mount";
 import { sound } from "./ui/sound";
-import { type Mark, type Person, ui } from "./ui/store";
+import { type Lying, type Mark, type Person, ui } from "./ui/store";
 import {
   type Details,
   DRESS,
@@ -287,9 +292,12 @@ async function boot() {
   const fire = makeFire(world, detail, puffs);
   overlay.add(fire.flames);
   const [ax, az] = world.layout.cave.aid;
+  // and what lies about to be picked up (gfx/loot.ts)
+  const loot = makeLoot(world);
   scene.add(
     fire.group,
     makeCabinet(ax, heightAt(world.ground.height, ax, az), az, ...world.layout.cave.road, detail),
+    loot.mesh,
   );
   const cover = makeCover(renderer, scene, wind);
   // the ice under everyone (ice.ts): its thickness, the cracks spreading in it, the holes broken in it
@@ -534,9 +542,9 @@ async function boot() {
   const look = { on: false, ang: 0, dist: 2.5, h: 1.4, at: 1.1 };
   const chest = new THREE.Vector3();
   // the inventory's camera: it comes round in front of you (eased in over half a second) and holds
-  // you in the left quarter of the frame, the panel on the right; it moves to what a slot dresses as
+  // you in the right third of the frame, the kit on the left; it moves to what a slot dresses as
   // the pointer finds it, and turns round you as you drag
-  const inv = { k: 0, ang: 0.35, zoom: 1, at: 1.0, dist: 3.1, h: 1.25, turn: 0 };
+  const inv = { k: 0, ang: -0.35, zoom: 1, at: 1.0, dist: 3.1, h: 1.25, turn: 0 };
   // (each glides there on a critically damped spring, Unity's SmoothDamp: it eases out of where it
   // was and into where it goes, never overshooting, and a change of mind midway stays smooth)
   const invV = { at: 0, dist: 0, h: 0, turn: 0 };
@@ -595,10 +603,10 @@ async function boot() {
       const a = player.yaw + want;
       invEye.set(p.x - Math.sin(a) * inv.dist, y + inv.h, p.z - Math.cos(a) * inv.dist);
       invAt.set(p.x, y + inv.at, p.z);
-      // you in the left third: the camera looks past you, to its right
+      // you in the right third (RE4's case: the kit on the left): the camera looks past you, to its left
       invSide.set(-Math.cos(a), 0, Math.sin(a));
       const fovX = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
-      invAt.addScaledVector(invSide, Math.tan(fovX) * inv.dist * 0.52);
+      invAt.addScaledVector(invSide, -Math.tan(fovX) * inv.dist * 0.5);
       invM.lookAt(invEye, invAt, camera.up);
       invQ.setFromRotationMatrix(invM);
       const s = inv.k * inv.k * (3 - 2 * inv.k);
@@ -805,15 +813,16 @@ async function boot() {
   ui.actions.inventory = (open) => {
     if (open === ui.get().invOpen || (open && phase() !== "playing")) return;
     if (open) {
-      Object.assign(inv, { ang: 0.35, zoom: 1, turn: 0 });
+      Object.assign(inv, { ang: -0.35, zoom: 1, turn: 0 });
       Object.assign(invV, { at: 0, dist: 0, h: 0, turn: 0 });
       invFocus = "all";
-      ui.set({ invOpen: true, mapOpen: false });
+      ui.set({ invOpen: true, mapOpen: false, wheel: false });
       document.exitPointerLock();
       void paint();
     } else {
       ui.set({ invOpen: false });
-      Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+      // (going to the map screen from the kit's tabs keeps the pointer free)
+      if (!ui.get().mapOpen) Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     }
   };
   // who was here last time, to say in the feed who came and who went
@@ -861,10 +870,87 @@ async function boot() {
     changed,
     (r) => interact.reply(r),
   );
-  const interact = makeInteract(world, session, pid, { get: () => kit, set: wearKit }, () => {
-    body.use({ drink: 0.45 });
-    body.v.warmth = Math.min(1, body.v.warmth + 0.12);
-  });
+  // what's in your pockets besides the kit: roubles and cartridges (yours, kept here), and the papers
+  // found in this world (kept with it, here)
+  const count = (key: string) => Number(localStorage.getItem(key)) || 0;
+  ui.set({ money: count("money"), ammo: count("ammo") });
+  const papersKey = () => `papers:${session.slot?.id ?? ""}`;
+  const loadPapers = () => {
+    try {
+      ui.set({ journal: JSON.parse(localStorage.getItem(papersKey()) ?? "[]") });
+    } catch {
+      ui.set({ journal: [] });
+    }
+  };
+  /** Something picked up: shown sliding in on the right, and kept where it belongs. */
+  function gain(kind: string, n: number, text?: string) {
+    ui.pickup(kind, n);
+    if (kind === "rubles" || kind === "cartridges") {
+      const key = kind === "rubles" ? "money" : "ammo";
+      const next = ui.get()[key] + n;
+      ui.set({ [key]: next });
+      localStorage.setItem(key, String(next));
+      if (kind === "rubles") sound.coins();
+    }
+    if ((kind === "letter" || kind === "photo") && text) {
+      const journal = [
+        ...ui.get().journal,
+        { kind: kind as "letter" | "photo", text, day: dayOf(session.state.time) },
+      ];
+      ui.set({ journal });
+      localStorage.setItem(papersKey(), JSON.stringify(journal));
+      sound.rustle();
+      ui.hint("papers", "Papers you find are kept in the journal: [M], then [E] to its tab.");
+    }
+  }
+  const interact = makeInteract(
+    world,
+    session,
+    pid,
+    { get: () => kit, set: wearKit },
+    () => {
+      body.use({ drink: 0.45 });
+      body.v.warmth = Math.min(1, body.v.warmth + 0.12);
+    },
+    gain,
+  );
+  // what lies about to be picked up (gfx/loot.ts), and the list the radar and the map show
+  const L = world.loot;
+  let lyingKey = "";
+  function lying() {
+    const list: Lying[] = [];
+    for (let i = 0; i < L.length / LOOT; i++) {
+      const taken = session.state.taken[`loot:${i}`];
+      if (taken?.length) continue;
+      const [u, v] = toMap(L[i * LOOT], L[i * LOOT + 2]);
+      list.push({ i, u, v, kind: LOOT_KINDS[L[i * LOOT + 3]] });
+    }
+    const key = list.map((l) => l.i).join();
+    if (key === lyingKey) return;
+    lyingKey = key;
+    ui.set({ lying: list });
+    loot.show((i) => !session.state.taken[`loot:${i}`]?.length);
+  }
+  // the right hand: what's in it (the item wheel, R), and how it is
+  ui.actions.hold = (it) => {
+    let next = kit;
+    const now = kit.worn.primary;
+    if (now) {
+      const back = stow(without(next, now), now.kind, now.tone);
+      if (!back) {
+        ui.note("No room to put it away", "cold");
+        sound.refuse();
+        return;
+      }
+      next = back;
+    }
+    if (it) {
+      const found = carried(next).find((x) => x.kind === it.kind && x.tone === it.tone);
+      if (found) next = { ...without(next, found), worn: { ...without(next, found).worn, primary: found } };
+    }
+    wearKit(next);
+    sound.wear();
+  };
   // eaten, drunk or put on a wound from the kit
   ui.actions.use = (it) => {
     const k = KIND.get(it.kind);
@@ -927,6 +1013,7 @@ async function boot() {
     );
     lobby = l;
     const kept = session.open(w, l, hosting);
+    loadPapers();
     party();
     void kept.then(listWorlds);
     // arrived to a room already at eight: say so and leave
@@ -988,21 +1075,39 @@ async function boot() {
     document.body.classList.add("playing");
     ui.set({ phase: "entering", started: true });
   };
-  // (letting go of the pointer goes to the menu, except to use it in the inventory)
+  // (letting go of the pointer goes to the menu, except to use it in the kit or on the map)
   document.addEventListener("pointerlockchange", () => {
-    if (!document.pointerLockElement && phase() !== "menu" && !ui.get().invOpen) toMenu();
+    if (!document.pointerLockElement && phase() !== "menu" && !ui.get().invOpen && !ui.get().mapOpen)
+      toMenu();
   });
+  // the map screen (ui/worldmap.tsx): the pointer is let go to move the map, and taken back after
+  ui.actions.map = (open) => {
+    if (open === ui.get().mapOpen || (open && phase() !== "playing")) return;
+    ui.set({ mapOpen: open, wheel: false });
+    if (open) document.exitPointerLock();
+    else if (!ui.get().invOpen) Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+  };
   addEventListener("keydown", (e) => {
     const playing = phase() === "playing";
-    const open = ui.get().invOpen;
-    if (e.code === "Escape" && phase() !== "menu" && !document.pointerLockElement && !open) toMenu();
+    const open = ui.get().invOpen,
+      mapped = ui.get().mapOpen;
+    if (e.code === "Escape" && mapped) ui.actions.map(false);
+    else if (e.code === "Escape" && phase() !== "menu" && !document.pointerLockElement && !open) toMenu();
     // the kit on I or Tab (in play, Tab would walk the focus through the page)
     if (e.code === "Tab" && (playing || open)) e.preventDefault();
     if ((e.code === "KeyI" || e.code === "Tab") && playing && !e.repeat) {
       if (open) ui.actions.closeKit();
       else ui.actions.inventory(true);
     }
-    if (open) return;
+    // the district's map and the journal, until maps are paper (docs/GAME.md, Knowledge is paper)
+    if (e.code === "KeyM" && playing && !open && !e.repeat) {
+      ui.set({ mapTab: 1 });
+      ui.actions.map(!mapped);
+      marksT = 1;
+    }
+    if (open || mapped) return;
+    // the item wheel while R is held (ui/hud.tsx `Wheel` takes what's chosen as R comes up)
+    if (e.code === "KeyR" && playing && !e.repeat) ui.set({ wheel: true });
     const i = Number(e.key) - 1;
     if (playing && i >= 0 && i < VIEWS.length) {
       const p = VIEWS[i];
@@ -1027,11 +1132,10 @@ async function boot() {
         ui.note(lanternOn ? "Lantern lit" : "Lantern out", lanternOn ? "warm" : undefined);
       }
     }
-    // the district's map, until maps are paper (docs/GAME.md, Knowledge is paper)
-    if (e.code === "KeyM" && playing && !e.repeat) {
-      ui.set({ mapOpen: !ui.get().mapOpen });
-      marksT = 1;
-    }
+  });
+  // (a tap of R too quick for the wheel to open: it doesn't stay up)
+  addEventListener("keyup", (e) => {
+    if (e.code === "KeyR") setTimeout(() => ui.get().wheel && ui.set({ wheel: false }));
   });
   addEventListener("resize", () => {
     // a window hidden to nothing keeps its last size (a 0 px canvas is an invalid GPU texture)
@@ -1081,12 +1185,86 @@ async function boot() {
     }
     ui.live.others = list;
   }
+  {
+    const [hu, hv] = toMap(world.village.fire[0], world.village.fire[2]);
+    Object.assign(ui.live.home, { u: hu, v: hv });
+  }
+  // where you're headed: the medicine while Ilya's sick (then Nina's house, carrying it), else the
+  // Column; your own marker over either
+  let aimKey = "";
+  function aim() {
+    const s = session.state;
+    const has = carried(kit).some((it) => it.kind === "item_antibiotics");
+    const [x, z, title, text] =
+      s.ilya === "sick"
+        ? has
+          ? [
+              interact.ilya.x,
+              interact.ilya.z,
+              "Bring Ilya the antibiotics",
+              "Nina's house, the one nearest the fire. Before dusk on the third day.",
+            ]
+          : [
+              world.layout.cave.aid[0],
+              world.layout.cave.aid[1],
+              "Medicine for Ilya",
+              "Ilya has a fever. The miners kept antibiotics in the first-aid cabinet down Shaft No. 9. Bring them to Nina's house before dusk on the third day.",
+            ]
+        : [
+            COLUMN.x,
+            COLUMN.z,
+            "The Column",
+            s.ilya === "well"
+              ? "Ilya lives. Whatever made this winter stands to the north, beyond the range."
+              : "Ilya is dead. Whatever made this winter stands to the north, beyond the range.",
+          ];
+    if (title !== aimKey) {
+      aimKey = title;
+      ui.set({ objective: { title, text } });
+    }
+    const g = ui.live.goal,
+      mk = ui.live.marker;
+    if (mk.on) {
+      g.u = mk.u;
+      g.v = mk.v;
+    } else [g.u, g.v] = toMap(x, z);
+    g.dist = Math.hypot(player.pos.x - (g.u * SIZE - HALF), player.pos.z - (g.v * SIZE - HALF));
+  }
   function live() {
     const m = ui.live.me;
     m.u = (player.pos.x + HALF) / SIZE;
     m.v = (player.pos.z + HALF) / SIZE;
     m.heading = -player.yaw;
-    ui.live.goal.dist = Math.hypot(player.pos.x - COLUMN.x, player.pos.z - COLUMN.z);
+    aim();
+  }
+  // the HUD's edges: what's in hand, the tooltip over a thing in reach, what's still lying about,
+  // the tips the first time night and the cold come
+  const tipAt = new THREE.Vector3();
+  let handKey = "",
+    lyingT = 0;
+  function edges(dt: number) {
+    const h = kit.worn.primary ?? kit.worn.secondary ?? null;
+    const key = `${h?.kind}:${lanternOn}`;
+    if (key !== handKey) {
+      handKey = key;
+      ui.set({ hand: h ? { kind: h.kind, lit: lanternOn } : null });
+    }
+    const t = interact.tip,
+      tip = ui.live.tip;
+    if (t) {
+      tipAt.set(t.x, t.y + 0.55, t.z).project(camera);
+      tip.on = tipAt.z < 1;
+      tip.x = (tipAt.x * 0.5 + 0.5) * innerWidth;
+      tip.y = (0.5 - tipAt.y * 0.5) * innerHeight;
+    } else tip.on = false;
+    lyingT -= dt;
+    if (lyingT <= 0) {
+      lyingT = 0.5;
+      lying();
+    }
+    if (mood.night > 0.5) ui.hint("night", "Night is dark and colder. Press [F] to light the lantern.");
+    if (body.v.warmth < 0.35)
+      ui.hint("cold", "You're freezing. Get to the fire, or out of the wind behind a wall.");
   }
 
   // --- the body: the cold, the bad water, the lantern; when it gives out, you come to at the road ---
@@ -1366,8 +1544,14 @@ async function boot() {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     // the move into play has landed: the controls are yours
-    if (phase() === "entering" && stage.k >= 1) ui.set({ phase: "playing" });
+    if (phase() === "entering" && stage.k >= 1) {
+      ui.set({ phase: "playing" });
+      ui.hint("wheel", "Hold [R] for the item wheel: the lantern, food, bandages.");
+      ui.hint("kit", "Press [Tab] for your kit and how you are, [M] for the map and the journal.");
+    }
     const playing = phase() === "playing";
+    // the item wheel has the mouse while it's up: the view holds still
+    player.looking = !ui.get().wheel;
     // the world's clock runs on (session.ts), and the light with it
     session.update(dt);
     mood.night = nightAt(session.state.time);
@@ -1380,6 +1564,7 @@ async function boot() {
     if (playing) {
       areaCheck();
       vitals(dt);
+      edges(dt);
     }
     stirWater(dt);
     // everyone's feet in the snow (trails.ts), remote ones where they're drawn: 100 ms ago; each step

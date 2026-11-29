@@ -62,11 +62,13 @@ the third day, or he dies. A day lasts 48 minutes.
 | `Shift` | Run (spends stamina) |
 | `Space` | Jump |
 | `F` | Lantern (warms you, slowly) |
-| `E` | Search, talk, use (hold to search) |
-| `Q` | Leave what you're searching |
+| `E` | Search (hold), pick up, talk, use |
+| `Q` | Leave what you're searching, or the conversation |
+| Mouse wheel or `↑` `↓` | Choose what to ask in a conversation |
+| Hold `R` | Item wheel: what's in your hand, food, bandages |
 | `Tab` or `I` | Kit: what you wear and carry, and how you are |
 | `V` | Over the shoulder or first person |
-| `M` | Map |
+| `M` | Map and journal (`Q` `E` switch tabs; drag, right drag to turn, `R` flat or 2.5D, double-click a marker) |
 | `Esc` | Menu (**Settings**: video presets, **Detect best settings**) |
 | `1` to `9` | Viewpoints |
 | `H` | Frame rate and render scale |

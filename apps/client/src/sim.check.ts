@@ -1,4 +1,5 @@
 // The shared world's rules hold (sim.ts): `bun apps/client/src/sim.check.ts` prints ok.
+import { LOOT_KINDS } from "@zimovye/world";
 import { KIND } from "./gear";
 import {
   act,
@@ -11,9 +12,12 @@ import {
   intent,
   left,
   nightAt,
+  paper,
   parse,
+  reply,
   say,
   step,
+  topics,
 } from "./sim";
 
 const assert = (ok: unknown, what: string) => {
@@ -82,5 +86,20 @@ const back = parse(JSON.parse(JSON.stringify(s)));
 assert(back && JSON.stringify(back) === JSON.stringify(s), "a save doesn't read back");
 assert(parse({ ...s, ilya: "zombie" }) === null && parse(null) === null, "a bad save read");
 assert(intent({ t: "take", box, i: 1 }) && !intent({ t: "take", box: 3, i: 1 }), "a take");
+
+// what lies about is one thing each, taken once, and its reply says how many
+const lying = contents(seed, "loot:3");
+assert(
+  lying.length === 1 && (LOOT_KINDS as readonly string[]).includes(lying[0].kind),
+  "a thing lying about",
+);
+const u = fresh(seed);
+assert(act(u, "a", "Anna", { t: "take", box: "loot:3", i: 0 })?.t === "got", "can't pick it up");
+assert(act(u, "b", "Boris", { t: "take", box: "loot:3", i: 0 }) === null, "picked up twice");
+assert(reply({ t: "got", kind: "rubles", tone: 0, n: 50 })?.t === "got", "a reply with roubles");
+assert(reply({ t: "got", kind: "rubles", tone: 0, n: 5000 }) === null, "a reply with a fortune");
+assert(reply({ t: "back", kind: "letter" }) === null, "a paper handed back");
+assert(topics(s, "pyotr", "a").at(-1)?.lines.length === 0, "a conversation ends with goodbye");
+assert(paper(seed, 1, "letter").length > 20, "a letter says something");
 assert(!intent({ t: "give", kind: "item_gold" }) && !intent({ t: "talk", who: "ilya" }), "a bad intent");
 console.log("ok");
