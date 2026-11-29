@@ -1,0 +1,32 @@
+# apps/client/src/gfx
+
+## Purpose
+
+Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with TSL node materials
+(WebGL 2 as the fallback).
+
+## Ownership
+
+| Area | Files |
+|---|---|
+| The land and what stands on it | `terrain.ts`, `flora.ts` (instanced fields), `grass.ts`, `shapes.ts` (meshes from code), `models.ts` (Blender meshes), `impostor.ts` (far trees), `stone.ts`, `village.ts`, `towers.ts`, `column.ts` |
+| Snow and weather | `wind.ts`, `particles.ts` (snowfall, specks), `cover.ts` (what roofs the snow), `puffs.ts` (kicked snow, breath, smoke, sparks), `trails.ts` (tracks), `boughs.ts` (snow off the spruces) |
+| Water | `water.ts`, `ripples.ts` (wave simulation, WebGPU only), `steam.ts` |
+| Bodies | `wanderers.ts` (every survivor and villager: pose, gear, snow on the coat) |
+| The village's life | `fire.ts`, `cabinet.ts` |
+| The frame | `mood.ts` (each region's light, the night), `post.ts` (upscaling, shafts, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts` |
+
+## Local contracts
+
+- **Textures are made in `textures.ts`, small meshes in `shapes.ts`;** no texture files.
+- **Small see-through things go in the overlay** (`overlay.ts`: `additive`, `behindWorld`), not
+  the main scene: the temporal upscaler would erase them and the occlusion would shade squares
+  behind them.
+- **Each region's look is a mood** (`mood.ts` `MOODS`); the clock's night is `mood.night`.
+- **Each system reads its own video level where it's made** (`video.ts`).
+- **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame
+  budget*).
+
+## Verification
+
+`bun run typecheck`, `bun run lint`. How it looks is the user's check, at the nine viewpoints.

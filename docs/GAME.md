@@ -488,10 +488,11 @@ What the game needs from the code, in order of how much it changes:
 
 ### Authority and the simulation
 
-- **The host runs the world.** The link's opener (or whoever holds the newest save) runs the
-  simulation in a Web Worker (`sim.worker.ts`, plain TypeScript): time and weather, villagers,
-  creatures, animals, items and containers, doors, buildings, sound and scent events, memory. It
-  ticks at 20 Hz; needs and memory at 1 Hz.
+- **The host runs the world** (`session.ts` says who): the rules in `sim.ts`, plain TypeScript.
+  Today they hold the clock, the searched places, the villagers' memory and Ilya, on the main thread,
+  sent whole once a second. From Phase 1 they move into a Web Worker and grow to time and weather,
+  villagers, creatures, animals, items and containers, doors, buildings, sound and scent events,
+  ticking at 20 Hz (needs and memory at 1 Hz).
 - **Players predict their own body,** as today, and send their pose and their intentions (take this,
   open that, shoot along this ray). The host checks plausibility (distance, line of sight) and
   answers. Hits on creatures favour the shooter: it's co-op.
@@ -562,8 +563,8 @@ What the game needs from the code, in order of how much it changes:
 - **Connections:** public relays with STUN only fail behind some networks. A TURN server will be
   needed eventually, and it costs money.
 - **Frame time:** villagers, creatures and voice on top of today's budget. Hold the 5700U line.
-- **Save sync:** two groups playing the same world apart would fork it; the newest generation wins
-  and the other loses its progress. Warn when it happens.
+- **Save sync:** two groups playing the same world apart fork it; when they meet, the lower player
+  id's copy wins and the other loses its progress. Warn when it happens.
 
 ## How it gets to AAA
 
@@ -585,8 +586,8 @@ nothing is still. A small team gets there by method, not by headcount:
 5. **Every verb has a beat.** Anticipation, the act, the follow-through, a sound, a reaction in the
    world: searching is a hold with the body bent to it, not a click; the fire catches, it doesn't
    appear.
-6. **Two gates.** The frame gate (PLAN.md: the viewpoints, a critic that sees only images) and a
-   play gate: a feature is done when a played session shows the behaviour it was built for (players
+6. **Two gates,** both played by people, not scripts. The frame gate (PLAN.md: frames at the nine
+   viewpoints against the references) and a play gate: a feature is done when a played session shows the behaviour it was built for (players
    come back to the fire at dusk; someone shares their bread).
 7. **A board before a build.** Each feature starts from references, as the snow and the water did:
    a fire (RDR2's camp at night), an izba's inside, a body kneeling to search.

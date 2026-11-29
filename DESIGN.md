@@ -54,7 +54,9 @@ either side of it. The tab's icon is the mark in frost on a soot tile. The paths
   left of your survivor, the lantern lit, looking out at what they face, so they stand in the right
   third. The camera breathes and leans toward the pointer; the first time, it arrives from high and
   further back as the title fades. The words sit bottom-left in the HUD's type over the world, with
-  only the cold pooling under them: Enter the zone, Invite friends, Settings.
+  only the cold pooling under them. Before a world is chosen: Continue (the last world, its day and
+  hour under it), New world, Load world, Settings. In a world: Continue, Copy invite link, Load world,
+  Settings. Load world lists every world kept in this browser, each with Forget.
 - Starting is one camera move, never a cut (God of War's): the chosen line flicks, the words go, and
   the camera swings in to your shoulder as the lens widens (2.4 s). The controls are yours when it
   lands. `Esc` plays it backwards.
@@ -176,7 +178,7 @@ the corners and fades out when it has nothing to say.
 - **One hot colour per meaning.** Ember is the Column and everything that leads to it; each meter
   has its own; nothing else on screen is saturated.
 - **Words are signs.** Labels are short, uppercase Oswald, the Russian under place names in Oswald 400
-  at 70%. Buttons say what happens ("Enter the zone", "Invite friends", "Copy invite link").
+  at 70%. Buttons say what happens ("New world", "Copy invite link", "Forget").
 - Keyboard focus gets everything hover gets; the menu answers the arrows and Enter. Reduced motion
   turns slides into fades and the camera's moves into cuts.
 - Remote players carry their name over the head (Oswald 14px, `frost`), fading out from 120 to 160 m.
@@ -191,7 +193,7 @@ Menu: `Esc`. Viewpoints: `1` to `9`. Stats: `H`.
 
 ## Kit
 
-The inventory (`I`) is the world too: the camera comes round in front of you and holds you in the
+The inventory (`Tab` or `I`) is the world too: the camera comes round in front of you and holds you in the
 left quarter, the lens softening what's behind; your kit is on the right over a soot veil, in the
 HUD's type, laid out after Misery's (refs: its paper doll and segmented meters). What's worn is a
 body: head, face and eyes at the top, the pack and what's slung either side of the coat, a hand

@@ -1,50 +1,70 @@
-# Zimovye: where to look
+# Zimovye
 
 Co-op survival in a Soviet backwater the winter after the flash, for up to eight players in the
-browser. Bun workspaces, TypeScript,
-Three.js r187 (WebGPU, TSL), React + coss ui for the interface, Trystero for the lobby.
+browser. Bun workspaces, TypeScript, Three.js r187 (WebGPU, TSL), React + coss ui, Trystero (P2P
+lobby, no server).
 
-| Question | File |
-|---|---|
-| What is the world made of, and where? | `packages/world/src` (pure functions of the seed; no DOM, no Three.js) |
-| How does a frame get drawn? | `apps/client/src/gfx/*` (one file per system), `apps/client/src/main.ts` (wiring and loop) |
-| What does each region look like? | `apps/client/src/gfx/mood.ts` (`MOODS`) |
-| Where does the snow pile, and what keeps it off? | `packages/world/src/wind.ts` (the prevailing wind, drifts, `Shelter`), `apps/client/src/gfx/cover.ts` (the flakes' roof map) |
-| Where's the water, how's it frozen, and what does it do to a body? | `packages/world/src/river.ts` (the river's course and level, its cut, the level and ice maps), `apps/client/src/gfx/water.ts` (the water, the ice, the fall, the banks), `gfx/steam.ts`, `ice.ts` (cracks, holes, breaking through), `player.ts` (on the ice, wading, swimming, climbing out), `body.ts` (wet) |
-| How does it look and read? | `DESIGN.md` (and `docs/REFERENCES.md` for the board behind it) |
-| What is the game for: the loop, the goals, the village, the order of work? | `docs/GAME.md` |
-| What's planned, and why this stack? | `docs/PLAN.md` |
-| Who is the survivor, what gear and colours, what is the creature? | `docs/CHARACTERS.md` |
-| How do players meet? | `apps/client/src/net.ts` |
-| What does the shared world hold, who hosts it, where is it kept? | `apps/client/src/sim.ts` (the rules: the clock, searched places, the villagers, what they remember, Ilya; plain data, no DOM), `session.ts` (who hosts, the host's updates, the copies), `saves.ts` (one IndexedDB save slot a world, keyed by its link) |
-| What does `E` do, and where? | `apps/client/src/interact.ts` (the places to search, the villagers by the fire, Ilya, the kettle), `gfx/fire.ts`, `gfx/cabinet.ts` |
-| What does the map (`M`) show? | `apps/client/src/map.ts` (drawn once from the world), `ui/app.tsx` (`WorldMap`) |
-| What does each video setting change? | `apps/client/src/video.ts` (the settings, presets; plain data shared by the game and the settings screen); each system reads its own level where it's made; `dress`, `apply` and the detection test in `main.ts` |
-| How does the menu frame the world, and how does play start? | `apps/client/src/ui/intro.tsx` (the studio card and the title while the world builds), `ui/mark.tsx` (the mark), `stage.ts` (the menu's camera and the move to the shoulder), `player.ts` (the camera over the shoulder), `ui/app.tsx` (`Menu`) |
+## How these docs work (DOX)
 
-## Rules
+The docs follow [dox](https://github.com/agent0ai/dox): an `AGENTS.md` in every folder that has its
+own rules, this one at the root.
+
+- **Before editing:** read this file, then every `AGENTS.md` on the way from the root to each path
+  you'll touch (the Child DOX Index below). The nearest one holds the local contract; no child
+  weakens a rule from a parent. Read again each session, not from memory.
+- **Read only what the task needs.** The indexes say which file and which section answers what. The
+  long design docs (`docs/GAME.md`, `DESIGN.md`) are read by section, never whole.
+- **After editing:** a change to a folder's purpose, files, contracts, workflow or checks updates
+  that folder's `AGENTS.md` in the same change; adding, moving or removing an `AGENTS.md` updates its
+  parent's index. Delete stale text; docs say what is, not how it got there.
+- **Closeout:** run the checks that cover the change, and say which docs were left as they are and
+  why.
+
+## User preferences
+
+- **The user tests in the browser, not the agent.** Don't drive a browser to test (no preview
+  server, screenshots or scripted play) unless asked. After a change that shows in the game, end
+  with a short manual test list: the steps, and what each should show. The user plays it and
+  reports back.
+- **Before every commit,** review the diff for over-engineering (the ponytail review: what to delete,
+  what the platform or the codebase already does) and apply what it finds.
+- **Commits:** Conventional Commits, never a `Co-Authored-By` line. When asked to push, push the
+  work branch and main.
+- Docs, comments and commit messages are plain English prose.
+
+## Rules for the whole repo
 
 - **The world is deterministic.** Anything a player stands on or collides with comes from
-  `packages/world` and the seed. A change there changes every player's world: run `bun run check`.
-- **Rendering knows nothing about the network, the network knows nothing about rendering**, and the
-  world package knows about neither. The interface meets the game only in `apps/client/src/ui/store.ts`.
+  `packages/world` and the seed.
+- **Rendering knows nothing about the network, the network knows nothing about rendering,** and the
+  world package knows about neither. The interface meets the game only in
+  `apps/client/src/ui/store.ts`.
 - **Zero per-frame allocations in the hot loop.** Preallocate; reuse vectors.
-- **Everything is generated.** Textures in `gfx/textures.ts`; small geometry in `gfx/shapes.ts`; trees,
-  rocks, the ostrog's roofs and banners, the village (`village.py`) and the survivor (`survivor.py`) by
-  the Blender scripts in `tools/blender` (headless, `-t 4`, outputs committed to
-  `apps/client/public/models`, loaded by `gfx/models.ts`). Edit the generator and rerun it, never the
-  output. The Column is a shader (`gfx/column.ts`), the trails a stamped texture (`gfx/trails.ts`).
-  The survivor is the one exception that starts from outside data: MPFB's CC0 human (for anatomy) and
-  CMU motion capture (`mocap.py` retargets it). `tools/blender/setup.sh` fetches both into
-  `tools/blender/out` (gitignored); build with `BLENDER_USER_RESOURCES` pointing there (the script's
-  header says how). The clothes and gear are still cut and built in code.
-- **coss components are copied, not edited** (`apps/client/src/components/ui`).
-- **Checks**: `bun run check` (world contracts, prints `ok`), `bun run typecheck`, `bun run lint`,
-  `bun apps/client/src/sim.check.ts` and `gear.check.ts` (the game's rules and the kit's, each
-  prints `ok`). In the dev tools, `__game.skip(s)` moves the world's clock on (hosting), and a second
-  tab opened with `?as=<12 letters>` before the link's `#` plays as another player.
-  For visual work, the nine viewpoints (`1` to `9`) are the fixed poses to compare; `__game.post.pin(r)`
-  in the dev tools holds the render scale so frames compare fairly, `__game.shot(name)` saves a frame
-  at full resolution to `shots/` (dev server only), and `__game.look` holds the camera on the body
-  (`{ on, ang, dist, h, at }`) to look at it from any side.
-- Commits follow Conventional Commits, with no `Co-Authored-By` line.
+- **Everything is generated:** textures and small meshes in code, models by the Blender scripts in
+  `tools/blender`. Edit the generator and rerun it, never its output.
+- **Nothing from the network is trusted:** every message and every save is checked where it's read.
+
+## Verification
+
+| Command | Covers | Prints |
+|---|---|---|
+| `bun run check` | the world's contracts (`packages/world/check.ts`) | `ok` |
+| `bun run typecheck` | both packages | nothing |
+| `bun run lint` | Biome over the repo (follows `.gitignore`) | no errors |
+| `bun apps/client/src/sim.check.ts` | the game's rules | `ok` |
+| `bun apps/client/src/gear.check.ts` | the kit's rules | `ok` |
+
+Run the rows that cover what changed. What only the screen shows is the user's to check (above).
+
+## Child DOX Index
+
+| Doc | Owns |
+|---|---|
+| `packages/world/AGENTS.md` | The world from the seed: land, river and ice, wind and drifts, the village, the cave |
+| `apps/client/AGENTS.md` | The game: the loop, the body, the kit, the rules, hosts and saves, the lobby, dev tools |
+| `apps/client/src/gfx/AGENTS.md` | Drawing: one file per system, the moods, the overlay, the frame budget |
+| `apps/client/src/ui/AGENTS.md` | The interface: menu, HUD, kit screen, map, settings, sounds |
+| `tools/blender/AGENTS.md` | The models: trees, rocks, the village, the survivor and its motion |
+| `docs/AGENTS.md` | Design and plans: the game, its phases, the references |
+
+At the root: `README.md` (running and playing it), `DESIGN.md` (how it looks and reads, by section).

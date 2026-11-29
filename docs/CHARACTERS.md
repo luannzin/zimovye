@@ -31,7 +31,7 @@ upward surface, breath in the air.
 
 Each slot holds one piece (or nothing). All pieces share one skeleton, so any combination fits; each
 is its own mesh in `survivor.glb`, named as `apps/client/src/gear.ts` names it. A player starts in
-their seed's kit (and a few spares in the pack) and changes it in the inventory (`I`); what they
+their seed's kit (and a few spares in the pack) and changes it in the inventory (`Tab` or `I`); what they
 wear is kept between visits and told to the others, who draw it.
 
 | Slot | Pieces |

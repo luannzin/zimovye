@@ -1,0 +1,58 @@
+# apps/client
+
+## Purpose
+
+The game in the browser: builds the world from the seed on workers, draws it, runs the body, the
+kit and the shared world's rules, and meets other players through a Trystero lobby.
+
+## Ownership
+
+| File | Owns |
+|---|---|
+| `src/main.ts` | Wiring and the frame loop; the menu's actions (`ui.actions`), worlds, the lobby, input |
+| `src/world.worker.ts`, `src/build.ts` | Building the world on every core |
+| `src/player.ts`, `src/stage.ts` | Walking, snow, ice and water under the feet; the menu's camera and the move to the shoulder |
+| `src/body.ts` | Vitals: health, stamina, warmth, radiation, food, water; wet and snow on the coat |
+| `src/gear.ts` | The kit: every kind of thing, the slots, the pack grid, warmth and load (`stow`, `without`) |
+| `src/ice.ts` | Cracks, holes, breaking through |
+| `src/sim.ts` | The shared world's rules: the clock, searched places, the villagers' memory, Ilya. Pure data |
+| `src/session.ts` | Who hosts, the host's broadcast, host migration |
+| `src/saves.ts` | One IndexedDB save slot a world, keyed by its link |
+| `src/net.ts` | The lobby: hello, poses, ice holes, world/act/reply messages |
+| `src/interact.ts` | What `E` does: search, talk, Ilya, the kettle; the villagers round the fire |
+| `src/map.ts`, `src/video.ts` | The map image; the video settings and presets |
+| `src/gfx/` | Drawing (own `AGENTS.md`) |
+| `src/ui/` | The interface (own `AGENTS.md`) |
+| `src/components/ui/` | coss ui components, copied as they are and never edited |
+| `public/models/` | Blender outputs (`tools/blender`), never edited by hand |
+
+## Local contracts
+
+- **The host runs the rules.** Only the host calls `sim.ts` `step` and `act`; everyone else asks
+  (`session.ask`) and takes the host's state. `sim.ts` touches no DOM and no network.
+- **Network and saves are untrusted:** `intent`, `reply` and `parse` in `sim.ts` check them. A new
+  field in `State` bumps `v` and gets read in `parse`, or old saves drop out of the menu.
+- Rendering (`gfx/`) never sends or receives: `main.ts` hands it values. Its one link to `net.ts` is
+  `wanderers.ts` reading other players' poses (`Remote`, `poseAt`).
+
+## Work guidance
+
+Dev tools, for the user's manual tests (in the browser console while `bun run dev` runs):
+
+- `__game.skip(s)` moves the clock on `s` seconds (when hosting; a day is 2880).
+- A second tab opened as `http://localhost:5190/?as=<12 letters>#<link>` plays as another player.
+- `1` to `9`: fixed viewpoints; `H`: frame rate and render scale.
+- `__game.post.pin(r)` holds the render scale, `__game.shot(name)` saves a full-size frame to
+  `shots/`, `__game.look = { on, ang, dist, h, at }` holds the camera on the body.
+
+## Verification
+
+`bun run typecheck`, `bun apps/client/src/sim.check.ts`, `bun apps/client/src/gear.check.ts`,
+`bun run lint`. In the browser: the user (root `AGENTS.md`).
+
+## Child DOX Index
+
+| Doc | Owns |
+|---|---|
+| `src/gfx/AGENTS.md` | Every drawn system |
+| `src/ui/AGENTS.md` | The React interface and its one bridge to the game |
