@@ -162,12 +162,13 @@ the corners and fades out when it has nothing to say.
 
 | Where | What | When |
 |---|---|---|
-| Top left | Status: four thin bars (health, stamina, warmth, radiation), each with its colour and a round icon | A bar shows while it isn't full (or isn't empty, for radiation); all show for 4 s after entering |
+| Top left | Status: thin bars (health, stamina, warmth, radiation, food, water), each with its colour and a round icon | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
+| Bottom middle | What `E` does here (a ring fills round the key while a search is held), the place being searched (what's in it, `E` takes what fits, `Q` leaves), the line being said (the speaker in amber; what you see, not hear, in italic) | In reach of something; while searching; while someone speaks |
 | Bottom left | Minimap: a rounded rectangle of frosted glass, the district turning with you, north marked, you a white arrow, others their colour, the Column in ember with its distance | Always while playing |
 | Above the minimap | Notifications: someone joined, someone left, the lantern's on | Slide in, hold 4 s, leave |
 | Top right | The party: colour dot and name | In a lobby; settles to 60% after 4 s |
 | Middle, 40% down | Area reveal: the name in Oswald, the Russian under it, a thin rule | On crossing into a place |
-| Middle, over a veil | The map: the district from above, place names, everyone's marks | `Tab` |
+| Middle, over a veil | The map: the district from above, place names, everyone's marks | `M` (until maps are paper: docs/GAME.md) |
 | Top right, under the party | Frame rate, render scale, position | `H` |
 
 - **Glass, not boxes.** Panels are `glass` with a 1px `rule` border and 10px radius; text sits on
@@ -184,8 +185,9 @@ the corners and fades out when it has nothing to say.
 
 Look: mouse. Move: `W` `A` `S` `D` (a walker's pace, 1.9 m/s). Run: `Shift` (a runner's, 4.6 m/s; uses
 stamina). The paces are a body's, so the motion-captured legs never slide. Jump: `Space`. Lantern: `F` (warms you,
-slowly; lit to begin with; it has to be in a hand). View: `V` (over the shoulder, where play starts, or first person). Map: `Tab`. Kit: `I`. Menu: `Esc`. Viewpoints: `1` to
-`9`. Stats: `H`.
+slowly; lit to begin with; it has to be in a hand). Use: `E` (held to search), `Q` to leave a
+search. View: `V` (over the shoulder, where play starts, or first person). Kit: `Tab` or `I`. Map: `M`.
+Menu: `Esc`. Viewpoints: `1` to `9`. Stats: `H`.
 
 ## Kit
 
@@ -215,6 +217,13 @@ over what you carry easily). Every name has its Russian under it.
 - **Button prompts** along the bottom say what the keys do now, and change while something's held.
 
 The body changes as you dress it. Nothing pauses: the snow keeps falling on you while you choose.
+
+- **Nothing hides you.** Whatever of the world stands nearer the camera than your body (a wall, a
+  fence, a spruce, a rise of the ground, the falling snow) is cut away by the lens's near plane while
+  the kit is open, so the body is always whole.
+- **How you are** sits under the kit's own numbers: every meter the HUD has (health, breath, body
+  heat, food, water, radiation), segmented, each number shown with the pointer on its row. Eat,
+  drink or dress a wound from a thing's menu (a right click).
 
 ## Deep snow
 

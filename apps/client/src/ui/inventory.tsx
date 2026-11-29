@@ -40,10 +40,11 @@ import {
   small,
   under,
   windproof,
+  without,
   wrapped,
 } from "../gear";
 import { sound } from "./sound";
-import { ui, useUI } from "./store";
+import { ui, useUI, type Vitals } from "./store";
 
 /** A cell of the pack, in pixels. */
 const CELL = 42;
@@ -58,17 +59,6 @@ type Held = { item: Item; turned: boolean; from: From; gx: number; gy: number };
 const kindOf = (it: Item) => KIND.get(it.kind) as Kind;
 const slotName = (s: Slot) => SLOTS.find((x) => x.slot === s)?.name ?? s;
 const pic = (pictures: Record<string, string>, it: Item) => pictures[`${it.kind}.${it.tone}`];
-
-/** `k` without `it` wherever it was. */
-function without(k: Loadout, it: Item): Loadout {
-  const worn = { ...k.worn };
-  for (const s of Object.keys(worn) as Slot[]) if (worn[s]?.uid === it.uid) delete worn[s];
-  return {
-    worn,
-    pockets: k.pockets.map((p) => (p?.uid === it.uid ? null : p)),
-    pack: k.pack.filter((p) => p.item.uid !== it.uid),
-  };
-}
 
 /** Where a thing goes on the body (a hand thing: the free hand, the right first). */
 function slotFor(k: Loadout, it: Item): Slot | null {
@@ -765,6 +755,7 @@ export function Inventory() {
               </p>
             )}
             <Stats kit={kit} kg={kg} max={max} />
+            <Condition v={s.vitals} />
           </section>
         </div>
 
@@ -836,6 +827,7 @@ export function Inventory() {
             wear: (slot) => wearNow(kit, menu.item, menu.from, slot),
             pack: () => packNow(kit, menu.item, menu.from),
             pocket: () => pocketNow(kit, menu.item),
+            use: () => ui.actions.use(menu.item),
             turn: () => {
               if (menu.from.at !== "pack") return;
               const f = menu.from;
@@ -862,10 +854,19 @@ function actionsFor(
   kit: Loadout,
   it: Item,
   from: From,
-  run: { wear: (slot: Slot) => void; pack: () => void; pocket: () => void; turn: () => void },
+  run: {
+    wear: (slot: Slot) => void;
+    pack: () => void;
+    pocket: () => void;
+    turn: () => void;
+    use: () => void;
+  },
 ) {
   const k = kindOf(it);
   const out: { label: string; hint?: string; run: () => void; off?: string | null }[] = [];
+  // what's eaten, drunk or put on a wound comes first
+  if (k.food || k.drink || k.heal)
+    out.push({ label: k.heal ? "Dress a wound" : k.food ? "Eat" : "Drink", run: run.use });
   if (from.at === "slot") out.push({ label: "Take off", hint: "Double-click", run: run.pack });
   else {
     if (k.slot === "hand") {
@@ -1150,6 +1151,7 @@ function Meter({
   text,
   tone,
   over,
+  hover,
 }: {
   label: string;
   ru: string;
@@ -1157,9 +1159,14 @@ function Meter({
   text: string;
   tone: string;
   over?: boolean;
+  /** the number only while the pointer's on the row */
+  hover?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[96px_1fr_auto] items-center gap-3">
+    <div
+      className="group grid grid-cols-[96px_1fr_auto] items-center gap-3"
+      title={hover ? `${label}: ${text}` : undefined}
+    >
       <span className="flex flex-col">
         <span className="font-display text-[11px] text-frost-soft uppercase tracking-[0.16em]">{label}</span>
         <span className="font-display text-[8px] text-frost-muted/70 uppercase tracking-[0.2em]" lang="ru">
@@ -1174,11 +1181,45 @@ function Meter({
         />
       </span>
       <span
-        className={`min-w-20 text-right font-display text-xs tabular-nums ${over ? "text-health" : "text-frost"}`}
+        className={`min-w-20 text-right font-display text-xs tabular-nums transition-opacity ${over ? "text-health" : "text-frost"} ${hover ? "opacity-0 group-hover:opacity-100" : ""}`}
       >
         {text}
       </span>
     </div>
+  );
+}
+
+/** How the body is: the HUD's meters, all of them, each number shown with the pointer on its row. */
+function Condition({ v }: { v: Vitals }) {
+  const rows: [keyof Vitals, string, string, string][] = [
+    ["health", "Health", "Здоровье", "bg-health"],
+    ["stamina", "Breath", "Дыхание", "bg-stamina"],
+    ["warmth", "Body heat", "Тепло тела", "bg-warmth"],
+    ["food", "Food", "Еда", "bg-food"],
+    ["water", "Water", "Вода", "bg-water"],
+    ["rad", "Radiation", "Радиация", "bg-rad"],
+  ];
+  return (
+    <section aria-label="How you are" className="mt-1 flex flex-col gap-2 border-rule border-t pt-3">
+      <p className="m-0 flex items-baseline gap-2 font-display text-[11px] text-frost uppercase tracking-[0.16em]">
+        How you are
+        <span className="text-[8px] text-frost-muted/70 tracking-[0.2em]" lang="ru">
+          Состояние
+        </span>
+      </p>
+      {rows.map(([key, label, ru, tone]) => (
+        <Meter
+          key={key}
+          label={label}
+          ru={ru}
+          value={v[key]}
+          text={`${Math.round(v[key] * 100)}%`}
+          tone={tone}
+          over={key === "rad" ? v[key] > 0.7 : v[key] < 0.2}
+          hover
+        />
+      ))}
+    </section>
   );
 }
 

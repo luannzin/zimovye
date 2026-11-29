@@ -3,12 +3,13 @@
 // bottom-left over the live shot of you standing in the world; the HUD says nothing until it
 // matters, then says it at a glance from a corner: status top-left, the party top-right, the
 // minimap and the feed bottom-left, the place you've entered in the middle for a moment.
-import { Flame, Footprints, Heart, Radiation, Snowflake } from "lucide-react";
+import { Droplet, Flame, Footprints, Heart, Radiation, Snowflake, Utensils } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { partyColor } from "@/lib/party";
+import { KIND } from "../gear";
 import {
   DETAILS,
   FPS_MAX,
@@ -79,9 +80,11 @@ const CONTROLS: [string[], string][] = [
   [["Shift"], "Run (spends stamina)"],
   [["Space"], "Jump"],
   [["F"], "Lantern (warms you, slowly)"],
-  [["I"], "Kit: what you wear and carry"],
+  [["E"], "Search, talk, use (hold to search)"],
+  [["Q"], "Leave what you're searching"],
+  [["Tab"], "Kit: what you wear and carry, and how you are (or I)"],
   [["V"], "View: over the shoulder or first person"],
-  [["Tab"], "Map"],
+  [["M"], "Map"],
   [["Esc"], "Menu"],
   [["1", "9"], "Viewpoints"],
   [["H"], "Frame rate and render scale"],
@@ -97,11 +100,12 @@ function Menu({ leaving }: { leaving: boolean }) {
   const [sel, setSel] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  /** the worlds kept here, listed to load one */
+  const [listing, setListing] = useState(false);
   // the first time, the words wait for the intro's fade and the camera's arrival
   const [first] = useState(() => !ui.get().started);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const invite = async () => {
-    if (!ui.get().invite) ui.actions.invite();
     const link = ui.get().invite;
     if (!link) return;
     try {
@@ -112,11 +116,48 @@ function Menu({ leaving }: { leaving: boolean }) {
     }
     setTimeout(() => setNote(null), 2200);
   };
-  const items: { label: string; run: () => void }[] = [
-    { label: s.started ? "Continue" : "Enter the zone", run: () => ui.actions.enter() },
-    { label: note ?? (s.invite ? "Copy invite link" : "Invite friends"), run: () => void invite() },
-    { label: "Settings", run: () => setSettings(true) },
-  ];
+  // a world chosen, then into it
+  const go = (p: Promise<void>) =>
+    void p.then(() => {
+      setListing(false);
+      ui.actions.enter();
+    });
+  type Item = { key: string; label: string; sub?: string; run: () => void; forget?: () => void };
+  const settingsItem: Item = { key: "settings", label: "Settings", run: () => setSettings(true) };
+  const loadItem: Item = { key: "load", label: "Load world", run: () => setListing(true) };
+  const items: Item[] = listing
+    ? [
+        ...s.worlds.map((w) => ({
+          key: w.id,
+          label: w.title,
+          sub: w.sub,
+          run: () => (w.id === s.world ? go(Promise.resolve()) : go(ui.actions.loadWorld(w.id))),
+          forget: w.id === s.world ? undefined : () => void ui.actions.removeWorld(w.id),
+        })),
+        { key: "back", label: "Back", run: () => setListing(false) },
+      ]
+    : s.world
+      ? [
+          { key: "enter", label: s.started ? "Continue" : "Enter the zone", run: () => ui.actions.enter() },
+          { key: "invite", label: note ?? "Copy invite link", run: () => void invite() },
+          ...(s.worlds.length > 1 ? [loadItem] : []),
+          settingsItem,
+        ]
+      : [
+          ...(s.worlds[0]
+            ? [
+                {
+                  key: "continue",
+                  label: "Continue",
+                  sub: s.worlds[0].title,
+                  run: () => go(ui.actions.loadWorld(s.worlds[0].id)),
+                },
+              ]
+            : []),
+          { key: "new", label: "New world", run: () => go(ui.actions.newWorld()) },
+          ...(s.worlds.length ? [loadItem] : []),
+          settingsItem,
+        ];
 
   // focus the first line, and the settings line again on coming back from them
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when settings open or close
@@ -133,6 +174,10 @@ function Menu({ leaving }: { leaving: boolean }) {
         if (e.key === "Escape" && !ui.get().detecting) setSettings(false);
         return;
       }
+      if (listing && e.key === "Escape") {
+        setListing(false);
+        return;
+      }
       const focused = refs.current.indexOf(document.activeElement as HTMLButtonElement);
       const at = focused < 0 ? sel : focused;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -145,7 +190,13 @@ function Menu({ leaving }: { leaving: boolean }) {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [leaving, sel, settings, s.started, s.invite, note]);
+  }, [leaving, sel, settings, listing, s.started, s.invite, s.world, s.worlds, note]);
+  // a new list: the first line takes the focus
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the list opens or closes
+  useEffect(() => {
+    setSel(0);
+    refs.current[0]?.focus({ preventScroll: true });
+  }, [listing]);
 
   if (settings) return <Settings onClose={() => setSettings(false)} />;
 
@@ -158,25 +209,49 @@ function Menu({ leaving }: { leaving: boolean }) {
         style={{ left: edge, bottom: foot }}
       >
         <Wordmark className={`text-[clamp(30px,3.4vw,50px)] text-frost ${shadow}`} sub="text-frost-soft" />
-        <nav aria-label="Menu" className="flex flex-col items-start">
-          {items.map((it, i) => (
-            <button
-              key={i === 1 ? "invite" : it.label}
-              ref={(el) => {
-                refs.current[i] = el;
-              }}
-              type="button"
-              onMouseEnter={() => setSel(i)}
-              onFocus={() => setSel(i)}
-              onClick={it.run}
-              className={`menu-item flex cursor-pointer items-center gap-3 py-1.5 font-display text-[clamp(19px,1.7vw,24px)] uppercase tracking-[0.14em] outline-none transition-colors duration-150 ${shadow} ${i === sel ? "text-frost" : "text-frost-soft/70"} ${leaving && i === 0 ? "is-chosen" : ""}`}
+        <nav aria-label={listing ? "Worlds" : "Menu"} className="flex flex-col items-start">
+          {listing && (
+            <p
+              className={`m-0 mb-1 font-display text-frost-soft text-xs uppercase tracking-[0.2em] ${shadow}`}
             >
-              <i
-                aria-hidden="true"
-                className={`block h-0.5 rounded-full bg-current transition-[width,opacity] duration-200 ease-out ${i === sel ? "w-6 opacity-100" : "w-0 opacity-0"}`}
-              />
-              {it.label}
-            </button>
+              Worlds kept here · loading one opens its link again
+            </p>
+          )}
+          {items.map((it, i) => (
+            <div key={it.key} className="group flex items-center gap-4">
+              <button
+                ref={(el) => {
+                  refs.current[i] = el;
+                }}
+                type="button"
+                onMouseEnter={() => setSel(i)}
+                onFocus={() => setSel(i)}
+                onClick={it.run}
+                className={`menu-item flex cursor-pointer items-center gap-3 py-1.5 text-left font-display text-[clamp(19px,1.7vw,24px)] uppercase tracking-[0.14em] outline-none transition-colors duration-150 ${shadow} ${i === sel ? "text-frost" : "text-frost-soft/70"} ${leaving && i === 0 ? "is-chosen" : ""}`}
+              >
+                <i
+                  aria-hidden="true"
+                  className={`block h-0.5 shrink-0 rounded-full bg-current transition-[width,opacity] duration-200 ease-out ${i === sel ? "w-6 opacity-100" : "w-0 opacity-0"}`}
+                />
+                <span className="flex flex-col">
+                  {it.label}
+                  {it.sub && (
+                    <span className="font-sans text-frost-soft text-xs normal-case tracking-normal">
+                      {it.sub}
+                    </span>
+                  )}
+                </span>
+              </button>
+              {it.forget && (
+                <button
+                  type="button"
+                  onClick={it.forget}
+                  className={`cursor-pointer font-display text-frost-muted text-xs uppercase tracking-[0.16em] opacity-0 transition-opacity hover:text-health focus-visible:opacity-100 group-hover:opacity-100 ${shadow}`}
+                >
+                  Forget
+                </button>
+              )}
+            </div>
           ))}
         </nav>
         {s.full && (
@@ -524,6 +599,11 @@ function Hud() {
         {s.area ? `${s.area.name}, ${s.area.ru}` : ""}
       </p>
       {s.area && <AreaName key={s.area.key} name={s.area.name} ru={s.area.ru} />}
+      <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-8 lg:px-[300px]">
+        {s.line && <Line key={s.line.key} who={s.line.who} ru={s.line.ru} text={s.line.text} />}
+        {s.box && <Box box={s.box} pictures={s.pictures} />}
+        {s.prompt && !s.box && <Prompt {...s.prompt} />}
+      </div>
       <div className="absolute bottom-6 left-6 flex flex-col items-start gap-2.5">
         <Feed />
         <Minimap />
@@ -532,10 +612,13 @@ function Hud() {
         className={`absolute right-6 bottom-6 m-0 flex items-center gap-3 text-frost-soft text-sm transition-opacity duration-700 ${shadow} ${hint ? "opacity-100" : "opacity-0"}`}
       >
         <span className="flex items-center gap-1.5">
-          <Kbd>Tab</Kbd> map
+          <Kbd>E</Kbd> use
         </span>
         <span className="flex items-center gap-1.5">
-          <Kbd>I</Kbd> kit
+          <Kbd>Tab</Kbd> kit
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Kbd>M</Kbd> map
         </span>
         <span className="flex items-center gap-1.5">
           <Kbd>Esc</Kbd> menu
@@ -584,6 +667,23 @@ const METERS: {
     bar: "bg-rad",
     track: "bg-rad/15",
     shows: (x) => x > 0.005,
+  },
+  // hunger and thirst only speak up once they're more than half gone
+  {
+    key: "food",
+    label: "Food",
+    icon: <Utensils className="size-3" />,
+    bar: "bg-food",
+    track: "bg-food/20",
+    shows: (x) => x < 0.5,
+  },
+  {
+    key: "water",
+    label: "Water",
+    icon: <Droplet className="size-3" />,
+    bar: "bg-water",
+    track: "bg-water/20",
+    shows: (x) => x < 0.5,
   },
 ];
 
@@ -818,6 +918,124 @@ function WorldMap() {
         <Kbd>Tab</Kbd> close map
       </p>
     </section>
+  );
+}
+
+/** What E does here: the key and the verb; a held search fills a ring round the key. */
+function Prompt({ verb, hold, off }: { verb: string; hold: number; off?: boolean }) {
+  return (
+    <p
+      className={`m-0 flex items-center gap-2.5 font-display text-frost text-sm uppercase tracking-wide ${shadow} ${off ? "opacity-55" : ""}`}
+    >
+      {!off && (
+        <span className="relative grid place-items-center">
+          <Kbd>E</Kbd>
+          {hold > 0 && (
+            <svg
+              className="-inset-1.5 pointer-events-none absolute size-[calc(100%+12px)]"
+              viewBox="0 0 36 36"
+              aria-hidden
+            >
+              <circle cx="18" cy="18" r="16" fill="none" stroke="rgb(233 238 242 / 0.2)" strokeWidth="2" />
+              <circle
+                cx="18"
+                cy="18"
+                r="16"
+                fill="none"
+                stroke="var(--color-frost)"
+                strokeWidth="2"
+                strokeDasharray={`${hold * 100.5} 100.5`}
+                transform="rotate(-90 18 18)"
+                strokeLinecap="round"
+              />
+            </svg>
+          )}
+        </span>
+      )}
+      {verb}
+    </p>
+  );
+}
+
+/** A place being searched: its name, what's still in it, and what the keys do. */
+function Box({
+  box,
+  pictures,
+}: {
+  box: NonNullable<ReturnType<typeof ui.get>["box"]>;
+  pictures: Record<string, string>;
+}) {
+  return (
+    <section
+      className="hud-box w-[min(460px,100%)] rounded-[10px] border border-rule bg-glass p-4 text-frost backdrop-blur-md"
+      aria-label={box.title}
+    >
+      <header className="mb-3 flex items-baseline justify-between gap-3 border-rule border-b pb-2">
+        <h2 className="m-0 font-display font-semibold text-base uppercase tracking-[0.08em]">{box.title}</h2>
+        <span className="font-display text-frost-soft text-xs uppercase tracking-[0.2em]" lang="ru">
+          {box.ru}
+        </span>
+      </header>
+      {box.items.length ? (
+        <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+          {box.items.map((f, i) => {
+            const k = KIND.get(f.kind);
+            const src = pictures[`${f.kind}.${f.tone}`];
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two of the same thing are told apart by place
+              <li key={i} className="flex items-center gap-2.5 rounded-md border border-rule bg-soot/40 p-2">
+                <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-soot/50">
+                  {src ? (
+                    <img src={src} alt="" className="max-h-8 max-w-8" />
+                  ) : (
+                    <i className="block size-1.5 rounded-full bg-frost-soft" />
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-display text-sm uppercase tracking-wide">
+                    {k?.name ?? f.kind}
+                  </span>
+                  <span className="truncate text-frost-soft text-xs" lang="ru">
+                    {k?.ru}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="m-0 text-frost-soft text-sm">Nothing left worth taking.</p>
+      )}
+      <footer className="mt-3 flex items-center gap-4 text-frost-soft text-xs">
+        {box.items.length > 0 && (
+          <span className="flex items-center gap-1.5">
+            <Kbd>E</Kbd> Take everything that fits
+          </span>
+        )}
+        <span className="flex items-center gap-1.5">
+          <Kbd>Q</Kbd> Leave it
+        </span>
+      </footer>
+    </section>
+  );
+}
+
+/** A line said: who says it (nobody, for what you see), and the words. */
+function Line({ who, ru, text }: { who: string; ru: string; text: string }) {
+  return (
+    <p
+      className={`hud-line m-0 max-w-[min(680px,100%)] text-center text-[17px] leading-snug ${shadow} ${who ? "text-frost" : "text-frost-soft italic"}`}
+    >
+      {who && (
+        <span
+          className="mr-2 font-display font-semibold text-amber text-sm uppercase tracking-[0.08em]"
+          title={ru}
+        >
+          {who}
+        </span>
+      )}
+      {text}
+    </p>
   );
 }
 

@@ -36,7 +36,16 @@ export type Exposure = {
   climbing: boolean;
   /** pinned under the ice by the current, 0..1 */
   dragged: number;
+  /** how near a fire, 0..1 (1 at arm's length): it warms, dries and melts the snow off the coat */
+  fire: number;
 };
+
+// Hunger and thirst, per second: a full belly lasts about two days of play (sim.ts DAY: 48 minutes),
+// water about one; empty, either wears the health down in ten minutes or so, and an empty belly lets
+// the cold in faster.
+const HUNGER = 1 / (2 * 2880),
+  THIRST = 1 / 2880,
+  STARVE = 0.0015;
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
@@ -51,7 +60,7 @@ export function settle(snow: number, dt: number, fall: number, open: number, cov
 }
 
 export function makeBody() {
-  const v: Vitals = { health: 1, stamina: 1, warmth: 1, rad: 0 };
+  const v: Vitals = { health: 1, stamina: 1, warmth: 1, rad: 0, food: 0.8, water: 0.8 };
   let rested = 0,
     spent = false,
     // seconds of cold shock left (the gasp on going in), and whether the body was in last frame
@@ -93,7 +102,7 @@ export function makeBody() {
       } else if (e.swimming && shock === 0) v.stamina = clamp(v.stamina + 0.06 * dt);
       // wet clothes: soaked through at once in the water (the legs wading); they dry slowly by the
       // lantern and under a roof, a little in the dry cold air (it sublimes off)
-      const dries = 0.0007 + (e.lantern ? 0.0035 : 0) + (1 - e.open) * 0.003;
+      const dries = 0.0007 + (e.lantern ? 0.0035 : 0) + (1 - e.open) * 0.003 + e.fire * 0.012;
       self.wet = clamp(Math.max(self.wet - dries * dt, e.immersed));
       // wet in the cold, the clothes freeze stiff in a minute or so; they thaw as they dry
       self.stiff = clamp(
@@ -111,7 +120,7 @@ export function makeBody() {
       }
       if (spent && v.stamina > 0.33) spent = false;
 
-      self.snow = settle(self.snow, dt, e.cold, e.open, e.cover, e.lantern);
+      self.snow = settle(self.snow, dt, e.cold, e.open, e.cover, e.lantern || e.fire > 0.3);
       // the wind takes the heat; a wall's lee keeps most of it off, and snow on the coat chills; the
       // clothes decide how fast (a good whole kit as tuned, stripped to the base layer twice as fast),
       // and what stops the wind takes the edge off a blizzard (tuned at a quilted coat and a hat)
@@ -121,14 +130,21 @@ export function makeBody() {
       const wrap = (1.5 - e.wrapped * (1 - 0.7 * self.wet)) / 0.75;
       const gale = (1 - 0.7 * e.windproof * (1 - self.wet)) / (1 - 0.7 * 0.4);
       const chill =
-        (e.open * (1 - 0.6 * e.lee) * (0.004 + e.cold * 0.004 * gale) +
+        ((e.open * (1 - 0.6 * e.lee) * (0.004 + e.cold * 0.004 * gale) +
           self.snow * 0.002 +
           self.wet * 0.011) *
           wrap +
-        e.immersed * 0.022;
-      const heat = (e.lantern ? 0.012 : 0) + (1 - e.open) * 0.003 + (e.running || e.swimming ? 0.002 : 0);
+          e.immersed * 0.022) *
+        (1 + 0.4 * (1 - v.food));
+      const heat =
+        (e.lantern ? 0.012 : 0) +
+        (1 - e.open) * 0.003 +
+        (e.running || e.swimming ? 0.002 : 0) +
+        e.fire * 0.035;
       v.warmth = clamp(v.warmth - (chill - heat) * dt);
       v.rad = clamp(v.rad + (e.bad * 0.006 - 0.002) * dt);
+      v.food = clamp(v.food - HUNGER * (e.running ? 1.5 : 1) * dt);
+      v.water = clamp(v.water - THIRST * (e.running ? 1.5 : 1) * dt);
 
       let hurt = 0;
       if (v.warmth === 0) hurt += 0.01;
@@ -136,11 +152,28 @@ export function makeBody() {
       if (e.swimming && v.stamina === 0 && shock === 0) hurt += 0.03;
       hurt += e.dragged * 0.09;
       if (v.rad > 0.75) hurt += 0.008;
-      v.health = clamp(v.health + (hurt ? -hurt : v.warmth > 0.4 && v.rad < 0.5 ? 0.006 : 0) * dt);
+      if (v.food === 0) hurt += STARVE;
+      if (v.water === 0) hurt += STARVE;
+      const mends = v.warmth > 0.4 && v.rad < 0.5 && v.food > 0.1 && v.water > 0.1;
+      v.health = clamp(v.health + (hurt ? -hurt : mends ? 0.006 : 0) * dt);
       return v.health === 0;
     },
+    /** Eats, drinks or dresses a wound with a thing of these numbers (gear.ts `food`, `drink`, `heal`). */
+    use(k: { food?: number; drink?: number; heal?: number }) {
+      v.food = clamp(v.food + (k.food ?? 0));
+      v.water = clamp(v.water + (k.drink ?? 0));
+      v.health = clamp(v.health + (k.heal ?? 0));
+    },
     reset() {
-      Object.assign(v, { health: 1, stamina: 1, warmth: 1, rad: 0 });
+      // (coming to by the fire, someone has got something into you)
+      Object.assign(v, {
+        health: 1,
+        stamina: 1,
+        warmth: 1,
+        rad: 0,
+        food: Math.max(v.food, 0.4),
+        water: Math.max(v.water, 0.4),
+      });
       self.snow = 0;
       self.wet = 0;
       self.stiff = 0;

@@ -142,6 +142,13 @@ export function buildVillage(height: Float32Array, road: Road, seed: number) {
     block(x, g(x, z) + 0.6, z, 1.7, 1.2, 1.7, -along(r.tx, r.tz));
     clear.push(x, z, 5);
   }
+  // the fire the last of the village keeps going, on the verge between two yards, short of the well:
+  // a ring of stones round it (solid, so nobody walks into the flames) and room to stand round it
+  const fr = at((FROM + TO) / 2 - 3);
+  const fire: [number, number, number] = [fr.x + fr.nx * 3.4, 0, fr.z + fr.nz * 3.4];
+  fire[1] = g(fire[0], fire[2]);
+  block(fire[0], fire[1] + 0.15, fire[2], 1.1, 0.3, 1.1, 0);
+  clear.push(fire[0], fire[2], 4);
   // two cars where they stopped: one on the verge, one across the road out of the village
   for (const [s, off, turn] of [
     [FROM + 70, 4.2, 0.2],
@@ -161,5 +168,7 @@ export function buildVillage(height: Float32Array, road: Road, seed: number) {
     poles: new Float32Array(poles),
     blocks: new Float32Array(blocks),
     clear: new Float32Array(clear),
+    /** the village's fire: x, ground y, z */
+    fire,
   };
 }

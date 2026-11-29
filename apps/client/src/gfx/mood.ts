@@ -299,6 +299,28 @@ const NUMS = [
 ] as const;
 const COLS = ["sunColor", "zenith", "horizon", "ground", "fogColor", "cloudColor"] as const;
 
+// The night, wherever you are (the clock: sim.ts `nightAt`): each region keeps its air, its weather
+// and its colour, and the light goes the way the marsh's moonlight goes, the moon through a tear in
+// the cloud. The lantern, the windows and the fire are what's left.
+const MOON = dir(135, 32);
+const NIGHT_NUMS: Partial<Record<(typeof NUMS)[number], number>> = {
+  sunPower: 0.5,
+  ambient: 0.26,
+  exposure: 1.45,
+  bloom: 0.38,
+  stars: 0.8,
+  rays: 0.35,
+  scatter: 0.8,
+};
+const NIGHT_COLS: Record<(typeof COLS)[number], number> = {
+  sunColor: 0x9fb8ff,
+  zenith: 0x0b1322,
+  horizon: 0x223047,
+  ground: 0x161d26,
+  fogColor: 0x1f2c3d,
+  cloudColor: 0x34435a,
+};
+
 /** `shadows` and `sky`: the video settings (video.ts) for the sun's shadow map and the sky's light. */
 export function makeMood(
   land: Land,
@@ -601,24 +623,36 @@ export function makeMood(
     };
     for (const key of NUMS) cur[key] += (blend((m) => m[key]) - cur[key]) * k;
     for (let a = 0; a < 3; a++) cur.sun[a] += (blend((m) => m.sun[a]) - cur.sun[a]) * k;
-    u.sunDir.value.set(cur.sun[0], cur.sun[1], cur.sun[2]).normalize();
+    // the night, above ground only (it comes on over the dusk, so no easing of its own)
+    const n = self.night * (1 - cover);
+    u.sunDir.value
+      .set(
+        cur.sun[0] + (MOON[0] - cur.sun[0]) * n,
+        cur.sun[1] + (MOON[1] - cur.sun[1]) * n,
+        cur.sun[2] + (MOON[2] - cur.sun[2]) * n,
+      )
+      .normalize();
     for (const key of COLS) {
       acc.setRGB(0, 0, 0);
       for (let i = 0; i < NREG; i++) acc.add(c.setHex(MOODS[i][key]).multiplyScalar(tmp[i] * (1 - cover)));
       acc.add(c.setHex(CAVE[key]).multiplyScalar(cover));
+      acc.lerp(c.setHex(NIGHT_COLS[key]), n * 0.85);
       u[key].value.lerp(acc, k);
     }
-    for (const key of NUMS) u[key].value = cur[key];
+    for (const key of NUMS) {
+      const to = NIGHT_NUMS[key];
+      u[key].value = to === undefined ? cur[key] : cur[key] + (to - cur[key]) * n;
+    }
     sun.color.copy(u.sunColor.value);
     // ground albedos are real-world dark (0.03 to 0.15), so the lights carry the brightness
-    sun.intensity = cur.sunPower * 2.3;
+    sun.intensity = u.sunPower.value * 2.3;
     u.open.value = 1 - cover;
     // the sky's own light comes from the environment map (main.ts); the hemisphere keeps only the
     // bounce off the ground, and all of the ambient where there's no environment (Low)
     hemi.color.copy(u.zenith.value).lerp(u.horizon.value, 0.4);
     hemi.groundColor.copy(u.ground.value);
-    hemi.intensity = cur.ambient * (useEnv ? 0.9 : 3.2);
-    envIntensity = cur.ambient * 2.6 * (0.15 + 0.85 * (1 - cover));
+    hemi.intensity = u.ambient.value * (useEnv ? 0.9 : 3.2);
+    envIntensity = u.ambient.value * 2.6 * (0.15 + 0.85 * (1 - cover));
     envAge += dt;
     // shadow box follows the camera, snapped to its texels so edges don't crawl
     const L = u.sunDir.value,
@@ -649,7 +683,7 @@ export function makeMood(
     if (envAge < 0.5) return false;
     // colours drift with the blend: redraw while walking between regions, and now and then for clouds
     const now = nowEnv;
-    now[0] = cur.sunPower * 0.3;
+    now[0] = u.sunPower.value * 0.3 + self.night;
     now[1] = cur.clouds;
     now[2] = cover;
     for (let i = 0; i < 3; i++) now[3 + i] = cur.sun[i] * 4;
@@ -661,7 +695,9 @@ export function makeMood(
     return true;
   }
 
-  return {
+  const self = {
+    /** how far into the night it is, 0..1 (set from the clock: sim.ts `nightAt`) */
+    night: 0,
     u,
     sun,
     hemi,
@@ -680,6 +716,7 @@ export function makeMood(
       return envIntensity;
     },
   };
+  return self;
 }
 
 export type MoodState = ReturnType<typeof makeMood>;

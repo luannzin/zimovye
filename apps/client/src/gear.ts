@@ -53,6 +53,11 @@ export type Kind = {
   wind?: number;
   /** a pack: how much more you carry with it before the load tells, kg */
   carry?: number;
+  /** eaten or drunk: how much of the hunger and the thirst it takes away (body.ts), 0..1 */
+  food?: number;
+  drink?: number;
+  /** used on a wound: how much health it gives back */
+  heal?: number;
 };
 
 export const KINDS: Kind[] = [
@@ -347,6 +352,53 @@ export const KINDS: Kind[] = [
     about: "Beef in its own fat. Frozen solid.",
     w: 1,
     h: 1,
+    food: 0.35,
+  },
+  // what the houses still hold (sim.ts rolls it)
+  {
+    id: "item_bread",
+    name: "Bread",
+    ru: "Хлеб",
+    about: "A loaf gone hard as wood. It softens in the mouth, slowly.",
+    w: 1,
+    h: 2,
+    food: 0.3,
+  },
+  {
+    id: "item_pickles",
+    name: "Pickles",
+    ru: "Соленья",
+    about: "A jar of cucumbers that didn't burst when it froze. Salty, and the brine is something to drink.",
+    w: 1,
+    h: 2,
+    food: 0.15,
+    drink: 0.2,
+  },
+  {
+    id: "item_potato",
+    name: "Potatoes",
+    ru: "Картошка",
+    about: "Frozen through. Better cooked, but it fills you.",
+    w: 1,
+    h: 1,
+    food: 0.12,
+  },
+  {
+    id: "item_bandage",
+    name: "Bandage",
+    ru: "Бинт",
+    about: "A roll of gauze, still sealed in its paper.",
+    w: 1,
+    h: 1,
+    heal: 0.25,
+  },
+  {
+    id: "item_antibiotics",
+    name: "Antibiotics",
+    ru: "Антибиотики",
+    about: "A box of ampoules from the miners' first-aid room. On the lid, in a nurse's hand: for fever.",
+    w: 1,
+    h: 1,
   },
 ];
 
@@ -380,6 +432,11 @@ const WEIGHT: Record<string, number> = {
   item_matches: 0.05,
   item_compass: 0.1,
   item_tin: 0.4,
+  item_bread: 0.5,
+  item_pickles: 1,
+  item_potato: 0.2,
+  item_bandage: 0.05,
+  item_antibiotics: 0.1,
 };
 const WIND: Record<string, number> = {
   coat_anorak: 0.6,
@@ -492,6 +549,34 @@ export function repack(l: Loadout, items: Placed[]): Placed[] | null {
     out.pack.push(p);
   }
   return out.pack;
+}
+
+/** The kit with `it` gone from wherever it was (worn, a pocket, the pack). */
+export function without(k: Loadout, it: Item): Loadout {
+  const worn = { ...k.worn };
+  for (const s of Object.keys(worn) as Slot[]) if (worn[s]?.uid === it.uid) delete worn[s];
+  return {
+    worn,
+    pockets: k.pockets.map((p) => (p?.uid === it.uid ? null : p)),
+    pack: k.pack.filter((p) => p.item.uid !== it.uid),
+  };
+}
+
+/** Everything carried (worn, pockets, pack), each once. */
+export const carried = (k: Loadout) =>
+  [...Object.values(k.worn), ...k.pockets, ...k.pack.map((p) => p.item)].filter(Boolean) as Item[];
+
+/**
+ * The kit with a found thing of `kind` put away: a free pocket for a small thing, else the first
+ * place it lies in the pack. Null when there's no room. The new thing's uid is one past the highest.
+ */
+export function stow(k: Loadout, kind: string, tone: number): Loadout | null {
+  const item: Item = { uid: Math.max(0, ...carried(k).map((it) => it.uid)) + 1, kind, tone };
+  const free = k.pockets.indexOf(null);
+  if (free >= 0 && small(KIND.get(kind)!))
+    return { ...k, pockets: k.pockets.map((p, i) => (i === free ? item : p)) };
+  const p = room(k, item);
+  return p ? { ...k, pack: [...k.pack, p] } : null;
 }
 
 /** Why `item` can't be worn in `slot` (null: it can). */

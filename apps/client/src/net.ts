@@ -28,12 +28,18 @@ async function roomName(secret: string) {
   return Array.from(h.subarray(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Who someone is, and what they wear (gear.ts `encode`: checked again where it's drawn). */
-export type Profile = { name: string; seed: number; gear?: string };
+/**
+ * Who someone is, and what they wear (gear.ts `encode`: checked again where it's drawn); `pid`, the
+ * player's own id (kept in their browser), and `host`, the pid of whoever they know hosts the world
+ * ("" when they don't know yet: session.ts).
+ */
+export type Profile = { name: string; seed: number; gear?: string; pid: string; host: string };
 export type Remote = Profile & {
   id: string;
   /** pose history: t, x, y, z, yaw, lantern; newest last */
   poses: number[][];
+  /** how cold they stand, 0..1 (villagers by the fire, blowing into their hands; players 0) */
+  cold?: number;
 };
 
 const isProfile = (p: unknown): p is Profile =>
@@ -42,18 +48,48 @@ const isProfile = (p: unknown): p is Profile =>
   (p as Profile).name.length <= 18 &&
   Number.isInteger((p as Profile).seed) &&
   ((p as Profile).gear === undefined ||
-    (typeof (p as Profile).gear === "string" && (p as Profile).gear!.length <= 400));
+    (typeof (p as Profile).gear === "string" && (p as Profile).gear!.length <= 400)) &&
+  typeof (p as Profile).pid === "string" &&
+  (p as Profile).pid.length <= 32 &&
+  typeof (p as Profile).host === "string" &&
+  (p as Profile).host.length <= 32;
+
+/** Plain data, as it goes over the wire. */
+type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
+
+/** What the shared world's host and players say to each other (session.ts); checked where it's read. */
+export type WorldHandlers = {
+  /** the host's state of the world */
+  world: (state: unknown, peerId: string) => void;
+  /** a player asks the host for something (sim.ts `Intent`) */
+  act: (intent: unknown, peerId: string) => void;
+  /** the host answers what this player asked (sim.ts `Reply`) */
+  reply: (reply: unknown) => void;
+};
 
 export async function openLobby(
   secret: string,
-  me: Profile,
+  me: () => Profile,
   onChange: (people: Map<string, Remote>) => void,
   /** someone broke through the ice at (x, z), a hole `r` across */
   onHole: (x: number, z: number, r: number) => void,
+  on: WorldHandlers,
 ) {
   const room = joinRoom({ appId: APP_ID, password: secret }, await roomName(secret));
   const people = new Map<string, Remote>();
   const hello = room.makeAction<Profile>("hello");
+  const world = room.makeAction<Json>("world");
+  const act = room.makeAction<Json>("act");
+  const reply = room.makeAction<Json>("reply");
+  world.onMessage((m, { peerId }) => {
+    if (people.has(peerId)) on.world(m, peerId);
+  });
+  act.onMessage((m, { peerId }) => {
+    if (people.has(peerId)) on.act(m, peerId);
+  });
+  reply.onMessage((m, { peerId }) => {
+    if (people.has(peerId)) on.reply(m);
+  });
   // binary payloads arrive as a Uint8Array (trystero 0.27), never as an ArrayBuffer
   const pose = room.makeAction<Uint8Array>("pose");
   // a break in the ice: rare, so everyone's holes are the same holes
@@ -66,7 +102,7 @@ export async function openLobby(
     onHole(f[0], f[1], f[2]);
   });
 
-  room.onPeerJoin(({ peerId }) => void hello.send(me, { target: peerId }));
+  room.onPeerJoin(({ peerId }) => void hello.send(me(), { target: peerId }));
   room.onPeerLeave(({ peerId }) => {
     people.delete(peerId);
     onChange(people);
@@ -75,10 +111,12 @@ export async function openLobby(
     if (!isProfile(p)) return;
     // past eight, newcomers are not drawn: the room is full for them
     if (!people.has(peerId) && people.size >= MAX_PLAYERS - 1) return;
-    const r = people.get(peerId) ?? { id: peerId, name: "", seed: 0, poses: [] };
+    const r = people.get(peerId) ?? { id: peerId, name: "", seed: 0, poses: [], pid: "", host: "" };
     r.name = p.name;
     r.seed = p.seed;
     r.gear = p.gear;
+    r.pid = p.pid;
+    r.host = p.host;
     people.set(peerId, r);
     onChange(people);
   });
@@ -111,9 +149,20 @@ export async function openLobby(
       if (people.size) void hole.send(new Uint8Array(new Float32Array([x, z, r]).buffer));
     },
     /** Tells everyone who you are again (a new name, or a change of clothes). */
-    rename(p: Profile) {
-      me = p;
-      void hello.send(me);
+    rename() {
+      void hello.send(me());
+    },
+    /** The host's state of the world, to everyone. */
+    sendWorld(state: object) {
+      if (people.size) void world.send(state as Json);
+    },
+    /** Asks the host (`host`, a peer id) for something. */
+    sendAct(intent: object, host: string) {
+      void act.send(intent as Json, { target: host });
+    },
+    /** Answers the player `peerId`. */
+    sendReply(r: object, peerId: string) {
+      void reply.send(r as Json, { target: peerId });
     },
     /** True when the room already had eight when this one arrived. */
     get crowded() {

@@ -24,6 +24,7 @@ import { buildWorld } from "./build";
 import {
   capacity,
   encode,
+  KIND,
   type Loadout,
   lanternIn,
   load,
@@ -32,11 +33,14 @@ import {
   type Slot,
   starting,
   windproof,
+  without,
   wrapped,
 } from "./gear";
 import { makeBoughs } from "./gfx/boughs";
+import { makeCabinet } from "./gfx/cabinet";
 import { makeColumn } from "./gfx/column";
 import { makeCover, roofs } from "./gfx/cover";
+import { makeFire } from "./gfx/fire";
 import { makeFlora } from "./gfx/flora";
 import { makeGrass } from "./gfx/grass";
 import { loadModels, loadRig } from "./gfx/models";
@@ -57,11 +61,16 @@ import { type Doing, makeWanderers } from "./gfx/wanderers";
 import { makeWater } from "./gfx/water";
 import { makeWind } from "./gfx/wind";
 import { makeIce } from "./ice";
+import { AID, makeInteract } from "./interact";
 import { drawMap, toMap } from "./map";
-import { type Lobby, newSecret, openLobby, poseAt, secretFromHash } from "./net";
+import { type Lobby, newSecret, openLobby, poseAt, type Remote, secretFromHash } from "./net";
 import { makePlayer } from "./player";
+import { type Saved, saves } from "./saves";
+import { type Change, makeSession, playerId } from "./session";
+import { dayOf, fresh as freshWorld, hourOf, nightAt, reply } from "./sim";
 import { makeStage } from "./stage";
 import { mountUI } from "./ui/mount";
+import { sound } from "./ui/sound";
 import { type Mark, type Person, ui } from "./ui/store";
 import {
   type Details,
@@ -192,6 +201,14 @@ async function boot() {
     roofs(makeTowers(world, models, detail)),
     roofs(village.group),
     wanderers.group,
+  );
+  // the village's fire, and the miners' first-aid cabinet down in Shaft No. 9, its door to the way in
+  // (docs/GAME.md, The first playable)
+  const fire = makeFire(world, detail, puffs);
+  overlay.add(fire.flames);
+  scene.add(
+    fire.group,
+    makeCabinet(AID.x, heightAt(world.ground.height, AID.x, AID.z), AID.z, -360, -190, detail),
   );
   const cover = makeCover(renderer, scene, wind);
   // the ice under everyone (ice.ts): its thickness, the cracks spreading in it, the holes broken in it
@@ -409,7 +426,8 @@ async function boot() {
   // what warms the snow in the air near it (particles.ts): every lit lantern, then the lit windows
   // within 15 m of the camera (as many as fit); strongest in the dark
   const LAMP = new THREE.Color(0xffb066),
-    PANE = new THREE.Color(1.0, 0.5, 0.2);
+    PANE = new THREE.Color(1.0, 0.5, 0.2),
+    FIRE = new THREE.Color(1.0, 0.5, 0.18);
   const W = village.windows,
     at = new THREE.Vector3();
   let dark = 1;
@@ -419,13 +437,16 @@ async function boot() {
     dark = Math.min(1, Math.max(0.2, 1.6 - mood.u.sunPower.value));
     wanderers.each(pushBody, pushLamp);
     if (lantern.intensity > 0.05) pushLamp(lantern.position, lantern.intensity / 9);
+    d.particles.light(fire.at, 8, FIRE, (fire.strength / 7) * 2.6 * dark);
     for (let i = 0; i < W.length; i += 3)
       if ((W[i] - camera.position.x) ** 2 + (W[i + 2] - camera.position.z) ** 2 < 225)
         d.particles.light(at.set(W[i], W[i + 1], W[i + 2]), 4.5, PANE, 1.2 * dark);
   }
 
-  const v = VIEWS[0];
-  player.teleport(v[0], v[1], v[2], v[3], v[4]);
+  // where you stand at the start, and come to after the body gives out: by the fire, facing it
+  const [fx, fy, fz] = world.village.fire;
+  const byFire = () => player.teleport(fx + Math.cos(3.3) * 3.4, fz + Math.sin(3.3) * 3.4, fx, fy + 0.8, fz);
+  byFire();
   // (dev: a camera held at an offset from the body, for looking at it: __game.look)
   const look = { on: false, ang: 0, dist: 2.5, h: 1.4, at: 1.1 };
   const chest = new THREE.Vector3();
@@ -462,6 +483,7 @@ async function boot() {
   };
   let invFocus: Slot | "all" = "all";
   const invEye = new THREE.Vector3(),
+    invBody = new THREE.Vector3(),
     invAt = new THREE.Vector3(),
     invQ = new THREE.Quaternion(),
     invM = new THREE.Matrix4(),
@@ -499,6 +521,16 @@ async function boot() {
       const s = inv.k * inv.k * (3 - 2 * inv.k);
       camera.position.lerp(invEye, s);
       camera.quaternion.slerp(invQ, s);
+      // nothing of the world may stand between the camera and you here (a wall, a fence, a spruce,
+      // a rise of the ground, the falling snow): all that's nearer than you is cut away by the lens
+      const near = Math.max(0.1, camera.position.distanceTo(invBody.set(p.x, y + 1, p.z)) - 0.9);
+      if (Math.abs(camera.near - near) > 0.01) {
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+    } else if (camera.near !== 0.1) {
+      camera.near = 0.1;
+      camera.updateProjectionMatrix();
     }
     mood.update(camera.position, dt);
     wind.update(dt, mood.u.snowfall.value);
@@ -634,7 +666,7 @@ async function boot() {
 
   // --- the lobby: open when the page came from a link, or when someone asks for one. No name to
   // choose yet: everyone is given one ---
-  const me = {
+  const me: { name: string; seed: number; gear: string } = {
     name: localStorage.getItem("name") || randomName(),
     seed: Number(localStorage.getItem("seed")) || randomSeed(),
     gear: "",
@@ -654,7 +686,7 @@ async function boot() {
     localStorage.setItem("kit", JSON.stringify(kit));
     wanderers.wear(kit.worn);
     ui.set({ kit });
-    if (me.gear !== was) lobby?.rename(me);
+    if (me.gear !== was) lobby?.rename();
     if (ui.get().invOpen) void paint();
   }
   // each piece's picture, drawn the first time it's in the kit (gfx/wanderers.ts)
@@ -715,34 +747,146 @@ async function boot() {
       }
     known = now;
     ui.set({ party: list });
+    // someone said who hosts, came or went: when that changes who hosts here, tell them
+    if (session.people()) lobby?.rename();
   };
-  async function join(secret: string) {
-    if (lobby) return;
-    history.replaceState(null, "", `#${secret}`);
-    ui.set({ invite: location.href, full: false });
-    lobby = await openLobby(secret, me, party, (x, z, r) => {
-      ice.hole(x, z, r);
-      ice.water(x, z, wq);
-      splash(x, wq[0], z, 0, 0, 1, true);
+
+  // --- the shared world (session.ts): its clock, what's been searched, the villagers, Ilya; kept as
+  // save slots in this browser (saves.ts), each one a world with its own link ---
+  const pid = playerId();
+  const DAYS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"],
+    DNI = ["первый", "второй", "третий", "четвёртый", "пятый", "шестой", "седьмой"];
+  function changed(c: Change) {
+    if (c.t === "dawn")
+      ui.set({
+        area: {
+          name: c.day <= DAYS.length ? `The ${DAYS[c.day - 1]} day` : `Day ${c.day}`,
+          ru: c.day <= DNI.length ? `День ${DNI[c.day - 1]}` : `День ${c.day}`,
+          key: ++areaKey,
+        },
+      });
+    else if (c.state === "well") ui.note("Ilya's fever has broken", "warm");
+    else if (c.state === "dead") ui.note("Ilya died at dusk", "cold");
+  }
+  const session = makeSession(
+    world.seed,
+    pid,
+    () => me.name,
+    changed,
+    (r) => interact.reply(r),
+  );
+  const interact = makeInteract(world, session, pid, { get: () => kit, set: wearKit }, () => {
+    body.use({ drink: 0.45 });
+    body.v.warmth = Math.min(1, body.v.warmth + 0.12);
+  });
+  // eaten, drunk or put on a wound from the kit
+  ui.actions.use = (it) => {
+    const k = KIND.get(it.kind);
+    if (!k || !(k.food || k.drink || k.heal)) return;
+    wearKit(without(kit, it));
+    body.use(k);
+    sound.eat();
+    ui.note(k.heal ? `The ${k.name.toLowerCase()} on the wound` : `${k.name}: gone`, "warm");
+  };
+
+  /** The worlds kept here, as the menu lists them. */
+  async function listWorlds() {
+    const all = await saves.list();
+    const ago = (ms: number) => {
+      const m = Math.round((Date.now() - ms) / 60000);
+      return m < 1
+        ? "just now"
+        : m < 60
+          ? `${m} min ago`
+          : m < 1440
+            ? `${Math.round(m / 60)} h ago`
+            : `${Math.round(m / 1440)} d ago`;
+    };
+    ui.set({
+      worlds: all.map((w) => {
+        const h = hourOf(w.state.time);
+        const clock = `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`;
+        const ilya =
+          w.state.ilya === "sick" ? "Ilya is sick" : w.state.ilya === "well" ? "Ilya lives" : "Ilya is dead";
+        return {
+          id: w.id,
+          title: `Day ${dayOf(w.state.time)}, ${clock}`,
+          sub: `${ilya} · ${w.joined ? "joined by a link · " : ""}played ${ago(w.saved)}`,
+        };
+      }),
     });
+    return all;
+  }
+  /**
+   * Plays world `w`: its lobby (its link) opens, the session takes it. `hosting`: a new world, with
+   * nobody in its room yet; otherwise whoever's already in the room hosts it, or this player does
+   * after a few seconds alone.
+   */
+  async function play(w: Saved, hosting: boolean) {
+    if (lobby) {
+      void lobby.leave();
+      lobby = null;
+      known = new Map();
+    }
+    history.replaceState(null, "", `#${w.id}`);
+    ui.set({ invite: location.href, full: false, world: w.id });
+    const l = await openLobby(
+      w.id,
+      () => ({ ...me, pid, host: session.host }),
+      party,
+      (x, z, r) => {
+        ice.hole(x, z, r);
+        ice.water(x, z, wq);
+        splash(x, wq[0], z, 0, 0, 1, true);
+      },
+      {
+        world: (s, peer) => session.world(s, peer),
+        act: (x, peer) => session.act(x, peer),
+        reply: (x) => interact.reply(reply(x)),
+      },
+    );
+    lobby = l;
+    const kept = session.open(w, l, hosting);
     party();
+    void kept.then(listWorlds);
     // arrived to a room already at eight: say so and leave
     setTimeout(() => {
-      if (lobby?.crowded) {
-        void lobby.leave();
+      if (lobby === l && l.crowded) {
+        void l.leave();
         lobby = null;
-        ui.set({ full: true, invite: null, party: [] });
+        session.close();
+        ui.set({ full: true, invite: null, party: [], world: null });
         history.replaceState(null, "", location.pathname);
       }
     }, 3000);
   }
-  const linked = secretFromHash(location.hash);
-  if (linked) void join(linked);
-  ui.actions.invite = () => void join(newSecret());
+  /** A world not played here before; `joined`: from someone else's link, filled from its host. */
+  const blank = (id: string, joined = false): Saved => ({
+    id,
+    saved: Date.now(),
+    state: freshWorld(world.seed),
+    joined,
+  });
+  ui.actions.newWorld = () => play(blank(newSecret()), true);
+  ui.actions.loadWorld = async (id) => {
+    const w = await saves.get(id);
+    if (w) await play(w, false);
+  };
+  ui.actions.removeWorld = async (id) => {
+    if (id === session.slot?.id) return;
+    await saves.remove(id);
+    await listWorlds();
+  };
+  // a link opens its world: kept here if played before, else a copy to fill from whoever hosts it
+  void listWorlds().then(async () => {
+    const linked = secretFromHash(location.hash);
+    if (linked) await play((await saves.get(linked)) ?? blank(linked, true), false);
+  });
 
   // --- menu and play: the camera moves to your shoulder, then the controls are yours ---
   const phase = () => ui.get().phase;
   const toMenu = () => {
+    void listWorlds();
     stage.go(false);
     document.body.classList.remove("playing");
     ui.set({ phase: "menu", mapOpen: false, invOpen: false });
@@ -763,7 +907,9 @@ async function boot() {
     const playing = phase() === "playing";
     const open = ui.get().invOpen;
     if (e.code === "Escape" && phase() !== "menu" && !document.pointerLockElement && !open) toMenu();
-    if (e.code === "KeyI" && playing && !e.repeat) {
+    // the kit on I or Tab (in play, Tab would walk the focus through the page)
+    if (e.code === "Tab" && (playing || open)) e.preventDefault();
+    if ((e.code === "KeyI" || e.code === "Tab") && playing && !e.repeat) {
       if (open) ui.actions.closeKit();
       else ui.actions.inventory(true);
     }
@@ -792,13 +938,10 @@ async function boot() {
         ui.note(lanternOn ? "Lantern lit" : "Lantern out", lanternOn ? "warm" : undefined);
       }
     }
-    // in play, Tab would walk the focus through the page: there it opens the map
-    if (e.code === "Tab" && playing) {
-      e.preventDefault();
-      if (!e.repeat) {
-        ui.set({ mapOpen: !ui.get().mapOpen });
-        marksT = 1;
-      }
+    // the district's map, until maps are paper (docs/GAME.md, Knowledge is paper)
+    if (e.code === "KeyM" && playing && !e.repeat) {
+      ui.set({ mapOpen: !ui.get().mapOpen });
+      marksT = 1;
     }
   });
   addEventListener("resize", () => {
@@ -857,7 +1000,8 @@ async function boot() {
       running: player.running,
       deep: player.deep,
       open: mood.u.open.value,
-      cold: mood.u.snowfall.value,
+      // the night is colder: out in it, as cold as a blizzard by day
+      cold: Math.min(1, mood.u.snowfall.value + 0.6 * mood.night),
       lantern: lanternOn && holding(),
       bad: mood.u.fireflies.value,
       cover: sheltered[0],
@@ -869,11 +1013,13 @@ async function boot() {
       swimming: player.swimming,
       climbing: player.climb > 0.02,
       dragged: player.dragged,
+      // at arm's length 1, nothing past five metres
+      fire: Math.min(1, Math.max(0, 1 - (Math.hypot(player.pos.x - fx, player.pos.z - fz) - 1.2) / 4)),
     });
     if (down) {
       body.reset();
-      player.teleport(world.spawn[0], world.spawn[2], v[2], v[3], v[4]);
-      ui.note("You came to by the road", "cold");
+      byFire();
+      ui.note("You came to by the fire. Someone dragged you back", "cold");
     }
     const b = body.v;
     // the HUD hears about it at most ten times a second, and only when something moved
@@ -884,7 +1030,9 @@ async function boot() {
       Math.abs(b.health - shown.health) +
         Math.abs(b.stamina - shown.stamina) +
         Math.abs(b.warmth - shown.warmth) +
-        Math.abs(b.rad - shown.rad) >
+        Math.abs(b.rad - shown.rad) +
+        Math.abs(b.food - shown.food) +
+        Math.abs(b.water - shown.water) >
       0.004
     ) {
       Object.assign(shown, b);
@@ -1088,6 +1236,7 @@ async function boot() {
     snow: 0,
   };
 
+  const crowd = new Map<string, Remote>();
   let last = performance.now(),
     due = 0,
     statT = 0,
@@ -1111,7 +1260,12 @@ async function boot() {
     // the move into play has landed: the controls are yours
     if (phase() === "entering" && stage.k >= 1) ui.set({ phase: "playing" });
     const playing = phase() === "playing";
+    // the world's clock runs on (session.ts), and the light with it
+    session.update(dt);
+    mood.night = nightAt(session.state.time);
     tick(dt, playing && !ui.get().invOpen);
+    fire.update(dt, camera);
+    interact.update(dt, player.pos.x, player.pos.z, player.yaw, playing && !ui.get().invOpen);
     // what's over you and upwind of you, for the snow on the coat and the cold
     shelterAt(player.pos.x, player.pos.y - player.sunk, player.pos.z, sheltered);
     onIce(dt, playing);
@@ -1193,8 +1347,12 @@ async function boot() {
       marksT = 0;
       others();
     }
+    // everyone else's body: the players in the lobby and the villagers round the fire
+    crowd.clear();
+    for (const r of lobby?.people.values() ?? []) crowd.set(r.id, r);
+    for (const r of interact.standing().values()) crowd.set(r.id, r);
+    wanderers.update(crowd, trails.depthAt, fresh, shelterAt);
     if (lobby) {
-      wanderers.update(lobby.people, trails.depthAt, fresh, shelterAt);
       sendT += dt;
       if (sendT > 1 / 15) {
         sendT = 0;
@@ -1247,6 +1405,11 @@ async function boot() {
         boughs,
         ice,
         ripples,
+        session,
+        fire,
+        interact,
+        /** moves the world's clock on by `s` seconds (when hosting) */
+        skip: (s: number) => session.skip(s),
         get water() {
           return d.water;
         },

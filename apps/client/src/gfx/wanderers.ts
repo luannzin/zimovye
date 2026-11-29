@@ -936,7 +936,7 @@ export function makeWanderers(
       s.lit = o[4] > 0.5;
       s.speed = s.side = s.ahead = undefined;
       s.deep = deep(o[0], o[2]);
-      s.cold = 0;
+      s.cold = r.cold ?? 0;
       s.pitch = 0;
       s.spent = 0;
       shelter(s.x, s.y, s.z, sheltered);

@@ -1,7 +1,7 @@
 // What the interface shows, set by the game and read by React. The game never renders UI and the UI
 // never touches the world: they meet here.
 import { useSyncExternalStore } from "react";
-import { type Loadout, SLOTS, type Slot } from "../gear";
+import { type Item, type Loadout, SLOTS, type Slot } from "../gear";
 import { type Video, withPreset } from "../video";
 
 /** `entering`: the menu's camera is moving to your shoulder (stage.ts); play starts when it lands */
@@ -9,8 +9,15 @@ export type Phase = "loading" | "menu" | "entering" | "playing";
 export type Person = { id: string; name: string; seed: number; you?: boolean };
 /** Someone on the map: map position (0..1, north up) and heading (radians, clockwise from north). */
 export type Mark = Person & { u: number; v: number; heading: number };
-/** The body, 0..1 each: full health, stamina and warmth are 1; no radiation is 0. */
-export type Vitals = { health: number; stamina: number; warmth: number; rad: number };
+/** The body, 0..1 each: full health, stamina and warmth are 1; no radiation is 0; fed and watered 1. */
+export type Vitals = {
+  health: number;
+  stamina: number;
+  warmth: number;
+  rad: number;
+  food: number;
+  water: number;
+};
 export type Note = { id: number; text: string; tone?: "warm" | "cold" };
 
 export type UIState = {
@@ -44,6 +51,16 @@ export type UIState = {
   invOpen: boolean;
   kit: Loadout | null;
   pictures: Record<string, string>;
+  /** what E does here (interact.ts), and how far a held E has got (0..1) */
+  prompt: { verb: string; hold: number; off?: boolean } | null;
+  /** a place being searched: what it's called and what's still in it */
+  box: { title: string; ru: string; items: { kind: string; tone: number }[] } | null;
+  /** someone speaking: who, and the line (a counter so the same line can be said twice) */
+  line: { who: string; ru: string; text: string; key: number } | null;
+  /** the world being played (its save slot and link: saves.ts), null before one is chosen */
+  world: string | null;
+  /** the worlds kept in this browser, the last played first, as the menu lists them */
+  worlds: { id: string; title: string; sub: string }[];
 };
 
 let state: UIState = {
@@ -65,11 +82,16 @@ let state: UIState = {
   mapImage: null,
   mapLabels: [],
   mapOpen: false,
-  vitals: { health: 1, stamina: 1, warmth: 1, rad: 0 },
+  vitals: { health: 1, stamina: 1, warmth: 1, rad: 0, food: 1, water: 1 },
   notes: [],
   invOpen: false,
   kit: null,
   pictures: {},
+  prompt: null,
+  box: null,
+  line: null,
+  world: null,
+  worlds: [],
 };
 const listeners = new Set<() => void>();
 let noteId = 0;
@@ -105,7 +127,6 @@ export const ui = {
   /** Filled in by the game once it can act on them. */
   actions: {
     enter: () => {},
-    invite: () => {},
     video: (_v: Video) => {},
     /** times the presets here and keeps the best this machine holds */
     detect: () => {},
@@ -121,6 +142,14 @@ export const ui = {
     focus: (_slot: Slot | null) => {},
     /** turns the camera round the body by `dx` pixels dragged, `dz` wheel steps nearer */
     orbit: (_dx: number, _dz: number) => {},
+    /** eats, drinks or uses a thing from the kit (it's gone after) */
+    use: (_it: Item) => {},
+    /** begins a new world (a new save slot and link) and plays it */
+    newWorld: async () => {},
+    /** plays a world kept here, by its id (its link opens again) */
+    loadWorld: async (_id: string) => {},
+    /** forgets a world kept here */
+    removeWorld: async (_id: string) => {},
   },
 };
 

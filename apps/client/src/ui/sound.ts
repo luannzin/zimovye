@@ -87,4 +87,44 @@ export const sound = {
   turn() {
     hiss(3000, 1.2, 0.03, 0.005, 0.06);
   },
+  /** hands through a house while E is held: cloth, a drawer, something knocked over, a door's creak */
+  rummage() {
+    for (let i = 0; i < 6; i++) {
+      const at = i * 0.21 + Math.random() * 0.1;
+      if (Math.random() < 0.6) hiss(700 + Math.random() * 2200, 0.7, 0.04, 0.02, 0.16, at);
+      else knock(90 + Math.random() * 140, 0.07, 0.12, "triangle", at);
+    }
+  },
+  /** what was found put away, one thud a thing */
+  found(n: number) {
+    for (let i = 0; i < n; i++) {
+      hiss(500, 0.8, 0.06, 0.005, 0.1, i * 0.12);
+      knock(130, 0.05, 0.08, "sine", i * 0.12);
+    }
+  },
+  /** tea poured from the kettle: the note rising as the cup fills */
+  pour() {
+    const c = audio();
+    if (!c || !noise) return;
+    const t = c.currentTime;
+    const src = c.createBufferSource();
+    src.buffer = noise;
+    const band = c.createBiquadFilter();
+    band.type = "bandpass";
+    band.Q.value = 6;
+    band.frequency.setValueAtTime(420, t);
+    band.frequency.exponentialRampToValueAtTime(1300, t + 1.3);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.06, t + 0.1);
+    g.gain.setValueAtTime(0.06, t + 1.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    src.connect(band).connect(g).connect(c.destination);
+    src.start(t, Math.random() * 0.3, 1.45);
+  },
+  /** eaten: a few crunches of frozen bread or a tin's fat */
+  eat() {
+    for (let i = 0; i < 4; i++)
+      hiss(2600 + Math.random() * 1500, 1.4, 0.05, 0.005, 0.07, i * 0.22 + Math.random() * 0.05);
+  },
 };

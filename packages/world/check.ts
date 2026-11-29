@@ -127,13 +127,27 @@ for (const k of ["oak", "pine", "dead", "rock"] as const) {
       );
 }
 const S = w.solid;
-for (let o = 0; o < S.length; o += BLOCK) {
+const inBlock = (x: number, z: number, o: number, pad = 0) => {
   const c = Math.cos(-S[o + 6]),
     s = Math.sin(-S[o + 6]);
-  const dx = w.spawn[0] - S[o],
-    dz = w.spawn[2] - S[o + 2];
-  const inside = Math.abs(dx * c - dz * s) < S[o + 3] / 2 && Math.abs(dx * s + dz * c) < S[o + 5] / 2;
-  assert(!inside, "spawn is clear of walls");
+  const dx = x - S[o],
+    dz = z - S[o + 2];
+  return Math.abs(dx * c - dz * s) < S[o + 3] / 2 + pad && Math.abs(dx * s + dz * c) < S[o + 5] / 2 + pad;
+};
+for (let o = 0; o < S.length; o += BLOCK)
+  assert(!inBlock(w.spawn[0], w.spawn[2], o), "spawn is clear of walls");
+// the fire: a ring of room to stand round it (the villagers do), clear of every wall but its own stones
+{
+  const [fx, , fz] = V.fire;
+  let stand = 0;
+  for (let a = 0; a < 12; a++) {
+    const x = fx + Math.cos(a * 0.5236) * 2.3,
+      z = fz + Math.sin(a * 0.5236) * 2.3;
+    let free = true;
+    for (let o = 0; o < S.length; o += BLOCK) if (inBlock(x, z, o, 0.3)) free = false;
+    if (free) stand++;
+  }
+  assert(stand >= 9, `room to stand round the fire (${stand}/12)`);
 }
 
 // the drifts: the same every build, bare under the roofs, banked where the wind meets a house and

@@ -12,10 +12,13 @@ Three.js r187 (WebGPU, TSL), React + coss ui for the interface, Trystero for the
 | Where does the snow pile, and what keeps it off? | `packages/world/src/wind.ts` (the prevailing wind, drifts, `Shelter`), `apps/client/src/gfx/cover.ts` (the flakes' roof map) |
 | Where's the water, how's it frozen, and what does it do to a body? | `packages/world/src/river.ts` (the river's course and level, its cut, the level and ice maps), `apps/client/src/gfx/water.ts` (the water, the ice, the fall, the banks), `gfx/steam.ts`, `ice.ts` (cracks, holes, breaking through), `player.ts` (on the ice, wading, swimming, climbing out), `body.ts` (wet) |
 | How does it look and read? | `DESIGN.md` (and `docs/REFERENCES.md` for the board behind it) |
+| What is the game for: the loop, the goals, the village, the order of work? | `docs/GAME.md` |
 | What's planned, and why this stack? | `docs/PLAN.md` |
 | Who is the survivor, what gear and colours, what is the creature? | `docs/CHARACTERS.md` |
 | How do players meet? | `apps/client/src/net.ts` |
-| What does the map (`Tab`) show? | `apps/client/src/map.ts` (drawn once from the world), `ui/app.tsx` (`WorldMap`) |
+| What does the shared world hold, who hosts it, where is it kept? | `apps/client/src/sim.ts` (the rules: the clock, searched places, the villagers, what they remember, Ilya; plain data, no DOM), `session.ts` (who hosts, the host's updates, the copies), `saves.ts` (one IndexedDB save slot a world, keyed by its link) |
+| What does `E` do, and where? | `apps/client/src/interact.ts` (the places to search, the villagers by the fire, Ilya, the kettle), `gfx/fire.ts`, `gfx/cabinet.ts` |
+| What does the map (`M`) show? | `apps/client/src/map.ts` (drawn once from the world), `ui/app.tsx` (`WorldMap`) |
 | What does each video setting change? | `apps/client/src/video.ts` (the settings, presets; plain data shared by the game and the settings screen); each system reads its own level where it's made; `dress`, `apply` and the detection test in `main.ts` |
 | How does the menu frame the world, and how does play start? | `apps/client/src/ui/intro.tsx` (the studio card and the title while the world builds), `ui/mark.tsx` (the mark), `stage.ts` (the menu's camera and the move to the shoulder), `player.ts` (the camera over the shoulder), `ui/app.tsx` (`Menu`) |
 
@@ -36,7 +39,10 @@ Three.js r187 (WebGPU, TSL), React + coss ui for the interface, Trystero for the
   `tools/blender/out` (gitignored); build with `BLENDER_USER_RESOURCES` pointing there (the script's
   header says how). The clothes and gear are still cut and built in code.
 - **coss components are copied, not edited** (`apps/client/src/components/ui`).
-- **Checks**: `bun run check` (world contracts, prints `ok`), `bun run typecheck`, `bun run lint`.
+- **Checks**: `bun run check` (world contracts, prints `ok`), `bun run typecheck`, `bun run lint`,
+  `bun apps/client/src/sim.check.ts` and `gear.check.ts` (the game's rules and the kit's, each
+  prints `ok`). In the dev tools, `__game.skip(s)` moves the world's clock on (hosting), and a second
+  tab opened with `?as=<12 letters>` before the link's `#` plays as another player.
   For visual work, the nine viewpoints (`1` to `9`) are the fixed poses to compare; `__game.post.pin(r)`
   in the dev tools holds the render scale so frames compare fairly, `__game.shot(name)` saves a frame
   at full resolution to `shots/` (dev server only), and `__game.look` holds the camera on the body
