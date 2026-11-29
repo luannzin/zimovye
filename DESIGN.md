@@ -173,7 +173,9 @@ every tell is play.
 
 The rule from GTA VI: say nothing until it matters, then say it at a glance. Everything lives at an
 edge and fades out when it has nothing to say; no buttons explain the basics (the tips do, once).
-The pieces are `apps/client/src/ui/hud.tsx`; the map screen `ui/worldmap.tsx`.
+The pieces are `apps/client/src/ui/hud.tsx`; the map screen `ui/worldmap.tsx`. The layout below is
+built; its look is still too close to a website's and to GTA VI's own, and is being made ours
+(docs/PLAN.md, *The interface pass*: frost on the glass, paper, enamel).
 
 | Where | What | When |
 |---|---|---|

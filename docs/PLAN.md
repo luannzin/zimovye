@@ -83,6 +83,142 @@ Medium (5700U).
 What the player asked to keep: the camera steady over the shoulder (no head bob there), the HUD soft
 in the snow (the frost only at the edges, only when freezing), the snow slowing and holding the body.
 
+## The interface pass
+
+The HUD, the kit and the map, brought from borrowed to our own (November 2026).
+
+### Where it stands
+
+Built (commit `3fc2c1e`, described in DESIGN.md, *HUD* and *Kit*): GTA VI's layout and behaviours.
+That includes the actions on the right, the tooltip over loot, the hand and the roubles top right,
+the pickups feed, the first-time tips, conversation options, the subtitles in each villager's colour,
+status bars with a danger notch, and a radar with pins. The rest:
+
+- the item wheel on `R`;
+- the map screen with tabs and a tilting map;
+- the kit laid out like RE4's case, with the pack drawn as its cloth;
+- 51 to 54 pickups a world (`packages/world/src/loot.ts`).
+
+### What the play test found
+
+1. The conversation: the `E` key doesn't sit in the bullets' column, and nothing says which questions
+   were already asked.
+2. Top right: "Empty hands" shows when nothing is held; the roubles sit out of line and never leave.
+3. The look: the tips, the kit and the icons read as a modern website (rounded pills, cards, discs),
+   and the discs and pins are GTA VI's, not ours.
+4. The item wheel should be a hotbar, built on the kit we have: the hand, the pockets, the pack.
+5. The kit: the line from a hovered slot to the body points left; the body is now on the right.
+6. The map: it tilts, but the land is a flat sheet; only the camera moves.
+7. Loot floats over the snow.
+8. The tooltip over loot sits under the item; it should stand beside it, on whichever side reads
+   best, and glide.
+
+Causes found for the bugs:
+
+- **5, the hover line:** `Lead` in `ui/inventory.tsx` draws leftward from the slot and clamps the
+  anchor to the left of the tile.
+- **7, floating loot:** `gfx/loot.ts` puts each thing at the ground plus the drift's full depth.
+  The drawn snow only rises where the snow is banked (`gfx/terrain.ts` `lift`).
+
+### The direction: our own interface
+
+Nothing borrowed shows. Every surface takes one of three materials, and each comes from the world.
+
+- **The HUD is frost on the glass.** In motion, over the world:
+  - no boxes and no pills, only dark bands that fade out sideways, 85% soot to clear, under an 8 px
+    blur;
+  - a frost hairline along the top edge only;
+  - corners square, or cut at 45° like a sheet of ice broken off;
+  - keys drawn as small square plates, stamped, with a hard bottom edge, never rounded caps;
+  - text in Oswald, with an offset shadow and no glow.
+- **Knowledge is paper** (GAME.md, *Knowledge is paper*):
+  - the journal, letters, photographs and the map's legend are paper: off-white, grain, a typed face
+    for what's written (a self-hosted typewriter font), a red ink stamp for what's new;
+  - the map itself is a Soviet topographic sheet.
+- **Places are enamel signs.** The area reveal, and the names on the map in the menu's light:
+  enamel blue or white, stencil Cyrillic, a chipped edge, like the first-aid cabinet's cross.
+
+Icons are our own set (`ui/glyphs.tsx`), drawn in code in one 1.5 px stroke:
+
+- **places** use the Soviet topographic map's conventions: the mine's crossed hammers, the ruin's
+  broken square, the well, the fire, the house. They sit in a rhombus, the way those maps frame
+  symbols.
+- **things** sit in a square plate with one corner cut: notes, cartridges, a tin, a matchbox, a
+  letter, a photograph, the lantern, the axe, bread, a bandage.
+- **colours** are only the palette's: frost for most; ember for fire, the Column and danger; each
+  meter's own on the meters.
+
+Before building, the direction is agreed with the user:
+
+- a short board of the three materials against the references;
+- `/impeccable init` writes PRODUCT.md, and DESIGN.md gains *The interface's materials* with its
+  tokens.
+
+### The order of work
+
+1. **Fixes, in the language as it is:**
+   - the hover line points right;
+   - loot lies on the snow the body stands on;
+   - top right shows only what's held, and the roubles show only for 4 s after they change, set on
+     one right edge with the hand.
+2. **The materials:**
+   - tokens and the three materials in `style.css`;
+   - `ui/glyphs.tsx`;
+   - the bands replace every rounded panel in the HUD, the tips, the kit and the menus;
+   - the radar's pins become rhombus glyphs;
+   - the party's initials go on a frost tag.
+
+   Done when no rounded pill, card or disc is left, and a screenshot of the HUD can't be taken for
+   another game's.
+3. **The conversation:**
+   - the bullets and the `E` plate share one column;
+   - the chosen line slides out a little;
+   - a question already asked is dimmed with a small tick, still askable;
+   - what was asked is kept per world (with the papers, in this browser).
+4. **The hotbar, the belt** (it replaces the wheel):
+   - **What's on it:** the four pockets, keys `1` to `4`, what you can reach without taking the
+     pack off. Anything in the pack has to be moved to a pocket in the kit first: that friction is
+     the point, so what you keep in your pockets is a choice.
+   - **Choosing:** `1` to `4` or the mouse wheel takes the thing into the right hand. The lantern
+     lights the way, the axe is ready, and a tin, bread or a bandage is used with the left button.
+     The same key again puts it back in its pocket. The wheel past the last pocket is empty hands.
+   - **The strip:** four plates at the bottom middle, with the number, the picture and a count.
+     It shows for 2.5 s after a change or while scrolling; the chosen plate is lifted, with an ember
+     underline.
+   - **Dev viewpoints** move from `1` to `9` to `Alt+1` to `Alt+9`.
+   - **The rules** go in `gear.ts`, with `gear.check.ts` asserts: a pocket's thing into the hand
+     and back, a used thing gone, the hand's thing back to its pocket or the pack when the pocket
+     has filled.
+5. **The tooltip over loot:**
+   - beside the thing, on the side away from the middle of the screen, with a short leader line to
+     it;
+   - it glides on a spring as the camera moves, pops in with a little overshoot, and fades with
+     distance.
+6. **Loot that lies like things do:**
+   - each thing settles on the snow surface the body stands on (`player.ts` `surface`: ground,
+     snow, the trodden trails, the tree wells), tilted to the slope;
+   - the first time it comes into view, it drops the last half metre and bounces once;
+   - notes lie flat, a tin stands or rolls, and now and then something is half sunk in fresh snow.
+7. **The map in relief:**
+   - **the land:** the real heightmap at 512 x 512 as a 3D mesh, drawn by the game's renderer
+     while the map is open (the world's draw paused, its clock still running);
+   - **its look:** the map's colours draped over it, a hill shade, contour lines every 10 m, the
+     river and the open water in their blues, the Column a glowing pillar;
+   - **moving it:** drag to pan, right drag to turn and tilt, the wheel to zoom; `R` lays it flat,
+     top-down and orthographic, the paper sheet;
+   - **the marks:** posts standing in the land, their labels projected beside them, and a card on
+     hover;
+   - this reuses `gfx/survey.ts`'s terrain material, so the loading screen and the map are the same
+     land.
+8. **The kit in the materials:**
+   - the panels become bands;
+   - the slots become square plates with corner ticks;
+   - each card is a paper tag;
+   - the pack stays cloth.
+
+Each step ends with the user's play test (AGENTS.md), and these checks pass: `bun run check`,
+`typecheck`, `lint`, and `sim.check.ts` and `gear.check.ts`.
+
 ## Frame budget
 
 Target: the display's own rate (165 Hz on the dev machine: RX 7600, 1440p), held by dynamic

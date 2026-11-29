@@ -28,8 +28,10 @@ own rules, this one at the root.
   reports back.
 - **Before every commit,** review the diff for over-engineering (the ponytail review: what to delete,
   what the platform or the codebase already does) and apply what it finds.
-- **Commits:** Conventional Commits, never a `Co-Authored-By` line. When asked to push, push the
-  work branch and main.
+- **Commits:** Conventional Commits, never a `Co-Authored-By` line, straight to main and pushed.
+- **A planned pass goes step by step:** build one step, review it for feel (juice, the AAA bar)
+  and for over-engineering, commit a checkpoint to main, push, then wait for the user's play test
+  before the next step.
 - Docs, comments and commit messages are plain English prose.
 
 ## Rules for the whole repo
