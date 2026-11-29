@@ -4,5 +4,6 @@ shots
 *.log
 .DS_Store
 tools/blender/out
+.claude/worktrees
 refs
 __pycache__

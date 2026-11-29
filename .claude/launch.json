@@ -6,6 +6,12 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "cd apps\\client && bunx vite --port 5190 --strictPort"],
       "port": 5190
+    },
+    {
+      "name": "client-alt",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd apps\\client && bunx vite --port 5194 --strictPort --bypass-lock"],
+      "port": 5194
     }
   ]
 }
