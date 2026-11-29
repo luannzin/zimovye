@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/oswald";
+@import "@fontsource/courier-prime/400.css";
+@import "@fontsource/courier-prime/700.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -8,6 +10,7 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Oswald Variable", "Inter Variable", ui-sans-serif, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", monospace;
+  --font-typed: "Courier Prime", "Courier New", monospace;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -44,6 +47,13 @@
   --color-water: #86b4d4;
   --color-glass: rgb(12 15 18 / 0.46);
   --color-rule: rgb(255 255 255 / 0.1);
+  /* the interface's materials: frost on the glass, paper, enamel */
+  --color-rime: rgb(233 238 242 / 0.55);
+  --color-paper: #e2dfd4;
+  --color-ink: #23262c;
+  --color-stamp: #b3262c;
+  --color-enamel: #183f7c;
+  --color-enamel-white: #f1efe7;
 }
 
 /* coss dark tokens (as in Sightline), the only theme: the world is always behind the interface */
@@ -720,6 +730,144 @@ body.playing #veil {
   to {
     background-position: -100% 0;
   }
+}
+
+/* ---- The interface's materials (DESIGN.md) -----------------------------------------------------
+   Three, each from the world: the HUD is frost on the glass, what's known is paper, places are
+   enamel signs. Nothing is a rounded card or a pill. */
+:root {
+  /* grey grain: rime on the glass, fibre in the paper */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
+}
+
+/* Frost on the glass: soot that fades out sideways under a light blur, a frost hairline along the
+   top edge only, the dense end's corner broken off at 45° like a sheet of ice. `band-end` is dense
+   on the right and fades to the left. */
+.band {
+  --dir: 90deg;
+  --cut: 9px;
+  --edge: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  position: relative;
+  isolation: isolate;
+}
+.band-end {
+  --dir: 270deg;
+  --edge: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+}
+.band::before,
+.band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--edge);
+}
+.band::before {
+  background: rgb(8 10 13 / 0.86);
+  backdrop-filter: blur(8px);
+  mask-image: linear-gradient(var(--dir), #000 35%, rgb(0 0 0 / 0.7) 60%, transparent);
+}
+.band::after {
+  background:
+    linear-gradient(var(--dir), var(--color-rime), transparent 80%) top / 100% 1px no-repeat,
+    var(--grain);
+  mask-image: linear-gradient(var(--dir), #000 25%, transparent 85%);
+}
+/* text on the glass: Oswald, an offset shadow, never a glow */
+.etched {
+  font-family: var(--font-display);
+  text-shadow:
+    0 1px 0 rgb(0 0 0 / 0.9),
+    0 2px 6px rgb(0 0 0 / 0.45);
+}
+
+/* A key: a small square plate, stamped (a line pressed in round its face), a hard bottom edge. */
+.plate {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  font: 600 12px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-soot);
+  background: linear-gradient(180deg, #f2f5f7, #cdd4d9);
+  border-radius: 1px;
+  outline: 1px solid rgb(11 13 16 / 0.24);
+  outline-offset: -4px;
+  box-shadow:
+    inset 0 -2px 0 rgb(11 13 16 / 0.32),
+    0 1px 0 rgb(0 0 0 / 0.6),
+    0 3px 8px rgb(0 0 0 / 0.35);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.55);
+}
+.plate-dark {
+  color: var(--color-frost);
+  background: rgb(11 13 16 / 0.8);
+  outline-color: rgb(233 238 242 / 0.16);
+  box-shadow:
+    inset 0 0 0 1px rgb(233 238 242 / 0.5),
+    inset 0 -2px 0 rgb(233 238 242 / 0.3),
+    0 3px 8px rgb(0 0 0 / 0.35);
+  text-shadow: none;
+}
+.plate-hold {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  fill: none;
+  stroke: var(--color-frost);
+  stroke-width: 2px;
+  overflow: visible;
+}
+
+/* Paper: what's known. Off-white with its fibre, typed in the ribbon's blue-black, lying a little
+   askew with a real shadow under it; what's new carries a red ink stamp. */
+.paper {
+  position: relative;
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  background-image:
+    var(--grain), linear-gradient(170deg, rgb(255 255 255 / 0.3), transparent 45%, rgb(90 76 50 / 0.14));
+  background-blend-mode: multiply, normal;
+  font-family: var(--font-typed);
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.35),
+    0 14px 32px rgb(0 0 0 / 0.5);
+}
+.stamp {
+  display: inline-block;
+  padding: 4px 9px 3px;
+  color: var(--color-stamp);
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  font: 600 13px / 1 var(--font-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  rotate: -6deg;
+  opacity: 0.82;
+  mix-blend-mode: multiply;
+}
+
+/* Enamel: places, like the first-aid cabinet's sign and the street plates. Pressed steel with a
+   white line round the edge, a sheen across the glaze, the edge chipped (drawn over it in code). */
+.enamel {
+  position: relative;
+  color: var(--color-enamel-white);
+  background:
+    radial-gradient(120% 90% at 28% 0%, rgb(255 255 255 / 0.2), transparent 55%),
+    linear-gradient(0deg, rgb(0 0 0 / 0.18), transparent 40%), var(--color-enamel);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 5px var(--color-enamel),
+    inset 0 0 0 7px var(--color-enamel-white),
+    0 2px 2px rgb(0 0 0 / 0.45),
+    0 18px 40px rgb(0 0 0 / 0.45);
 }
 
 /* A press dips to 0.96 on a strong ease-out. */

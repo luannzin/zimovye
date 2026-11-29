@@ -16,6 +16,7 @@ screen, the map and the settings. It never touches the world.
 | `inventory.tsx` | The kit screen: the paper doll, the pack grid (as the pack's cloth), cards, menus, *How you are* |
 | `intro.tsx` | The studio card, the flash and the title over the loading screen (`gfx/survey.ts`), what's being built |
 | `mark.tsx` | The mark (the Column over the ridge in a ring), the wordmark (ZIM, the mark, VYE) and the tab's icon |
+| `glyphs.tsx` | Our icons in one stroke (`Glyph`), a thing in its cut plate (`Thing`), a place in its rhombus (`Place`), a key as a stamped plate (`Plate`) |
 | `sound.ts` | Every interface sound, generated with Web Audio |
 | `mount.tsx` | Mounting React over the canvas |
 

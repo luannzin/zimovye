@@ -149,7 +149,9 @@ Icons are our own set (`ui/glyphs.tsx`), drawn in code in one 1.5 px stroke:
 
 Before building, the direction is agreed with the user:
 
-- a short board of the three materials against the references;
+- a short board of the three materials against the references (built: `bun run dev`, then
+  `/board.html`; the materials are in `style.css`, the glyphs and the key plate in `ui/glyphs.tsx`,
+  the typed face is Courier Prime, with the Russian on paper set in Oswald);
 - `PRODUCT.md` (written: who it's for, its promises, its language), and DESIGN.md gains *The
   interface's materials* with its tokens.
 
