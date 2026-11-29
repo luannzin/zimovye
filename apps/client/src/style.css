@@ -760,6 +760,9 @@ body.playing #veil {
   min-width: 21px;
   height: 21px;
   padding: 0 5px;
+  /* the same cap everywhere: never stretched by the grid or row it sits in */
+  place-self: center;
+  flex: none;
   font: 600 11px / 1 var(--font-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
