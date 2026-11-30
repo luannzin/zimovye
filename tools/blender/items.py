@@ -7,6 +7,12 @@
 # 256 px square, one PNG a thing.
 #
 #   blender -b --factory-startup -t 4 --python tools/blender/items.py -- apps/client/public/items [kind ...]
+#
+# Given a .glb instead, it writes the things that lie about in the world (LOOT) as models at their
+# real size, one mesh a thing named for its kind, each part's colour in COLOR_0's r, g, b
+# (gfx/models.ts hands them on as `sway`, `ao` and `extra`; gfx/loot.ts reads them back as colour):
+#
+#   blender -b --factory-startup -t 4 --python tools/blender/items.py -- apps/client/public/models/items.glb
 import math
 import os
 import sys
@@ -19,7 +25,10 @@ argv = sys.argv[sys.argv.index("--") + 1 :]
 # (a relative path is the repository's: a render's path would otherwise land at the drive's root)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT, ONLY = os.path.join(ROOT, argv[0]), set(argv[1:])
-os.makedirs(OUT, exist_ok=True)
+GLB = OUT.endswith(".glb")
+os.makedirs(os.path.dirname(OUT) if GLB else OUT, exist_ok=True)
+# (a thing on the snow is a few centimetres on screen: a quarter of the picture's segments will do)
+DETAIL = 0.25 if GLB else 1.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 R = math.radians
@@ -138,8 +147,12 @@ def color_in(m, socket):
     nt.links.new(socket, nt.nodes["Principled BSDF"].inputs["Base Color"])
 
 
+BANDS = {}
+
+
 def bands(name, axis, lo, hi, stops, rough=0.6, bump=0.0, bscale=30.0):
     """Hard-edged bands of colour along an object axis between `lo` and `hi` (a label, stripes)."""
+    BANDS[name] = ("XYZ".index(axis), lo, hi, stops)
     m = mat(name, stops[0][1], rough, bump=bump, bscale=bscale)
     nt = m.node_tree
     tc = nt.nodes.new("ShaderNodeTexCoord")
@@ -226,6 +239,7 @@ OUTLINE = outline_material()
 
 def lathe(profile, seg=64, cap0=True, cap1=True, smooth=True):
     """A profile of (radius, height) turned round the z axis, bottom to top; a radius of 0 is a pole."""
+    seg = max(8, round(seg * DETAIL))
     bm = bmesh.new()
     rings = []
     for r, z in profile:
@@ -275,7 +289,7 @@ def box(size, loc=(0, 0, 0), bevel=0.0, seg=3):
 
 def ball(scale, loc=(0, 0, 0), u=48, v=24):
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=1.0)
+    bmesh.ops.create_uvsphere(bm, u_segments=max(6, round(u * DETAIL)), v_segments=max(4, round(v * DETAIL)), radius=1.0)
     bmesh.ops.scale(bm, vec=scale, verts=bm.verts)
     bmesh.ops.translate(bm, vec=loc, verts=bm.verts)
     for f in bm.faces:
@@ -353,7 +367,7 @@ def tube(name, pts, radius, m, line=True):
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = radius
-    cu.bevel_resolution = 4
+    cu.bevel_resolution = max(1, round(4 * DETAIL))
     cu.use_fill_caps = True
     sp = cu.splines.new("NURBS")
     sp.points.add(len(pts) - 1)
@@ -361,7 +375,7 @@ def tube(name, pts, radius, m, line=True):
         p.co = (x, y, z, 1)
     sp.use_endpoint_u = True
     sp.order_u = min(4, len(pts))
-    sp.resolution_u = 16
+    sp.resolution_u = max(4, round(16 * DETAIL))
     tmp = bpy.data.objects.new(name + ".curve", cu)
     scene.collection.objects.link(tmp)
     bm = evaluated_bm(tmp)
@@ -382,6 +396,7 @@ def text(body, size, align="CENTER"):
     cu = bpy.data.curves.new("t", "FONT")
     cu.body = body
     cu.size = size
+    cu.resolution_u = max(2, round(12 * DETAIL))
     cu.align_x = align
     cu.align_y = "CENTER"
     if FONT:
@@ -513,7 +528,8 @@ def item_tin():
         ),
         steel,
     )
-    make("label", lathe([(0.605, 0.13), (0.605, 0.83)], cap0=False, cap1=False), paper, line=False)
+    # (a ring at each band's edge, so the model's colours can follow them)
+    make("label", lathe([(0.605, z) for z in (0.13, 0.494, 0.732, 0.83)], cap0=False, cap1=False), paper, line=False)
     label("ГОВЯДИНА", 0.15, 0.605, 0.6, white)
     label("ТУШЁНАЯ", 0.12, 0.605, 0.36, ink)
     return {"el": 26}
@@ -656,7 +672,7 @@ def banknote(name, size, color, ang, z):
     w, h = size
     m = waved(name, color, "BANDS", "X", 70, 0.85, 0.12, 0.78)
     bm = bmesh.new()
-    nx, ny = 24, 8
+    nx, ny = max(6, round(24 * DETAIL)), max(2, round(8 * DETAIL))
     grid = [[bm.verts.new((-w / 2 + w * i / nx, -h / 2 + h * j / ny, 0)) for i in range(nx + 1)] for j in range(ny + 1)]
     for j in range(ny):
         for i in range(nx):
@@ -745,8 +761,9 @@ def scallop(w, h, amp=0.014, step=0.08):
         n = max(2, round(math.hypot(x1 - x0, y1 - y0) / step))
         nx, ny = (y1 - y0), -(x1 - x0)
         ln = math.hypot(nx, ny)
-        for k in range(n * 6):
-            t = k / (n * 6)
+        per = max(2, round(6 * DETAIL))
+        for k in range(n * per):
+            t = k / (n * per)
             off = amp * abs(math.sin(math.pi * t * n))
             pts.append((x0 + (x1 - x0) * t + nx / ln * off, y0 + (y1 - y0) * t + ny / ln * off))
     return pts
@@ -806,6 +823,82 @@ ITEMS = [
     letter,
     photo,
 ]
+
+# --- the models: what lies about, at its real size (metres a unit of the drawing) -------------------
+
+LOOT = {
+    rubles: 0.06,  # a 1961 note, 150 mm long
+    cartridges: 0.0253,  # a 7.62 round, 77 mm
+    item_tin: 0.0825,  # a tin of stewed beef, 99 mm across
+    item_matches: 0.0192,  # a matchbox, 50 mm
+    letter: 0.0704,  # an envelope, 162 mm
+    photo: 0.063,  # a print, 120 mm
+}
+
+
+def colour(m, c):
+    """A part's colour at `c` (its object coordinates): the material's, or its band there."""
+    if m is None:
+        return (0.5, 0.5, 0.5)
+    if m.name in BANDS:
+        axis, lo, hi, stops = BANDS[m.name]
+        t = min(1.0, max(0.0, (c[axis] - lo) / (hi - lo)))
+        return [col for pos, col in stops if pos <= t + 1e-6][-1]
+    return tuple(m.diffuse_color[:3])
+
+
+def model(build, scale):
+    """The thing as one mesh named for its kind, its parts' colours on their corners, standing on
+    the origin at its real size."""
+    build()
+    parts = [o for o in scene.collection.objects if o.type == "MESH" and o.name not in KEPT]
+    for o in parts:
+        me = o.data
+        col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+        for p in me.polygons:
+            c = colour(me.materials[p.material_index] if me.materials else None, p.center)
+            for li in p.loop_indices:
+                col.data[li].color = (*c, 1.0)
+        me.color_attributes.active_color = col
+        me.materials.clear()
+        me.transform(o.matrix_world)
+        o.matrix_world = Matrix()
+    with bpy.context.temp_override(active_object=parts[0], selected_editable_objects=parts, selected_objects=parts):
+        bpy.ops.object.join()
+    o = parts[0]
+    o.name = o.data.name = build.__name__
+    me = o.data
+    # lying down where it stands up (the rounds in their clip), centred, on the ground
+    if build is cartridges:
+        me.transform(turn("X", 90))
+    me.transform(Matrix.Diagonal((scale, scale, scale, 1)))
+    xs, ys, zs = ([v.co[i] for v in me.vertices] for i in range(3))
+    me.transform(at(-(max(xs) + min(xs)) / 2, -(max(ys) + min(ys)) / 2, -min(zs)))
+    KEPT.add(o.name)
+
+
+if GLB:
+    KEPT = set()
+    for build, scale in LOOT.items():
+        for o in list(scene.collection.objects):
+            if o.type in {"MESH", "CURVE", "FONT"} and o.name not in KEPT:
+                bpy.data.objects.remove(o, do_unlink=True)
+        model(build, scale)
+        me = bpy.data.objects[build.__name__].data
+        print("modelled", build.__name__, sum(len(p.vertices) - 2 for p in me.polygons), "triangles")
+    bpy.ops.export_scene.gltf(
+        filepath=OUT,
+        export_format="GLB",
+        export_apply=True,
+        export_materials="NONE",
+        export_texcoords=False,
+        export_normals=True,
+        export_vertex_color="ACTIVE",
+        export_active_vertex_color_when_no_material=True,
+        export_yup=True,
+    )
+    print("wrote", OUT)
+    sys.exit(0)
 
 for build in ITEMS:
     kind = build.__name__

@@ -13,7 +13,7 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 | Snow and weather | `wind.ts`, `particles.ts` (snowfall, specks), `cover.ts` (what roofs the snow), `puffs.ts` (kicked snow, breath, smoke, sparks), `trails.ts` (tracks), `boughs.ts` (snow off the spruces) |
 | Water | `water.ts`, `ripples.ts` (wave simulation, WebGPU only), `steam.ts` |
 | Bodies | `wanderers.ts` (every survivor and villager: pose, gear, snow on the coat) |
-| The village's life | `fire.ts`, `cabinet.ts`, `loot.ts` (what lies about to be picked up, with a glint) |
+| The village's life | `fire.ts`, `cabinet.ts`, `loot.ts` (what lies about to be picked up: items.py's models on the snow, dropping in when first seen, with a glint) |
 | The frame | `mood.ts` (each region's light, the night), `post.ts` (upscaling, shafts, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts` |
 | Loading | `survey.ts`: the district raised from the fire to the horizon while the world builds, from the world's coarse `survey`; drawn until the intro's black covers the cut to the world |
 

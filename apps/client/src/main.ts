@@ -234,7 +234,7 @@ async function boot() {
       },
       seedOf(secret),
     ),
-    loadModels(["rocks.glb", "trees.glb", "architecture.glb", "village.glb"]),
+    loadModels(["rocks.glb", "trees.glb", "architecture.glb", "village.glb", "items.glb"]),
     loadRig("survivor.glb"),
   ]);
   const refresh = intervals.length > 20 ? intervals.sort((a, b) => a - b)[intervals.length >> 1] : 1000 / 60;
@@ -297,11 +297,11 @@ async function boot() {
   overlay.add(fire.flames);
   const [ax, az] = world.layout.cave.aid;
   // and what lies about to be picked up (gfx/loot.ts)
-  const loot = makeLoot(world);
+  const loot = makeLoot(world, models, puffs);
   scene.add(
     fire.group,
     makeCabinet(ax, heightAt(world.ground.height, ax, az), az, ...world.layout.cave.road, detail),
-    loot.mesh,
+    loot.group,
   );
   const cover = makeCover(renderer, scene, wind);
   // the ice under everyone (ice.ts): its thickness, the cracks spreading in it, the holes broken in it
@@ -897,6 +897,8 @@ async function boot() {
   /** Something picked up: shown sliding in on the right, and kept where it belongs. */
   function gain(kind: string, n: number, text?: string) {
     ui.pickup(kind, n);
+    // (what was taken lifts off the snow at once, not at the next look round: `edges`)
+    lyingT = 0;
     if (kind === "rubles" || kind === "cartridges") {
       const key = kind === "rubles" ? "money" : "ammo";
       const next = count(key) + n;
@@ -1688,6 +1690,7 @@ async function boot() {
         ),
     );
     puffs.update(dt, camera);
+    loot.update(dt, camera);
     trails.update(dt, camera.position.x, camera.position.z, mood.u.snowfall.value);
     // the water: holes and cracks drawn, pans of ice carried along, steam off the open water
     d.water.marks(ice.holes, ice.cracks);

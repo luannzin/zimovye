@@ -16,7 +16,7 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 | `architecture.py` | The ostrog's roofs, finials and banners |
 | `survivor.py` | The survivor: body, clothes and gear variants, motion |
 | `mocap.py` | Retargeting motion capture onto the survivor |
-| `items.py` | The small things' pictures for the HUD: each Soviet object modelled, lit and outlined, rendered in Cycles to a 256 px PNG (`-- apps/client/public/items [kind ...]`; a list of kinds renders only those) |
+| `items.py` | The small things' pictures for the HUD: each Soviet object modelled, lit and outlined, rendered in Cycles to a 256 px PNG (`-- apps/client/public/items [kind ...]`; a list of kinds renders only those). Given `-- apps/client/public/models/items.glb` instead, the things that lie about as models at their real size and a quarter of the detail, each part's colour in COLOR_0 (`gfx/loot.ts`) |
 | `setup.sh` | Fetches what `survivor.py` needs into `out/` (gitignored) |
 
 ## Local contracts

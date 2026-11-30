@@ -89,10 +89,10 @@ The HUD, the kit and the map, brought from borrowed to our own (November 2026).
 
 ### Where it stands
 
-Steps 1 to 6 of *The order of work* below are done and on main: the fixes, the look on the HUD
+Steps 1 to 7 of *The order of work* below are done and on main: the fixes, the look on the HUD
 (DESIGN.md, *HUD*), the game in Portuguese, the conversation, the belt, which replaced the item
-wheel, and the callout over loot. Next are the loot's fall and bounce, the map in relief, and the
-kit. Play-test findings 1 to 5 and 7 to 10 below are answered; 6 waits on step 8.
+wheel, the callout over loot, and the loot as the things themselves. Next are the map in relief and
+the kit. Play-test findings 1 to 5 and 7 to 10 below are answered; 6 waits on step 8.
 
 ### What the play test found
 
@@ -228,11 +228,11 @@ face used must carry Portuguese accents and Cyrillic.
    (ГОСТ 2.316) beside the thing on the side away from the screen's middle, the rhombus fixed to the
    thing as drawn and the words gliding on a spring; noticed quiet from 5 m, its key and the thing's
    glow in reach; taken, the picture flies to the pickups.
-7. **Loot that lies like things do:**
-   - each thing settles on the snow surface the body stands on (`player.ts` `surface`: ground,
-     snow, the trodden trails, the tree wells), tilted to the slope;
-   - the first time it comes into view, it drops the last half metre and bounces once;
-   - notes lie flat, a tin stands or rolls, and now and then something is half sunk in fresh snow.
+7. **Loot that lies like things do.** Done (`gfx/loot.ts`; `tools/blender/items.py` writes
+   `items.glb`): each thing is the model its picture is rendered from, at its real size on the snow,
+   tilted to the slope; notes lie flat, a tin stands or lies rolled, a small thing now and then half
+   sunk; first near and in view it drops the last half metre, bounces once and kicks up powder;
+   taken, it lifts and goes at once.
 8. **The map in relief:**
    - **the land:** the real heightmap at 512 x 512 as a 3D mesh, drawn by the game's renderer
      while the map is open (the world's draw paused, its clock still running);
