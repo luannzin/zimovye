@@ -9,11 +9,11 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 
 | File | Owns |
 |---|---|
-| `src/main.ts` | Wiring and the frame loop; which world a page builds (its link's seed), the menu's actions (`ui.actions`), the lobby, input, the viewpoints (from the layout) |
+| `src/main.ts` | Wiring and the frame loop; which world a page builds (its link's seed), the menu's actions (`ui.actions`), the lobby, input (the belt's keys, the wheel, holding to use), the viewpoints (from the layout) |
 | `src/world.worker.ts`, `src/build.ts` | Building the world on every core |
 | `src/player.ts`, `src/stage.ts` | Walking, snow, ice and water under the feet; the menu's camera and the move to the shoulder |
 | `src/body.ts` | Vitals: health, stamina, warmth, radiation, food, water; wet and snow on the coat |
-| `src/gear.ts` | The kit: every kind of thing, the slots, the pack grid, warmth and load (`stow`, `without`) |
+| `src/gear.ts` | The kit: every kind of thing, the slots, the pack grid, warmth and load (`stow`, `without`); the belt: the lantern's hook (`reach`), the right hand pointing at a pocket's thing (`draw`, `scroll`, `inHand`) |
 | `src/ice.ts` | Cracks, holes, breaking through |
 | `src/sim.ts` | The shared world's rules: the clock, searched places, the villagers' memory, Ilya. Pure data |
 | `src/session.ts` | Who hosts, the host's broadcast, host migration |
@@ -44,7 +44,8 @@ Dev tools, for the user's manual tests (in the browser console while `bun run de
 
 - `__game.skip(s)` moves the clock on `s` seconds (when hosting; a day is 2880).
 - A second tab opened as `http://localhost:5190/?as=<12 letters>#<link>` plays as another player.
-- `1` to `9`: fixed viewpoints; `H`: frame rate and render scale.
+- `Alt` and `1` to `9`: fixed viewpoints, `Alt` and `0` the ford (the bare digits are the belt's);
+  `H`: frame rate and render scale.
 - `__game.post.pin(r)` holds the render scale, `__game.shot(name)` saves a full-size frame to
   `shots/`, `__game.look = { on, ang, dist, h, at }` holds the camera on the body.
 

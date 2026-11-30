@@ -1,7 +1,8 @@
 // The inventory (`I`) (DESIGN.md: Kit). You, turned to face the camera, on the left, the world going
 // on behind; your kit on the right. In the middle, what you wear laid out as a body (Misery's paper
-// doll): head, face and eyes at the top, the pack and what's slung either side of the coat, a hand
-// either side of the gloves, the pockets at the hips, the trousers and boots below; an empty slot
+// doll): head, face and eyes at the top, the pack and what's slung either side of the coat, the
+// lantern's hook and the left hand either side of the gloves, the pockets at the hips (the belt's,
+// with the hook: gear.ts), the trousers and boots below; an empty slot
 // shows the outline of what goes there. Beside it the pack, a grid where each thing takes its own
 // block of cells, laid out by hand (Resident Evil's attaché case), and what the kit adds up to.
 //
@@ -62,13 +63,8 @@ const kindOf = (it: Item) => KIND.get(it.kind) as Kind;
 const slotName = (s: Slot) => SLOTS.find((x) => x.slot === s)?.name ?? s;
 const pic = (pictures: Record<string, string>, it: Item) => pictures[`${it.kind}.${it.tone}`];
 
-/** Where a thing goes on the body (a hand thing: the free hand, the right first). */
-function slotFor(k: Loadout, it: Item): Slot | null {
-  const s = kindOf(it).slot;
-  if (!s) return null;
-  if (s !== "hand") return s;
-  return !k.worn.primary ? "primary" : !k.worn.secondary ? "secondary" : "primary";
-}
+/** Where a thing goes on the body (the lantern: its hook). */
+const slotFor = (it: Item): Slot | null => kindOf(it).slot ?? null;
 
 /** The doll: each slot's place (grid area) and size. */
 const DOLL: { slot: Slot; area: string; tall?: boolean }[] = [
@@ -78,7 +74,7 @@ const DOLL: { slot: Slot; area: string; tall?: boolean }[] = [
   { slot: "back", area: "back", tall: true },
   { slot: "coat", area: "coat", tall: true },
   { slot: "slung", area: "slung", tall: true },
-  { slot: "primary", area: "rhand" },
+  { slot: "hook", area: "hook" },
   { slot: "hands", area: "hands" },
   { slot: "secondary", area: "lhand" },
   { slot: "legs", area: "legs" },
@@ -263,13 +259,13 @@ export function Inventory() {
 
   function dropOnBody() {
     if (!kit || !held) return;
-    const slot = slotFor(kit, held.item);
+    const slot = slotFor(held.item);
     if (!slot) return refuseWith(`${kindOf(held.item).name}: não é de vestir`);
     dropOnSlot(slot);
   }
 
   /** Wears `it` (from the pack or a pocket) in `slot`: what was there goes where it lay, or anywhere. */
-  function wearNow(k: Loadout, it: Item, from: From, slot = slotFor(k, it)) {
+  function wearNow(k: Loadout, it: Item, from: From, slot = slotFor(it)) {
     if (!slot) return;
     const why = refuse(k, it, slot);
     if (why) return refuseWith(why);
@@ -325,7 +321,7 @@ export function Inventory() {
   /** A double click, or Shift and a click: wear what's packed, pack what's worn or pocketed. */
   function quick(k: Loadout, it: Item, from: From) {
     if (from.at === "pack") {
-      if (slotFor(k, it)) wearNow(k, it, from);
+      if (slotFor(it)) wearNow(k, it, from);
       else if (small(kindOf(it))) pocketNow(k, it);
     } else packNow(k, it, from);
   }
@@ -516,7 +512,7 @@ export function Inventory() {
     const ok = fits(kit, held.item, x, y, held.turned);
     foot = { x, y, w, h, ok, swap: !ok && inside && under(kit, x, y, w, h).length === 1 };
   }
-  const heldSlot = held ? slotFor(kit, held.item) : null;
+  const heldSlot = held ? slotFor(held.item) : null;
   const leading = lead ?? heldSlot;
 
   return (
@@ -586,7 +582,7 @@ export function Inventory() {
               style={{
                 gridTemplateColumns: "74px 112px 74px",
                 gridTemplateRows: "64px 64px 64px 64px 60px 60px",
-                gridTemplateAreas: `"eyes head face" "back coat slung" "back coat slung" "rhand hands lhand" "pk0 legs pk2" "pk1 feet pk3"`,
+                gridTemplateAreas: `"eyes head face" "back coat slung" "back coat slung" "hook hands lhand" "pk0 legs pk2" "pk1 feet pk3"`,
               }}
             >
               {DOLL.map(({ slot, area, tall }, i) => {
@@ -728,7 +724,7 @@ export function Inventory() {
                           e.stopPropagation();
                           setMenu({ item: p.item, from, x: e.clientX, y: e.clientY });
                         }}
-                        onPointerEnter={() => hover(p.item, from, slotFor(kit, p.item))}
+                        onPointerEnter={() => hover(p.item, from, slotFor(p.item))}
                         onPointerLeave={() => hover(null)}
                         className={`inv-item group absolute cursor-pointer rounded-[4px] border border-frost/10 bg-[radial-gradient(ellipse_at_40%_30%,rgb(233_238_242/0.07),transparent_70%)] outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-frost/[0.05] focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
                         style={{
@@ -876,11 +872,11 @@ function actionsFor(
     out.push({ label: k.heal ? "Fazer curativo" : k.food ? "Comer" : "Beber", run: run.use });
   if (from.at === "slot") out.push({ label: "Tirar", hint: "Clique duplo", run: run.pack });
   else {
-    if (k.slot === "hand") {
-      for (const slot of ["primary", "secondary"] as Slot[]) {
+    if (k.slot === "hook") {
+      for (const slot of ["hook", "secondary"] as Slot[]) {
         const there = kit.worn[slot];
         out.push({
-          label: `Segurar na mão ${slot === "primary" ? "direita" : "esquerda"}`,
+          label: slot === "hook" ? "Pendurar no gancho" : "Segurar na mão esquerda",
           hint: there ? `no lugar de: ${kindOf(there).name}` : undefined,
           run: () => run.wear(slot),
           off: refuse(kit, it, slot),
@@ -1001,7 +997,7 @@ function Tip({
   pictures: Record<string, string>;
 }) {
   const k = kindOf(item);
-  const slot = slotFor(kit, item);
+  const slot = slotFor(item);
   const worn = from.at !== "slot" && slot ? kit.worn[slot] : undefined;
   const w = worn && kindOf(worn);
   const rows: [string, number, number | undefined, (v: number) => string, boolean][] = [];
@@ -1032,7 +1028,7 @@ function Tip({
             {k.ru}
           </p>
           <p className="m-0 font-display text-[10px] text-frost-muted uppercase tracking-[0.16em]">
-            {k.slot ? (k.slot === "hand" ? "Qualquer mão" : slotName(k.slot as Slot)) : "Bolso"} · {k.w}×{k.h}
+            {k.slot ? slotName(k.slot) : "Bolso"} · {k.w}×{k.h}
             {k.grid ? ` · holds ${k.grid[0]}×${k.grid[1]}` : ""}
           </p>
         </div>
@@ -1374,7 +1370,7 @@ function Glyph({ slot }: { slot: Slot | "pocket" }) {
       </>
     ),
     slung: <path d="M5 27.5 24 8.5M22 5.5l4.5 4.5M7.5 22l3 3M11.5 18.5l-3.5 5.5" />,
-    primary: (
+    hook: (
       <>
         <path d="M12.5 7.5a3.5 3.5 0 0 1 7 0" />
         <path d="M11 10.5h10M12 10.5l-1 3v10l1 2h8l1-2v-10l-1-3M10 27.5h12M13 15h6" />

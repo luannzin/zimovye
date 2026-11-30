@@ -126,12 +126,11 @@ export function makePlayer(
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
-  let drag = false,
-    looking = true;
+  let drag = false;
   dom.addEventListener("mousedown", () => (drag = true));
   addEventListener("mouseup", () => (drag = false));
   dom.addEventListener("mousemove", (e) => {
-    if ((document.pointerLockElement !== dom && !drag) || !looking) return;
+    if (document.pointerLockElement !== dom && !drag) return;
     yaw -= e.movementX * 0.0022;
     pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
   });
@@ -604,10 +603,6 @@ export function makePlayer(
     },
     get grounded() {
       return onGround && !fly;
-    },
-    /** false while the mouse is spoken for (the item wheel): the view holds still */
-    set looking(v: boolean) {
-      looking = v;
     },
     /** 0 first person .. 1 over the shoulder */
     get behind() {

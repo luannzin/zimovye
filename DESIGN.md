@@ -194,7 +194,7 @@ still to come is in docs/PLAN.md, *The interface pass*.
 | Bottom left | Radar: a plain rectangle of dark glass, the district turning with you, north on the edge; home (the fire, ember), where you're headed (a triangle, amber) and your marker (a flag) as rhombus signs held to the edge, the party as their initials on tags of their colour, the things lying about near you as their glyphs; the distance to where you're headed at the top | Always while playing |
 | Above the radar | Notifications: someone came, someone left, the lantern's lit; the same line again counts up (`×4`) instead of stacking | Come in out of a blur, hold 4 s, go back into it |
 | Middle, 40% down | Area reveal: the name in Oswald, the Russian under it, a thin rule | On crossing into a place |
-| Over a blur | The item wheel (GTA VI's): in hand, and items (eaten, drunk, used), round a ring; the mouse leans to one, a card on the right shows what it does as bars | While `R` is held; let go to take it |
+| Bottom middle, under the subtitles | The belt (GTA VI's weapon wheel laid flat): the lantern's hook and the four pockets, five cells edge to edge on one dark glass, each with its keycap, the thing's picture and how many you carry; a thing in a hand leaves its outline in its cell. The chosen one, while in a hand, lifts with a small overshoot, lit from below in its thing's colour (amber the lantern, ember the matches, the food and health colours) with a frost line along its foot; its name above (the lantern's: on the hook or in the hand, lit or out). A thing to eat or use carries a faint track round its cell, and a line runs along it while the left button's held | Comes in out of a blur for 2.5 s after each move, and while the button's held |
 | Full screen | Tabs across the top: Equipamento, Mapa, Diário (`Q` and `E` between them). The map: the district as a sheet in perspective, dragged, turned (right drag), tilted flat or 2.5D (`R`), zoomed; what's on it stands up off it facing you, each with its paper tag on hover; double-click sets your marker. The journal, on paper: what's to be done, and the papers found, the newest stamped NOVO | `M` (until maps are paper: docs/GAME.md) |
 | Top right, under the party | Frame rate, render scale, position | `H` |
 
@@ -206,7 +206,8 @@ still to come is in docs/PLAN.md, *The interface pass*.
   transitions, so a piece called back mid-exit turns round where it is; reduced motion keeps the
   fade alone.
 - **Keys are quiet keycaps** (`Plate`): a dark cap with a frost edge and the key's letter, the same
-  square everywhere.
+  square everywhere. A key to hold carries a faint track round it, and a line runs along the track
+  while it's held.
 - **Knowledge is paper:** the journal, the papers and a place's tag on the map. Off-white with its
   fibre, typed in Courier Prime, the Russian in Oswald, a red stamp for what's new.
 - **One hot colour per meaning.** Ember is the Column, fire and everything that leads to it; each
@@ -221,11 +222,21 @@ still to come is in docs/PLAN.md, *The interface pass*.
 ## Controls
 
 Look: mouse. Move: `W` `A` `S` `D` (a walker's pace, 1.9 m/s). Run: `Shift` (a runner's, 4.6 m/s; uses
-stamina). The paces are a body's, so the motion-captured legs never slide. Jump: `Space`. Lantern: `F` (warms you,
-slowly; lit to begin with; it has to be in a hand). Use: `E` (held to search; talk, pick up), `Q`
-to leave a search or a conversation (the wheel or `↑` `↓` choose what to ask). Item wheel: hold `R`.
+stamina). The paces are a body's, so the motion-captured legs never slide. Jump: `Space`. Lantern: `F`
+lights it or puts it out (lit to begin with), on the hook or in the hand. Use: `E` (held to search;
+talk, pick up), `Q` to leave a search or a conversation (the wheel or `↑` `↓` choose what to ask).
+
+The belt (Escape from Tarkov's rule: only what's on the body can be reached; Kingdom Come II's
+lantern at the belt): `1` takes the lantern off its hook into the left hand, where it lights the way
+and warms the hands, and hangs it back; on the hook it stays lit, a small light swinging at the hip.
+`2` to `5` or the mouse wheel take a pocket's thing into the right hand, the lantern staying in the
+left; the same key puts it back, and the wheel past the last pocket is empty hands. A thing in the
+hand keeps its pocket: nothing found fills it. Bread, a tin or a bandage in the right hand is used
+by holding the left button for 0.6 s. What's in the pack has to come to the belt in the kit first.
+
 View: `V` (over the shoulder, where play starts, or first person). Kit: `Tab` or `I`. Map and
-journal: `M`. Menu: `Esc`. Viewpoints: `1` to `9`. Stats: `H`.
+journal: `M`. Menu: `Esc`. Viewpoints (dev): `Alt` and `1` to `9`, `Alt` and `0` the ford. Stats:
+`H`.
 
 ## Kit
 
@@ -233,8 +244,9 @@ The inventory (`Tab` or `I`) is the world too, laid out like Resident Evil 4's c
 round in front of you and holds you in the right third, the lens softening what's behind; your kit
 is on the left over a soot veil, under the same tabs as the map screen (Kit, Map, Journal), in the
 HUD's type, after Misery's (refs: its paper doll and segmented meters). What's worn is a body: head,
-face and eyes at the top, the pack and what's slung either side of the coat, a hand either side of
-the gloves, a pocket at each hip, trousers and boots below. An empty slot shows the outline of what
+face and eyes at the top, the pack and what's slung either side of the coat, the lantern's hook
+(the belt's) and the left hand either side of the gloves, a pocket at each hip, trousers and boots
+below. A pocket's thing in the right hand stays in its pocket here. An empty slot shows the outline of what
 goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll the pack's grid,
 and the grid is the pack: its own cloth (a sack pale canvas, the rucksack khaki, the frame pack dark
 olive), a weave over it, the cells sewn in, the bag's shadow deep at the top, a leather rim round it
@@ -248,9 +260,9 @@ when over what you carry easily). Every name has its Russian under it.
 - **Every way to move a thing**: click to pick up and click to put down, or drag; a double click or
   Shift and a click wears what's packed (the old piece goes where the new one lay, or into your hand
   when there's no room) and packs what's worn; a right click opens its options (wear for what's worn,
-  either hand, to a pocket, into the pack, turn), each greyed with the reason when it can't. R turns
-  what's in the hand; the arrows move it over the pack and Enter places it; Esc puts it back, then
-  closes. Sort lays the pack out again, everything flying to its place.
+  the lantern's hook or the left hand, to a pocket, into the pack, turn), each greyed with the reason
+  when it can't. R turns what's in the hand; the arrows move it over the pack and Enter places it;
+  Esc puts it back, then closes. Sort lays the pack out again, everything flying to its place.
 - **What's in the hand** follows the pointer, lifted and tilted; slots that take it light up, the rest
   dim; on the pack, where it would land shows frost (fits), amber (swaps) or the health colour (no).
   Put down, it settles with a small overshoot and a soft thud; a worn piece buckles on and its slot

@@ -87,9 +87,20 @@ export const sound = {
   turn() {
     hiss(3000, 1.2, 0.03, 0.005, 0.06);
   },
-  /** the choice moved on (a line in a conversation, a place on the wheel): a soft click */
+  /** the choice moved on (a line in a conversation): a soft click */
   hover() {
     knock(1800, 0.018, 0.03, "triangle");
+  },
+  /** a pocket's thing drawn into the hand (`out`), or put back: cloth, and a click */
+  draw(out: boolean) {
+    hiss(out ? 2200 : 1500, 0.8, 0.045, 0.01, 0.12);
+    knock(out ? 2600 : 1900, 0.022, 0.035, "triangle", 0.05);
+  },
+  /** the lantern off the hook into the hand (`off`), or hung back: the bail's clink, the coat brushed */
+  hook(off: boolean) {
+    knock(off ? 3100 : 2500, 0.03, 0.06, "triangle");
+    knock(off ? 4200 : 3600, 0.016, 0.05, "triangle", 0.04);
+    hiss(1300, 0.6, 0.04, 0.03, 0.2, 0.02);
   },
   /** notes and coins into the pocket: paper, then a chink */
   coins() {

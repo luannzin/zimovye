@@ -3,9 +3,9 @@
 // colours their seed gives them, moved by motion capture: idle, walk, run, a trudge through deep snow,
 // and cold (hunched, blowing into the hands). The clips' phase is the ground covered, so the feet keep
 // pace with the body; their weights follow the speed, the snow and the cold. On top of the clips: the
-// lantern hangs from the hand on its own swinging bone, the head follows where you look, the body
-// shivers when it's freezing. The weather stays on them: snow builds on everything that faces up,
-// cakes the legs after deep snow, frost greys the fur; the wind stirs whatever is loose.
+// lantern hangs from the left hand or the belt's hook on its own swinging bone, the head follows where
+// you look, the body shivers when it's freezing. The weather stays on them: snow builds on everything
+// that faces up, cakes the legs after deep snow, frost greys the fur; the wind stirs whatever is loose.
 
 import { clone as cloneRig } from "three/addons/utils/SkeletonUtils.js";
 import {
@@ -146,9 +146,11 @@ const ANCHORS: Record<Slot, [string, number]> = {
   feet: ["LeftFoot", 0.02],
   back: ["LeftShoulder", 0.02],
   slung: ["RightShoulder", 0.05],
-  primary: ["lantern", -0.12],
+  hook: ["LeftUpLeg", 0.06],
   secondary: ["LeftHand", 0],
 };
+/** The belt's hook, from the hips in the figure's space (x left, y up, z front), metres. */
+const HOOK = new THREE.Vector3(0.21, 0.02, 0.05);
 /** How far the flaps fold up when tied (radians): over, and leaning in against the crown. */
 const TIED = Math.PI + 0.22;
 
@@ -165,8 +167,12 @@ type Figure = {
   seed: number;
   /** what it wears as the lobby last told it (gear.ts `encode`: to see when it changes) */
   sent?: string;
-  /** which hand holds the lantern */
-  hand: "right" | "left" | null;
+  /** where the lantern is: the left hand, the hook */
+  hand: "hand" | "hook" | null;
+  /** 0 in the hand .. 1 on the hook, eased: the lantern glides between them */
+  hooked: number;
+  /** the left lantern's grip, where it sits in the hand (its bone's rest, under the hand) */
+  gripRest: THREE.Vector3;
   /** each lantern's rest orientation relative to the figure */
   lanternRest: Record<string, THREE.Quaternion>;
   light: THREE.PointLight;
@@ -505,6 +511,8 @@ export function makeWanderers(
       ties: meshes.find((m) => m.name === "hat_ushanka_ties"),
       seed,
       hand: null,
+      hooked: 1,
+      gripRest: bones.lantern_l?.position.clone() ?? new THREE.Vector3(),
       lanternRest,
       light,
       u,
@@ -538,6 +546,7 @@ export function makeWanderers(
     };
     figures.set(id, f);
     dress(f, worn);
+    f.hooked = f.hand === "hand" ? 0 : 1;
     return f;
   }
 
@@ -813,9 +822,24 @@ export function makeWanderers(
       turnWorld(b.Spine1, q);
     }
     // the lantern: hangs straight from the grip whatever the hand does, swinging as the hand moves
-    // and as the wind pushes it (a damped pendulum about the figure's x and z)
-    const lb = f.hand === "left" ? b.lantern_l : f.hand === "right" ? b.lantern : undefined;
+    // and as the wind pushes it (a damped pendulum about the figure's x and z). On the belt's hook it
+    // hangs at the left hip instead, the thigh knocking it on with each stride, and settles when you
+    // stop; taken off or hung back, it glides between hip and hand
+    const lb = f.hand ? b.lantern_l : undefined;
     if (lb) {
+      f.hooked += ((f.hand === "hook" ? 1 : 0) - f.hooked) * Math.min(1, dt * 7);
+      const k = f.hooked * f.hooked * (3 - 2 * f.hooked);
+      let knock = 0;
+      lb.position.copy(f.gripRest);
+      if (k > 1e-3 && b.Hips) {
+        const hand = lb.parent as THREE.Object3D;
+        hand.localToWorld(v.copy(f.gripRest));
+        f.inner.getWorldQuaternion(q);
+        b.Hips.getWorldPosition(head).add(fwd.copy(HOOK).applyQuaternion(q));
+        hand.worldToLocal(lb.position.copy(v.lerp(head, k)));
+        qInner.copy(q).invert();
+        knock = swingOf(b.LeftUpLeg, 0) * 0.6 * k;
+      }
       lb.getWorldPosition(v);
       if (!Number.isNaN(f.grip.x) && dt > 0) {
         fwd.copy(v).sub(f.grip).divideScalar(dt);
@@ -832,11 +856,14 @@ export function makeWanderers(
         const fx = wx * c - wz * sn,
           fz = wx * sn + wz * c;
         const sw = f.swing;
-        // (x: swinging forward and back, z: side to side)
-        sw.z += (-sw.x * 26 - sw.z * 3.2 + lz * 0.9 - fz * 0.05) * dt;
-        sw.w += (-sw.y * 26 - sw.w * 3.2 - lx * 0.9 + fx * 0.05) * dt;
-        sw.x = THREE.MathUtils.clamp(sw.x + sw.z * dt, -0.7, 0.7);
-        sw.y = THREE.MathUtils.clamp(sw.y + sw.w * dt, -0.7, 0.7);
+        // (x: swinging forward and back, z: side to side; on the hook the coat drags on it, and the
+        // leg keeps it from swinging far)
+        const drag = 3.2 + 2.5 * k,
+          far = 0.7 - 0.35 * k;
+        sw.z += ((knock - sw.x) * 26 - sw.z * drag + lz * 0.9 - fz * 0.05) * dt;
+        sw.w += (-sw.y * 26 - sw.w * drag - lx * 0.9 + fx * 0.05) * dt;
+        sw.x = THREE.MathUtils.clamp(sw.x + sw.z * dt, -far, far);
+        sw.y = THREE.MathUtils.clamp(sw.y + sw.w * dt, -far, far);
       }
       f.grip.copy(v);
       e.set(f.swing.x, 0, f.swing.y);
@@ -852,8 +879,10 @@ export function makeWanderers(
       f.light.position.copy(head);
     }
     cloth(f, d, dt, ws, wdx, wdz, fall, open);
+    // (on the hook a small light round the legs; in the hand the way ahead)
     const lit = d.lit && !!lb;
-    f.light.intensity += ((lit ? 9 : 0) - f.light.intensity) * 0.15;
+    f.light.intensity += ((lit ? 9 - 5 * f.hooked : 0) - f.light.intensity) * 0.15;
+    f.light.distance = 14 - 6 * f.hooked;
     f.u.lit.value += ((lit ? 1 : 0) - f.u.lit.value) * 0.15;
 
     // --- the weather on them

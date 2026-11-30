@@ -23,6 +23,7 @@ import {
 import { Glyph, Place, Plate } from "./glyphs";
 import {
   Actions,
+  Belt,
   Gear,
   Hint,
   Pickups,
@@ -33,7 +34,6 @@ import {
   useLinger,
   useTick,
   VOICES,
-  Wheel,
 } from "./hud";
 import { Intro } from "./intro";
 import { Inventory } from "./inventory";
@@ -53,7 +53,6 @@ export function App() {
       )}
       {s.phase === "playing" && !s.invOpen && !s.mapOpen && <Hud />}
       {s.phase === "playing" && s.mapOpen && !s.invOpen && <MapScreen />}
-      {s.phase === "playing" && s.wheel && !s.invOpen && !s.mapOpen && <Wheel />}
       {s.phase === "playing" && s.invOpen && <Inventory />}
       {intro !== "off" && (
         <Intro
@@ -588,7 +587,8 @@ function Hud() {
         {s.area ? `${s.area.name}, ${s.area.ru}` : ""}
       </p>
       {s.area && <AreaName key={s.area.key} name={s.area.name} ru={s.area.ru} />}
-      <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-9 lg:px-[300px]">
+      {/* (above the belt) */}
+      <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-[150px] lg:px-[300px]">
         {box && <Box box={box} pictures={s.pictures} out={boxOut} />}
         {line && <Line key={line.key} who={line.who} voice={line.voice} text={line.text} out={lineOut} />}
       </div>
@@ -596,6 +596,7 @@ function Hud() {
         <Feed />
         <Minimap />
       </div>
+      <Belt />
       <Tip />
       <Talk />
       <Hint />

@@ -1,14 +1,13 @@
 // The HUD's pieces round the edges (DESIGN.md, HUD), after GTA VI's: what the keys do now on the right
 // with who or what it's about under it; a conversation's options to scroll through; the tooltip over
 // a thing to pick up; what's in your hand and your roubles top right; what you just picked up coming
-// in on the right; a tip on the left the first time something can be done; the item wheel on a held
-// R. Nothing over the world is framed: text, our glyphs and the things' pictures with a shadow under
+// in on the right; a tip on the left the first time something can be done; the belt along the bottom.
+// Nothing over the world is framed: text, our glyphs and the things' pictures with a shadow under
 // them. They read the store (store.ts) and never touch the world.
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { carried, type Item, KIND, type Kind } from "../gear";
-import { Glyph, Plate } from "./glyphs";
-import { itemSrc, Item as Picture } from "./items";
-import { sound } from "./sound";
+import { type CSSProperties, Fragment, useEffect, useRef, useState } from "react";
+import { carried, KIND } from "../gear";
+import { Glyph, HoldLine, Plate } from "./glyphs";
+import { itemSrc, Item as Picture, TINT } from "./items";
 import { ui, useUI } from "./store";
 
 /** Text over the world without a panel: a soft dark shadow under it. */
@@ -228,9 +227,9 @@ export function Tip() {
 
 /** Top right: what's in your hand (and how it is), and your roubles. */
 export function Gear() {
-  const { money, pictures, kit, hand: now } = useUI();
+  const { money, pictures, kit, hand: now, lit } = useUI();
   const [hand, handOut] = useLinger(now);
-  const it = kit && hand ? carried(kit).find((x) => x.kind === hand.kind) : null;
+  const it = kit && hand ? carried(kit).find((x) => x.kind === hand) : null;
   const pic = it ? (itemSrc(it.kind) ?? pictures[`${it.kind}.${it.tone}`]) : null;
   // the roubles speak up only when they change, counting up to the new sum, then go quiet
   const shown = useCountUp(money);
@@ -253,21 +252,11 @@ export function Gear() {
       {hand && (
         <div className={`${row} hud-in ${handOut ? "is-out" : ""}`}>
           <span className="flex flex-col items-end leading-tight">
-            <span className="text-[15px] uppercase tracking-[0.06em]">{found(hand.kind).name}</span>
-            {hand.kind === "hand_lantern" && (
-              <span
-                className={`font-normal text-[11px] uppercase tracking-[0.22em] ${hand.lit ? "text-amber" : "text-frost-muted"}`}
-              >
-                {hand.lit ? "Aceso" : "Apagado"}
-              </span>
-            )}
+            <span className="text-[15px] uppercase tracking-[0.06em]">{found(hand).name}</span>
+            {hand === "hand_lantern" && <Lit lit={lit} />}
           </span>
           <span className={`grid size-12 place-items-center justify-self-center ${lifted}`}>
-            {pic ? (
-              <img src={pic} alt="" className="max-h-12 max-w-12" />
-            ) : (
-              <Picture kind={hand.kind} size={44} />
-            )}
+            {pic ? <img src={pic} alt="" className="max-h-12 max-w-12" /> : <Picture kind={hand} size={44} />}
           </span>
         </div>
       )}
@@ -344,194 +333,107 @@ export function Hint() {
   );
 }
 
-// --- the item wheel (the belt replaces it: docs/PLAN.md, the interface pass) -------------------------
-
-type Slot = { key: string; item: Item | null; k: Kind | null; count: number };
-const PLACES = 8;
-/** what a thing does, as bars 0..1 on the wheel's card */
-function traits(k: Kind | null): [string, number][] {
-  if (!k) return [];
-  if (k.id === "hand_lantern")
-    return [
-      ["Luz", 0.8],
-      ["Calor", 0.35],
-      ["Peso", Math.min(1, (k.kg ?? 0) / 4)],
-    ];
-  const out: [string, number][] = [];
-  if (k.food) out.push(["Comida", k.food]);
-  if (k.drink) out.push(["Água", k.drink]);
-  if (k.heal) out.push(["Cura", k.heal]);
-  out.push(["Peso", Math.min(1, (k.kg ?? 0) / 4)]);
-  return out;
-}
-
-/**
- * The item wheel, while R is held (GTA VI's weapon wheel): two sides, what goes in the hand and what
- * can be eaten, drunk or used, round a ring; the mouse leans toward one, letting go of R takes it.
- * A card on the right says what the chosen thing does.
- */
-export function Wheel() {
-  const { kit } = useUI();
-  const [side, setSide] = useState(0);
-  const [sel, setSel] = useState(0);
-  const lean = useRef({ x: 0, y: 0 });
-  const all = kit ? carried(kit) : [];
-  const hand: Slot[] = [
-    { key: "empty", item: null, k: null, count: 0 },
-    ...all
-      .filter((it) => KIND.get(it.kind)?.slot === "hand")
-      .map((it) => ({ key: `${it.uid}`, item: it, k: KIND.get(it.kind) ?? null, count: 1 })),
-  ];
-  const kinds = new Map<string, Slot>();
-  for (const it of all) {
-    const k = KIND.get(it.kind);
-    if (!k || !(k.food || k.drink || k.heal)) continue;
-    const s = kinds.get(it.kind);
-    if (s) s.count++;
-    else kinds.set(it.kind, { key: it.kind, item: it, k, count: 1 });
-  }
-  const slots = (side === 0 ? hand : [...kinds.values()]).slice(0, PLACES);
-  const chosen = slots[sel] ?? null;
-  // the latest, for the listeners below
-  const now = useRef({ slots, sel, side });
-  now.current = { slots, sel, side };
-
-  useEffect(() => {
-    const move = (e: MouseEvent) => {
-      const v = lean.current;
-      v.x += e.movementX;
-      v.y += e.movementY;
-      const l = Math.hypot(v.x, v.y);
-      if (l > 70) {
-        v.x *= 70 / l;
-        v.y *= 70 / l;
-      }
-      if (l < 20) return;
-      const n = now.current.slots.length;
-      const i =
-        Math.round(((Math.atan2(v.x, -v.y) + Math.PI * 2) % (Math.PI * 2)) / ((Math.PI * 2) / PLACES)) %
-        PLACES;
-      if (i < n && i !== now.current.sel) {
-        setSel(i);
-        sound.hover();
-      }
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.code === "KeyQ" || e.code === "KeyE") {
-        setSide((s) => 1 - s);
-        setSel(0);
-        lean.current = { x: 0, y: 0 };
-        sound.turn();
-      }
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code !== "KeyR") return;
-      const { slots, sel, side } = now.current;
-      const s = slots[sel];
-      if (s && side === 0) ui.actions.hold(s.item);
-      else if (s?.item) ui.actions.use(s.item);
-      ui.set({ wheel: false });
-    };
-    addEventListener("mousemove", move);
-    addEventListener("keydown", key);
-    addEventListener("keyup", up);
-    sound.open();
-    return () => {
-      removeEventListener("mousemove", move);
-      removeEventListener("keydown", key);
-      removeEventListener("keyup", up);
-    };
-  }, []);
-
-  const name = (s: Slot | null) => (s?.k ? s.k.name : "Mãos vazias");
-  const R = 170;
+/** The lantern lit (amber) or out (muted). */
+function Lit({ lit }: { lit: boolean }) {
   return (
-    <section
-      aria-label="Roda de itens"
-      className="hud-wheel fixed inset-0 grid place-items-center bg-soot/40 backdrop-blur-[6px]"
+    <span
+      className={`font-normal text-[11px] uppercase tracking-[0.22em] ${lit ? "text-amber" : "text-frost-muted"}`}
     >
-      <header className="absolute top-[12%] flex items-center gap-3 font-display text-sm uppercase tracking-[0.12em]">
-        <Plate k="Q" />
-        {["Na mão", "Itens"].map((t, i) => (
-          <span
-            key={t}
-            className={`border-b-2 px-1 py-1 ${i === side ? "border-frost font-semibold text-frost" : "border-transparent text-frost-soft"}`}
-          >
-            {t}
-          </span>
-        ))}
-        <Plate k="E" />
-      </header>
-      <div className="relative size-[460px] max-w-[92vw]">
-        {Array.from({ length: PLACES }, (_, i) => {
-          const s = slots[i];
-          const a = (i / PLACES) * Math.PI * 2;
-          const on = i === sel && !!s;
-          return (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: the wheel's fixed places
-              key={i}
-              className={`absolute flex h-[78px] w-[118px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center overflow-hidden rounded-[2px] border backdrop-blur-sm transition-[scale,border-color,background-color] duration-150 ease-out ${on ? "scale-110 border-frost bg-soot/70" : "border-rule bg-soot/45"}`}
-              style={{ left: `calc(50% + ${Math.sin(a) * R}px)`, top: `calc(50% - ${Math.cos(a) * R}px)` }}
-            >
-              {s ? (
-                <>
-                  <Picture kind={s.item ? s.item.kind : "hand"} size={52} />
-                  {s.count > 1 && (
-                    <span className="absolute right-2 bottom-1 font-display font-semibold text-frost text-xs tabular-nums">
-                      ×{s.count}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="text-frost-muted/60 text-xl">+</span>
-              )}
-            </div>
-          );
-        })}
-        <div className="absolute inset-0 grid place-items-center text-center">
-          <p className={`m-0 flex flex-col gap-1 ${shadow}`}>
-            <span className="font-display font-semibold text-amber text-xl uppercase tracking-[0.06em]">
-              {name(chosen)}
-            </span>
-            <span className="font-display text-frost-soft text-xs uppercase tracking-[0.2em]">
-              {side === 0 ? "Na mão" : chosen ? `Usar · ${chosen.count} consigo` : "Nada para usar"}
-            </span>
-          </p>
-        </div>
-      </div>
-      {chosen?.k && <Traits k={chosen.k} />}
-      <p
-        className={`absolute right-7 bottom-7 m-0 flex items-center gap-2 font-display text-frost text-sm uppercase tracking-[0.08em] ${shadow}`}
-      >
-        Solte <Plate k="R" /> para {side === 0 ? "segurar" : "usar"}
-      </p>
-    </section>
+      {lit ? "Aceso" : "Apagado"}
+    </span>
   );
 }
 
-/** The wheel's card: what the chosen thing is and does, as bars. */
-function Traits({ k }: { k: Kind }): ReactNode {
+/**
+ * The belt, bottom middle (gear.ts; GTA VI's weapon wheel laid flat): the lantern's hook and the four
+ * pockets, five cells edge to edge on one dark glass, each with its key, the thing's picture and how
+ * many of it you carry. A thing in a hand leaves its outline in its cell. The chosen one, while it's
+ * in a hand, lifts with a small overshoot, lit from below in its thing's colour (`TINT`) with a frost
+ * line along its foot; its name stands above. It comes up out of a blur for 2.5 s after each move
+ * (main.ts `showBelt`). A thing to eat or use carries a faint track round its cell, and a line runs
+ * along it while the left button's held (`live.use`).
+ */
+export function Belt() {
+  const { kit, belt, lit, pictures } = useUI();
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    if (!belt.n) return;
+    setUp(true);
+    const t = setTimeout(() => setUp(false), 2500);
+    return () => clearTimeout(t);
+  }, [belt.n]);
+  const line = useRef<SVGRectElement>(null),
+    shown = useRef(0);
+  useFrame(() => {
+    const at = ui.live.use;
+    if (!line.current || at === shown.current) return;
+    shown.current = at;
+    line.current.setAttribute("stroke-dasharray", `${at} 1`);
+  });
+  if (!kit) return null;
+  const cells = [kit.worn.hook ?? kit.worn.secondary ?? null, ...kit.pockets];
+  const held = (i: number) => (i === 0 ? !!kit.worn.secondary : !!cells[i] && cells[i]?.uid === kit.hand);
+  const chosen = belt.sel >= 0 && cells[belt.sel];
+  const k = chosen ? KIND.get(chosen.kind) : undefined;
+  const all = carried(kit);
   return (
-    <aside className="tip-box absolute top-1/2 right-7 w-[280px] -translate-y-1/2 p-4">
-      <h2 className="m-0 flex items-center gap-2 font-display font-semibold text-amber text-base uppercase tracking-[0.06em]">
-        <Picture kind={k.id} size={30} />
-        {k.name}
-      </h2>
-      <p className="m-0 mt-1 text-frost-soft text-xs leading-relaxed">{k.about}</p>
-      <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0">
-        {traits(k).map(([label, v]) => (
-          <li key={label} className="flex flex-col gap-1">
-            <span className="flex justify-between font-display text-frost text-xs uppercase tracking-[0.1em]">
-              {label}
-              <span className="tabular-nums">{(v * 10).toFixed(1)}</span>
+    <div className="absolute inset-x-0 bottom-7 flex justify-center">
+      <section
+        aria-label="Cinto"
+        aria-hidden={!up}
+        className={`hud-in flex flex-col items-center gap-2.5 ${up ? "" : "is-out"}`}
+      >
+        <p key={belt.n} className={`hud-in m-0 flex flex-col items-center font-display uppercase ${shadow}`}>
+          <span className="font-semibold text-[15px] text-frost tracking-[0.06em]">
+            {k && (belt.sel === 0 || held(belt.sel)) ? k.name : "Mãos vazias"}
+          </span>
+          {k && belt.sel === 0 ? (
+            <span className="flex gap-2 text-[11px] text-frost-soft tracking-[0.22em]">
+              {held(0) ? "Na mão" : "No gancho"} · <Lit lit={lit} />
             </span>
-            <span className="inv-meter relative block h-1 bg-frost/15">
-              <i className="absolute inset-y-0 left-0 block bg-frost" style={{ width: `${v * 100}%` }} />
+          ) : k && held(belt.sel) ? (
+            <span className="text-[11px] text-frost-soft/70 tracking-[0.22em]" lang="ru">
+              {k.ru}
             </span>
-          </li>
-        ))}
-      </ul>
-    </aside>
+          ) : null}
+        </p>
+        <ol className="belt m-0 flex list-none p-0">
+          {cells.map((it, i) => {
+            const kind = it ? KIND.get(it.kind) : undefined;
+            const src = it && (itemSrc(it.kind) ?? pictures[`${it.kind}.${it.tone}`]);
+            const use = held(i) && i > 0 && !!(kind?.food || kind?.drink || kind?.heal);
+            return (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: the belt's fixed places
+                key={i}
+                aria-current={i === belt.sel && held(i)}
+                aria-label={`${i + 1}: ${kind ? `${kind.name}${held(i) ? ", na mão" : ""}` : "vazio"}`}
+                className="belt-cell relative grid h-16 w-[72px] place-items-center"
+                style={{ "--tint": (it && TINT[it.kind]) ?? "var(--color-frost)" } as CSSProperties}
+              >
+                <span className="absolute top-1 left-1">
+                  <Plate k={String(i + 1)} />
+                </span>
+                {it && (
+                  <span className={`grid size-11 place-items-center ${held(i) ? "belt-ghost" : lifted}`}>
+                    {src ? (
+                      <img src={src} alt="" draggable={false} className="max-h-11 max-w-11 object-contain" />
+                    ) : (
+                      <Picture kind={it.kind} size={40} />
+                    )}
+                  </span>
+                )}
+                {it && i > 0 && (
+                  <span className="absolute right-1.5 bottom-1 font-display text-[11px] text-frost-soft tabular-nums">
+                    {all.filter((x) => x.kind === it.kind).length}
+                  </span>
+                )}
+                {use && <HoldLine at={ui.live.use} className="belt-use" line={line} />}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
   );
 }

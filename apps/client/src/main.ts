@@ -25,16 +25,20 @@ import { buildWorld } from "./build";
 import {
   capacity,
   carried,
+  draw,
   encode,
+  type Item,
+  inHand,
   KIND,
   type Loadout,
   lanternIn,
   load,
   parse,
+  reach,
   SLOTS,
   type Slot,
+  scroll,
   starting,
-  stow,
   windproof,
   without,
   wrapped,
@@ -422,14 +426,18 @@ async function boot() {
   scene.add(d.group);
   overlay.add(d.fx);
 
-  // the lantern: warm, short, on F; lit to begin with, the warmest thing in the menu's shot
+  // the lantern: warm, short, on F; lit to begin with, the warmest thing in the menu's shot. On the
+  // hook it's a small light at the hip; in the left hand it lights the way (`hooked` eases between)
   const lantern = new THREE.PointLight(0xffb066, 0, 16, 1.6);
   scene.add(lantern);
-  let lanternOn = true;
-  // what you wear and carry (gear.ts; filled in with yours once your seed is known, below)
-  let kit: Loadout = { worn: {}, pockets: [], pack: [] };
-  /** Has the lantern in a hand to light. */
-  const holding = () => lanternIn(kit.worn) !== null;
+  let lanternOn = true,
+    hooked = 1;
+  // what you wear and carry (gear.ts; filled in with yours once your seed is known, below), and the
+  // pocket's thing in the right hand
+  let kit: Loadout = { worn: {}, pockets: [], pack: [] },
+    right: Item | null = null;
+  /** Has the lantern on the hook or in the hand, to light. */
+  const carrying = () => lanternIn(kit.worn) !== null;
   /** how much of the cold the clothes keep off, the wind they stop, the load against the limit (body.ts) */
   let clothed = 0,
     sealed = 0,
@@ -565,7 +573,7 @@ async function boot() {
     eyes: [1.68, 1.2, 1.74, 0],
     coat: [1.25, 2.0, 1.4, 0],
     hands: [1.0, 1.45, 1.15, 0.5],
-    primary: [1.0, 1.45, 1.15, 0.7],
+    hook: [0.85, 1.5, 1.0, -1.0],
     secondary: [1.0, 1.45, 1.15, -0.7],
     legs: [0.75, 1.9, 0.95, 0],
     feet: [0.28, 1.45, 0.6, 0.15],
@@ -633,14 +641,17 @@ async function boot() {
     chest.set(player.pos.x, player.pos.y - player.sunk + (inv.k > 0.5 ? inv.at : 1.3), player.pos.z);
     post.focus = camera.position.distanceTo(chest);
     post.frame();
+    hooked += ((lanternIn(kit.worn) === "hook" ? 1 : 0) - hooked) * Math.min(1, dt * 7);
     lantern.position.set(
       camera.position.x + Math.sin(-player.yaw) * 0.4,
-      camera.position.y - 0.35,
+      camera.position.y - 0.35 - 0.45 * hooked,
       camera.position.z - Math.cos(player.yaw) * 0.4,
     );
-    // (over the shoulder, the lantern in the body's hand lights the way instead: wanderers.ts)
+    // (over the shoulder, the lantern on the body lights the way instead: wanderers.ts)
+    lantern.distance = 16 - 8 * hooked;
     lantern.intensity +=
-      ((lanternOn && holding() ? 9 * (1 - player.behind) : 0) - lantern.intensity) * Math.min(1, dt * 6);
+      ((lanternOn && carrying() ? (9 - 5 * hooked) * (1 - player.behind) : 0) - lantern.intensity) *
+      Math.min(1, dt * 6);
   };
   tick(0, false);
   say("Acendendo os lampiões…", 0.93);
@@ -773,6 +784,7 @@ async function boot() {
   function wearKit(next: Loadout) {
     const was = me.gear;
     kit = next;
+    right = inHand(kit);
     clothed = wrapped(kit);
     sealed = windproof(kit);
     burden = load(kit) / capacity(kit);
@@ -816,7 +828,7 @@ async function boot() {
       Object.assign(inv, { ang: -0.35, zoom: 1, turn: 0 });
       Object.assign(invV, { at: 0, dist: 0, h: 0, turn: 0 });
       invFocus = "all";
-      ui.set({ invOpen: true, mapOpen: false, wheel: false });
+      ui.set({ invOpen: true, mapOpen: false });
       document.exitPointerLock();
       void paint();
     } else {
@@ -933,27 +945,23 @@ async function boot() {
     ui.set({ lying: list });
     loot.show((i) => !session.state.taken[`loot:${i}`]?.length);
   }
-  // the right hand: what's in it (the item wheel, R), and how it is
-  ui.actions.hold = (it) => {
-    let next = kit;
-    const now = kit.worn.primary;
-    if (now) {
-      const back = stow(without(next, now), now.kind, now.tone);
-      if (!back) {
-        ui.note("Sem espaço para guardar", "cold");
-        sound.refuse();
-        return;
-      }
-      next = back;
+  // --- the belt (gear.ts): 1 the lantern between the hook and the left hand, 2 to 5 or the wheel a
+  // pocket's thing into the right hand; the strip shows each change (ui/hud.tsx `Belt`) ---
+  /** Brings the belt's strip up (again) with `sel` chosen. */
+  const showBelt = (sel = ui.get().belt.sel) => ui.set({ belt: { sel, n: ui.get().belt.n + 1 } });
+  /** The kit after a move along the belt (null: nothing moved), shown on the strip with `sel` chosen. */
+  function belt(next: Loadout | null, sel: number) {
+    if (!next) {
+      sound.refuse();
+      return;
     }
-    if (it) {
-      const found = carried(next).find((x) => x.kind === it.kind && x.tone === it.tone);
-      if (found) next = { ...without(next, found), worn: { ...without(next, found).worn, primary: found } };
-    }
+    const was = right;
     wearKit(next);
-    sound.wear();
-  };
-  // eaten, drunk or put on a wound from the kit
+    showBelt(sel);
+    if (sel === 0) sound.hook(lanternIn(kit.worn) === "hand");
+    else sound.draw(!!right && right !== was);
+  }
+  // eaten, drunk or put on a wound from the kit, or from the right hand (held: below)
   ui.actions.use = (it) => {
     const k = KIND.get(it.kind);
     if (!k || !(k.food || k.drink || k.heal)) return;
@@ -1085,7 +1093,7 @@ async function boot() {
   // the map screen (ui/worldmap.tsx): the pointer is let go to move the map, and taken back after
   ui.actions.map = (open) => {
     if (open === ui.get().mapOpen || (open && phase() !== "playing")) return;
-    ui.set({ mapOpen: open, wheel: false });
+    ui.set({ mapOpen: open });
     if (open) document.exitPointerLock();
     else if (!ui.get().invOpen) Promise.resolve(canvas.requestPointerLock()).catch(() => {});
   };
@@ -1108,15 +1116,19 @@ async function boot() {
       marksT = 1;
     }
     if (open || mapped) return;
-    // the item wheel while R is held (ui/hud.tsx `Wheel` takes what's chosen as R comes up)
-    if (e.code === "KeyR" && playing && !e.repeat) ui.set({ wheel: true });
-    const i = Number(e.key) - 1;
-    if (playing && i >= 0 && i < VIEWS.length) {
-      const p = VIEWS[i];
+    const digit = /^Digit\d$/.test(e.code) ? Number(e.code[5]) : -1;
+    // the belt: 1 the lantern, 2 to 5 the pockets
+    if (playing && !e.altKey && !e.repeat && digit >= 1 && digit <= 5)
+      belt(digit === 1 ? reach(kit) : draw(kit, digit - 2), digit - 1);
+    // (dev) Alt and 1 to 9: the fixed viewpoints
+    if (playing && e.altKey && digit >= 1 && digit <= VIEWS.length) {
+      e.preventDefault();
+      const p = VIEWS[digit - 1];
       player.teleport(p[0], p[1], p[2], p[3], p[4], p[5]);
     }
-    // 0: on the river's bank at the ford, facing upstream across the open water (world: river.ts)
-    if (playing && e.key === "0") {
+    // Alt and 0: on the river's bank at the ford, facing upstream across the open water (world: river.ts)
+    if (playing && e.altKey && digit === 0) {
+      e.preventDefault();
       const R = world.river,
         P = R.pts,
         o = R.ford * RS,
@@ -1127,7 +1139,7 @@ async function boot() {
     }
     if (e.code === "KeyH") showStats = !showStats;
     if (e.code === "KeyF" && playing) {
-      if (!holding()) ui.note("Sem lampião na mão");
+      if (!carrying()) ui.note("Sem lampião no cinto nem na mão");
       else if (wick > 0 && !lanternOn) ui.note("O pavio está molhado: ainda não pega");
       else {
         lanternOn = !lanternOn;
@@ -1135,9 +1147,25 @@ async function boot() {
       }
     }
   });
-  // (a tap of R too quick for the wheel to open: it doesn't stay up)
-  addEventListener("keyup", (e) => {
-    if (e.code === "KeyR") setTimeout(() => ui.get().wheel && ui.set({ wheel: false }));
+  // the wheel along the belt's pockets (a conversation's choice takes it instead: interact.ts); a
+  // trackpad's small steps add up to one
+  let scrolled = 0;
+  addEventListener("wheel", (e) => {
+    if (phase() !== "playing" || ui.get().invOpen || ui.get().mapOpen || interact.talking) return;
+    scrolled += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+    if (Math.abs(scrolled) < 40) return;
+    const i = scroll(kit, scrolled > 0 ? 1 : -1);
+    scrolled = 0;
+    belt(i < 0 ? { ...kit, hand: undefined } : draw(kit, i), i < 0 ? -1 : i + 1);
+  });
+  // eating or using what's in the right hand: the left button held for 0.6 s (in `frame`)
+  let pressing = false,
+    using = 0;
+  addEventListener("mousedown", (e) => {
+    if (e.button === 0) pressing = true;
+  });
+  addEventListener("mouseup", (e) => {
+    if (e.button === 0) pressing = false;
   });
   addEventListener("resize", () => {
     // a window hidden to nothing keeps its last size (a 0 px canvas is an invalid GPU texture)
@@ -1243,14 +1271,15 @@ async function boot() {
   // the tips the first time night and the cold come
   const tipAt = new THREE.Vector3(),
     shoulder = new THREE.Vector3();
-  let handKey = "",
+  let handKind: string | undefined,
+    handLit = false,
     lyingT = 0;
   function edges(dt: number) {
-    const h = kit.worn.primary ?? kit.worn.secondary ?? null;
-    const key = `${h?.kind}:${lanternOn}`;
-    if (key !== handKey) {
-      handKey = key;
-      ui.set({ hand: h ? { kind: h.kind, lit: lanternOn } : null });
+    const h = right ?? kit.worn.secondary;
+    if (h?.kind !== handKind || lanternOn !== handLit) {
+      handKind = h?.kind;
+      handLit = lanternOn;
+      ui.set({ hand: h?.kind ?? null, lit: lanternOn });
     }
     const t = interact.tip,
       tip = ui.live.tip;
@@ -1299,7 +1328,8 @@ async function boot() {
       open: mood.u.open.value,
       // the night is colder: out in it, as cold as a blizzard by day
       cold: Math.min(1, mood.u.snowfall.value + 0.6 * mood.night),
-      lantern: lanternOn && holding(),
+      // (on the hook it lights the way a little, but warms nothing)
+      lantern: lanternOn && lanternIn(kit.worn) === "hand",
       bad: mood.u.fireflies.value,
       cover: sheltered[0],
       lee: sheltered[1],
@@ -1501,7 +1531,7 @@ async function boot() {
       const f = Math.sin(-player.yaw),
         g = -Math.cos(player.yaw);
       for (let i = 0; i < 3; i++) puffs.breathe(p.x, p.y + 1.5, p.z, f, g, 1);
-      if (lanternOn && holding()) {
+      if (lanternOn && carrying()) {
         lanternOn = false;
         wick = 25;
         tell("wick", "O lampião apagou na água", "cold", 8);
@@ -1570,12 +1600,34 @@ async function boot() {
     // the move into play has landed: the controls are yours
     if (phase() === "entering" && stage.k >= 1) {
       ui.set({ phase: "playing" });
-      ui.hint("wheel", "Segure [R] para a roda de itens: o lampião, comida, ataduras.");
+      ui.hint(
+        "belt",
+        "O cinto: [1] tira o lampião do gancho e o pendura de volta; [2] a [5], ou a roda do mouse, pegam o que está nos bolsos. Segure o botão esquerdo para comer ou usar.",
+      );
       ui.hint("kit", "Aperte [Tab] para o equipamento e como você está, [M] para o mapa e o diário.");
     }
     const playing = phase() === "playing";
-    // the item wheel has the mouse while it's up: the view holds still
-    player.looking = !ui.get().wheel;
+    // the left button held with bread, a tin or a bandage in the right hand: used at 0.6 s
+    const usable = right && KIND.get(right.kind)!;
+    if (
+      playing &&
+      pressing &&
+      usable &&
+      (usable.food || usable.drink || usable.heal) &&
+      !ui.get().invOpen &&
+      !ui.get().mapOpen
+    ) {
+      // (the strip comes up as the press starts, and again with the pocket emptied)
+      if (using === 0) showBelt(kit.pockets.indexOf(right) + 1);
+      using += dt / 0.6;
+      if (using >= 1) {
+        ui.actions.use(right!);
+        showBelt();
+        using = 0;
+        pressing = false;
+      }
+    } else using = 0;
+    ui.live.use = using;
     // the world's clock runs on (session.ts), and the light with it
     session.update(dt);
     mood.night = nightAt(session.state.time);
@@ -1639,7 +1691,7 @@ async function boot() {
     doing.ahead = player.ahead;
     doing.air = !player.grounded && stage.k >= 1;
     doing.deep = player.deep;
-    doing.lit = lanternOn && holding();
+    doing.lit = lanternOn && carrying();
     doing.cold = Math.max(0, 1 - body.v.warmth / 0.4);
     doing.pitch = player.pitch;
     doing.spent = Math.max(1 - body.v.stamina, player.running ? 0.6 : 0);
@@ -1673,7 +1725,7 @@ async function boot() {
       sendT += dt;
       if (sendT > 1 / 15) {
         sendT = 0;
-        lobby.send(player.pos.x, player.pos.y, player.pos.z, player.yaw, lanternOn && holding());
+        lobby.send(player.pos.x, player.pos.y, player.pos.z, player.yaw, lanternOn && carrying());
       }
     }
     // the cold, seen: frost over the view as the warmth runs out (gone in the menu's shot)

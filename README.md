@@ -62,16 +62,18 @@ the third day, or he dies. A day lasts 48 minutes.
 | `W` `A` `S` `D` | Move |
 | `Shift` | Run (spends stamina) |
 | `Space` | Jump |
-| `F` | Lantern (warms you, slowly) |
+| `F` | Light or put out the lantern |
+| `1` | The lantern: off the belt's hook into the left hand (lights the way, warms your hands), or back |
+| `2` to `5`, mouse wheel | A pocket's thing into the right hand; the same key puts it back, the wheel past the last is empty hands |
+| Hold left button | Eat or use what's in the right hand (bread, a tin, a bandage) |
 | `E` | Search (hold), pick up, talk, use |
 | `Q` | Leave what you're searching, or the conversation |
 | Mouse wheel or `↑` `↓` | Choose what to ask in a conversation |
-| Hold `R` | Item wheel: what's in your hand, food, bandages |
 | `Tab` or `I` | Kit: what you wear and carry, and how you are |
 | `V` | Over the shoulder or first person |
 | `M` | Map and journal (`Q` `E` switch tabs; drag, right drag to turn, `R` flat or 2.5D, double-click a marker) |
 | `Esc` | Menu (**Configurações**: video presets, **Detectar as melhores configurações**) |
-| `1` to `9` | Viewpoints |
+| `Alt` + `1` to `9`, `0` | Viewpoints (dev), the ford |
 | `H` | Frame rate and render scale |
 
 ## Testing a build

@@ -89,11 +89,10 @@ The HUD, the kit and the map, brought from borrowed to our own (November 2026).
 
 ### Where it stands
 
-Steps 1 to 4 of *The order of work* below are done and on main: the fixes, the look on the HUD
-(DESIGN.md, *HUD*), the game in Portuguese, and the conversation. Next is step 5, the belt, which
-replaces the item wheel; then the tooltip over loot, the loot's fall and bounce, the map in relief,
-and the kit. Play-test findings 1 to 3, 5, 7, 9 and 10 below are answered; 4, 6 and 8 wait on steps
-5, 8 and 6.
+Steps 1 to 5 of *The order of work* below are done and on main: the fixes, the look on the HUD
+(DESIGN.md, *HUD*), the game in Portuguese, the conversation, and the belt, which replaced the item
+wheel. Next is step 6, the tooltip over loot; then the loot's fall and bounce, the map in relief, and
+the kit. Play-test findings 1 to 5, 7, 9 and 10 below are answered; 6 and 8 wait on steps 8 and 6.
 
 ### What the play test found
 
@@ -191,8 +190,12 @@ face used must carry Portuguese accents and Cyrillic.
      asking Nina changes hers);
    - walking out of earshot (the spot's reach plus 0.6 m) closes it, and the line being said stops
      with it; so does `Q`.
-5. **The hotbar, the belt** (it replaces the wheel; Escape from Tarkov's rule that only what's on
-   the body can be bound, Misery's F1 to F4 strip, Kingdom Come II's lantern on the belt):
+5. **The hotbar, the belt.** Done (`gear.ts` `draw`, `scroll`, `reach` with `gear.check.ts`;
+   `main.ts` the keys, the wheel and holding to use; `gfx/wanderers.ts` the lantern at the hip;
+   `ui/hud.tsx` `Belt`; the hold track on `ui/glyphs.tsx` `Plate`). A thing drawn into the right hand
+   stays in its pocket (the hand only points at it: `Loadout.hand`). Bread is two cells, so it can't
+   ride in a pocket yet. Built as planned (it replaces the wheel; Escape from Tarkov's rule that only
+   what's on the body can be bound, Misery's F1 to F4 strip, Kingdom Come II's lantern on the belt):
    - **What's on it:** what you can reach without taking the pack off. Key `1` is a hook on the
      belt for the lantern (a new worn slot at the hip: pockets take only one-cell things, and the
      lantern is two by two); keys `2` to `5` are the four pockets. Anything in the pack has to be
@@ -205,7 +208,7 @@ face used must carry Portuguese accents and Cyrillic.
      puts it back, and the wheel past the last pocket is empty hands. The lantern stays in the left
      hand meanwhile, so you can eat by its light.
    - **Using:** bread, a tin or a bandage in the right hand is used by holding the left button for
-     0.6 s, a ring filling on its plate, so nothing is eaten by accident.
+     0.6 s, a line filling round its cell, so nothing is eaten by accident.
    - **A held thing keeps its pocket:** the plate shows its outline, a pickup never fills it, and
      its key always puts it back.
    - **The strip:** five cells edge to edge at the bottom middle, on one dark glass, each with its

@@ -2,7 +2,7 @@
 // like a draughtsman's pen, each centred in the same 18 px live area so they sit level in a row.
 // Places stand in a rhombus, the way Soviet topographic sheets frame their symbols; a key is a small
 // stamped plate. Colours come from the palette only: frost, ember for fire and danger, the meters'.
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /** The radiation trefoil: three blades round a hub. */
 const TREFOIL = [90, 210, 330]
@@ -156,24 +156,42 @@ export function Place({ kind, size = 26, color }: { kind: string; size?: number;
   );
 }
 
-/** A key as a quiet keycap; `hold` (0..1) runs a line round its edge while it's held. */
+/**
+ * A key as a quiet keycap. A key to hold (`hold`, 0..1) carries a faint track round its edge, and a
+ * line runs along it while it's held.
+ */
 export function Plate({ k, hold }: { k: string; hold?: number }) {
   return (
     <kbd className="plate">
       {k}
-      {hold !== undefined && hold > 0 && (
-        <svg className="plate-hold" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true">
-          <rect
-            x="0.5"
-            y="0.5"
-            width="9"
-            height="9"
-            pathLength={1}
-            strokeDasharray={`${hold} 1`}
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-      )}
+      {hold !== undefined && <HoldLine at={hold} className="plate-hold" />}
     </kbd>
+  );
+}
+
+/** The track round something held to act, and the line filling it to `at` (0..1); `line` moves it live. */
+export function HoldLine({
+  at,
+  className,
+  line,
+}: {
+  at: number;
+  className: string;
+  line?: Ref<SVGRectElement>;
+}) {
+  return (
+    <svg className={className} viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true">
+      <rect className="hold-track" x="0.5" y="0.5" width="9" height="9" vectorEffect="non-scaling-stroke" />
+      <rect
+        ref={line}
+        x="0.5"
+        y="0.5"
+        width="9"
+        height="9"
+        pathLength={1}
+        strokeDasharray={`${at} 1`}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }

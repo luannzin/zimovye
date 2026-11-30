@@ -384,7 +384,7 @@ export function makeInteract(
     sound.hover();
     showTalk();
   };
-  const busy = () => ui.get().phase !== "playing" || ui.get().invOpen || ui.get().mapOpen || ui.get().wheel;
+  const busy = () => ui.get().phase !== "playing" || ui.get().invOpen || ui.get().mapOpen;
   addEventListener("keydown", (e) => {
     if (busy() || e.repeat) return;
     if (e.code === "KeyQ") close();

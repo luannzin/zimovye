@@ -72,16 +72,20 @@ export type UIState = {
   line: { who: string; ru: string; voice: string; text: string; key: number } | null;
   /** roubles in your pockets */
   money: number;
-  /** what's in your hand (a gear kind), and the lantern lit or not */
-  hand: { kind: string; lit: boolean } | null;
+  /** what's in your hands (a gear kind: the right's, else the left's), and the lantern lit or not */
+  hand: string | null;
+  lit: boolean;
   /** what was just picked up, newest last */
   pickups: Pickup[];
   /** the papers found in this world */
   journal: Paper[];
   /** the things still lying about */
   lying: Lying[];
-  /** the item wheel (held R): open */
-  wheel: boolean;
+  /**
+   * the belt's last move, for its strip (ui/hud.tsx `Belt`): the cell chosen (0 the lantern's hook,
+   * 1 to 4 the pockets, -1 empty hands), and a counter that brings the strip up again
+   */
+  belt: { sel: number; n: number };
   /** which of the map screen's tabs shows (worldmap.tsx TABS: 1 the map, 2 the journal) */
   mapTab: number;
   /** what's to be done now (the journal, the map's marker where you're headed) */
@@ -125,10 +129,11 @@ let state: UIState = {
   line: null,
   money: 0,
   hand: null,
+  lit: true,
   pickups: [],
   journal: [],
   lying: [],
-  wheel: false,
+  belt: { sel: -1, n: 0 },
   mapTab: 1,
   objective: null,
   hint: null,
@@ -221,6 +226,8 @@ export const ui = {
     /** the one talked to, on the screen (px): beside their right shoulder, and beside their left
      * (`lx`, for when the right has no room) */
     talk: { x: 0, y: 0, lx: 0, on: false },
+    /** how far the left button's been held to use what's in the right hand, 0..1 */
+    use: 0,
     /** in the inventory: where on the screen (px) each slot dresses the body */
     anchors: Object.fromEntries(SLOTS.map(({ slot }) => [slot, [0, 0]])) as Record<Slot, [number, number]>,
   },
@@ -248,8 +255,6 @@ export const ui = {
     use: (_it: Item) => {},
     /** opens or closes the map (the pointer is freed to move it) */
     map: (_open: boolean) => {},
-    /** takes a thing from the kit into the right hand (null: empty hands) */
-    hold: (_it: Item | null) => {},
     /** begins a new world (a new save slot and link) and plays it */
     newWorld: async () => {},
     /** plays a world kept here, by its id (its link opens again) */

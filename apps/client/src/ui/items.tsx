@@ -21,6 +21,21 @@ const HAS = new Set([
   "hand",
 ]);
 
+/**
+ * The colour a thing's cell on the belt is lit with when chosen: the meter it feeds (food, health),
+ * fire's ember for the matches, amber for the lantern; frost for the rest.
+ */
+export const TINT: Record<string, string> = {
+  hand_lantern: "var(--color-amber)",
+  item_matches: "var(--color-ember)",
+  item_bread: "var(--color-food)",
+  item_tin: "var(--color-food)",
+  item_pickles: "var(--color-food)",
+  item_potato: "var(--color-food)",
+  item_bandage: "var(--color-health)",
+  item_antibiotics: "var(--color-health)",
+};
+
 /** A thing's rendered picture, if it has one. */
 export const itemSrc = (kind: string) =>
   HAS.has(kind) ? `${import.meta.env.BASE_URL}items/${kind}.png` : null;

@@ -502,9 +502,8 @@ body.playing #veil {
   }
 }
 
-/* A conversation's questions follow its name one after another (30 to 80 ms apart); the item wheel
-   and the map screen open with a short zoom. */
-.hud-wheel,
+/* A conversation's questions follow its name one after another (30 to 80 ms apart); the map screen
+   opens with a short zoom. */
 .map-screen {
   animation: fade 200ms ease-out both;
 }
@@ -522,9 +521,73 @@ body.playing #veil {
   .hud-talk li:nth-child(4) > * {
     animation-delay: 135ms;
   }
-  .hud-wheel,
   .map-screen {
     animation: zoom-in 220ms var(--ease-out) both;
+  }
+}
+
+/* The belt (ui/hud.tsx `Belt`): five cells on one dark glass. The chosen one lifts with a small
+   overshoot, lit from below in its thing's colour (`--tint`), a frost line along its foot; a thing in
+   a hand leaves only its outline. Reduced motion: the light fades in where the cell stands. */
+.belt {
+  background: rgb(11 13 16 / 0.58);
+  backdrop-filter: blur(10px);
+  border-radius: 2px;
+}
+.belt-cell {
+  isolation: isolate;
+  transition: translate 340ms cubic-bezier(0.34, 1.7, 0.64, 1);
+}
+.belt-cell + .belt-cell {
+  box-shadow: inset 1px 0 rgb(233 238 242 / 0.06);
+}
+.belt-cell::before,
+.belt-cell::after {
+  content: "";
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+/* (under the cell's picture and key) */
+.belt-cell::before {
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    120% 95% at 50% 100%,
+    color-mix(in srgb, var(--tint) 50%, transparent),
+    transparent 72%
+  );
+}
+.belt-cell::after {
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--color-frost);
+}
+.belt-cell[aria-current="true"] {
+  translate: 0 -6px;
+  background: rgb(11 13 16 / 0.5);
+}
+.belt-cell[aria-current="true"]::before,
+.belt-cell[aria-current="true"]::after {
+  opacity: 1;
+}
+.belt-ghost {
+  opacity: 0.5;
+  filter: brightness(0) drop-shadow(1px 0 0 var(--color-frost)) drop-shadow(-1px 0 0 var(--color-frost))
+    drop-shadow(0 1px 0 var(--color-frost)) drop-shadow(0 -1px 0 var(--color-frost));
+}
+.belt-use {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .belt-cell,
+  .belt-cell[aria-current="true"] {
+    transition: none;
+    translate: none;
   }
 }
 @keyframes slide-in {
@@ -748,15 +811,23 @@ body.playing #veil {
     inset 0 -2px 0 rgb(233 238 242 / 0.12),
     0 1px 3px rgb(0 0 0 / 0.35);
 }
+/* A key to hold: a faint track round it says so, and a line runs along the track while it's held
+   (the belt's use line too). */
 .plate-hold {
   position: absolute;
   inset: -5px;
   width: calc(100% + 10px);
   height: calc(100% + 10px);
+}
+.plate-hold,
+.belt-use {
   fill: none;
   stroke: var(--color-frost);
   stroke-width: 2px;
   overflow: visible;
+}
+.hold-track {
+  stroke: rgb(233 238 242 / 0.22);
 }
 
 /* Paper: what's known. Off-white with its fibre, typed in the ribbon's blue-black, lying a little

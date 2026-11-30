@@ -4,9 +4,14 @@
 // inventory screen (ui/inventory.tsx).
 //
 // A pack is a grid, Resident Evil's attaché case: each thing takes a block of cells, turned or not,
-// and is laid out by hand. Pockets hold one small thing each. Each hand holds one thing. Clothes left
-// off show the layer under them (a telnyashka, long johns, wool socks, bare hands): nobody strips in
-// this cold, and the cold knows what you took off (`wrapped`).
+// and is laid out by hand. Pockets hold one small thing each. Clothes left off show the layer under
+// them (a telnyashka, long johns, wool socks, bare hands): nobody strips in this cold, and the cold
+// knows what you took off (`wrapped`).
+//
+// The belt is what you reach without taking the pack off (Escape from Tarkov's rule): a hook at the
+// hip for the lantern, which the left hand takes off it and hangs back (`reach`), and the four
+// pockets, whose things the right hand draws (`draw`). A drawn thing keeps its pocket: the right hand
+// only points at it (`Loadout.hand`), so nothing else can fill that pocket meanwhile.
 
 export type Slot =
   | "head"
@@ -18,7 +23,7 @@ export type Slot =
   | "feet"
   | "back"
   | "slung"
-  | "primary"
+  | "hook"
   | "secondary";
 
 /** The dyes a seed picks from (linear albedo stays real: dyed cotton 0.05 to 0.12, never black). */
@@ -37,8 +42,8 @@ export type Kind = {
   name: string;
   ru: string;
   about: string;
-  /** where it's worn; `hand` goes in either hand */
-  slot?: Exclude<Slot, "primary" | "secondary"> | "hand";
+  /** where it's worn; what hangs on the hook is held in the left hand */
+  slot?: Exclude<Slot, "secondary">;
   /** cells it takes in a pack, laid flat */
   w: number;
   h: number;
@@ -324,8 +329,9 @@ export const KINDS: Kind[] = [
     id: "hand_lantern",
     name: "Lampião",
     ru: "«Летучая мышь»",
-    about: "Querosene atrás do vidro. Acenda com F; aquece as mãos, devagar.",
-    slot: "hand",
+    about:
+      "Querosene atrás do vidro, aceso com F. No cinto ilumina pouco; na mão, o caminho, e aquece as mãos.",
+    slot: "hook",
     w: 2,
     h: 2,
   },
@@ -473,7 +479,7 @@ export const SLOTS: { slot: Slot; name: string }[] = [
   { slot: "feet", name: "Pés" },
   { slot: "back", name: "Costas" },
   { slot: "slung", name: "A tiracolo" },
-  { slot: "primary", name: "Mão direita" },
+  { slot: "hook", name: "Gancho" },
   { slot: "secondary", name: "Mão esquerda" },
 ];
 export const POCKETS = 4;
@@ -485,6 +491,8 @@ export type Loadout = {
   pockets: (Item | null)[];
   /** laid out in the worn pack's grid */
   pack: Placed[];
+  /** the uid of the pocket's thing in the right hand (it stays in its pocket meanwhile) */
+  hand?: number;
 };
 
 /** What can go in a pocket: anything one cell big. */
@@ -552,7 +560,7 @@ export function repack(l: Loadout, items: Placed[]): Placed[] | null {
   return out.pack;
 }
 
-/** The kit with `it` gone from wherever it was (worn, a pocket, the pack). */
+/** The kit with `it` gone from wherever it was (worn, a pocket, the pack, the right hand). */
 export function without(k: Loadout, it: Item): Loadout {
   const worn = { ...k.worn };
   for (const s of Object.keys(worn) as Slot[]) if (worn[s]?.uid === it.uid) delete worn[s];
@@ -560,7 +568,43 @@ export function without(k: Loadout, it: Item): Loadout {
     worn,
     pockets: k.pockets.map((p) => (p?.uid === it.uid ? null : p)),
     pack: k.pack.filter((p) => p.item.uid !== it.uid),
+    hand: k.hand === it.uid ? undefined : k.hand,
   };
+}
+
+/** The pocket's thing in the right hand, if there's one. */
+export const inHand = (k: Loadout) =>
+  k.hand === undefined ? null : (k.pockets.find((p) => p?.uid === k.hand) ?? null);
+
+/**
+ * The kit with pocket `i`'s thing drawn into the right hand, or put back if it's there already (the
+ * one in the hand before goes back to its own pocket). Null when the pocket is empty.
+ */
+export function draw(k: Loadout, i: number): Loadout | null {
+  const it = k.pockets[i];
+  if (!it) return null;
+  return { ...k, hand: it.uid === k.hand ? undefined : it.uid };
+}
+
+/**
+ * The mouse wheel along the belt: the pocket `by` steps on from the one in the right hand (empty
+ * pockets skipped), with empty hands (-1) after the last and before the first.
+ */
+export function scroll(k: Loadout, by: 1 | -1) {
+  const ring = [-1, ...k.pockets.flatMap((p, i) => (p ? [i] : []))];
+  const at = ring.indexOf(k.pockets.findIndex((p) => p && p.uid === k.hand));
+  return ring[(at + by + ring.length) % ring.length];
+}
+
+/**
+ * The kit with the lantern taken off the hook into the left hand, or hung back on it. Null when
+ * there's nothing to move (no lantern, or one in both places).
+ */
+export function reach(k: Loadout): Loadout | null {
+  const { hook, secondary, ...rest } = k.worn;
+  if (hook && !secondary) return { ...k, worn: { ...rest, secondary: hook } };
+  if (secondary && !hook) return { ...k, worn: { ...rest, hook: secondary } };
+  return null;
 }
 
 /** Everything carried (worn, pockets, pack), each once. */
@@ -580,11 +624,10 @@ export function stow(k: Loadout, kind: string, tone: number): Loadout | null {
   return p ? { ...k, pack: [...k.pack, p] } : null;
 }
 
-/** Why `item` can't be worn in `slot` (null: it can). */
+/** Why `item` can't be worn in `slot` (null: it can). The left hand takes what hangs on the hook. */
 export function refuse(l: Loadout, item: Item, slot: Slot): string | null {
   const k = KIND.get(item.kind)!;
-  const want = slot === "primary" || slot === "secondary" ? "hand" : slot;
-  if (k.slot !== want) return `${k.name}: não vai aí`;
+  if (k.slot !== (slot === "secondary" ? "hook" : slot)) return `${k.name}: não vai aí`;
   if (slot === "eyes" && !BRIMS.has(l.worn.head?.kind ?? ""))
     return "Os óculos ficam sobre um chapéu com aba";
   if (slot === "head" && l.worn.eyes && !BRIMS.has(item.kind)) return "Tire os óculos primeiro";
@@ -613,15 +656,13 @@ export function capacity(l: Loadout) {
 
 /**
  * The meshes a figure shows in this kit (survivor.py's names): the head, each worn piece, and the
- * layer under whatever's left off. The lantern hangs from whichever hand holds it.
+ * layer under whatever's left off. The lantern is the left hand's, on the hook or in the hand
+ * (gfx/wanderers.ts moves it to the hip).
  */
 export function meshes(worn: Loadout["worn"]) {
   const out = new Set(["head"]);
-  for (const [slot, it] of Object.entries(worn) as [Slot, Item | undefined][]) {
-    if (!it) continue;
-    if (slot === "secondary" && it.kind === "hand_lantern") out.add("hand_lantern_l");
-    else out.add(it.kind);
-  }
+  for (const it of Object.values(worn))
+    if (it) out.add(it.kind === "hand_lantern" ? "hand_lantern_l" : it.kind);
   if (!worn.coat) out.add("base_top");
   if (!worn.legs) out.add("base_legs");
   if (!worn.feet) out.add("base_feet");
@@ -629,9 +670,9 @@ export function meshes(worn: Loadout["worn"]) {
   return out;
 }
 
-/** Which hand holds the lantern, if one does. */
+/** Where the lantern is: in the left hand, on the hook, or not on you. */
 export const lanternIn = (worn: Loadout["worn"]) =>
-  worn.primary?.kind === "hand_lantern" ? "right" : worn.secondary?.kind === "hand_lantern" ? "left" : null;
+  worn.secondary?.kind === "hand_lantern" ? "hand" : worn.hook?.kind === "hand_lantern" ? "hook" : null;
 
 // --- a seed's own kit ---------------------------------------------------------------------------------
 
@@ -674,8 +715,8 @@ export function tonesOf(seed: number) {
 }
 
 /**
- * The kit a survivor with this seed starts with: dressed from the wardrobe, the lantern in the right
- * hand, small things in two pockets, and a spare of a few slots in the pack to change into.
+ * The kit a survivor with this seed starts with: dressed from the wardrobe, the lantern on the hook,
+ * small things in two pockets, and a spare of a few slots in the pack to change into.
  */
 export function starting(seed: number): Loadout {
   const r = random(seed * 2654435761);
@@ -691,7 +732,7 @@ export function starting(seed: number): Loadout {
     if (k) l.worn[slot] = make(k);
   }
   if (l.worn.head && r() < 0.45 && BRIMS.has(l.worn.head.kind)) l.worn.eyes = make("eyes_goggles");
-  l.worn.primary = make("hand_lantern");
+  l.worn.hook = make("hand_lantern");
   l.pockets[0] = make("item_matches");
   l.pockets[1] = make(r() < 0.5 ? "item_compass" : "item_tin");
   // spares: another of each of these, the biggest first, as many as the pack takes
@@ -723,13 +764,17 @@ const isItem = (x: unknown): x is Item =>
   (x as Item).tone >= 0 &&
   (x as Item).tone < 8;
 
-/** A kit read back from storage, or null when it isn't one (a stale or hand-edited save). */
+/**
+ * A kit read back from storage, or null when it isn't one (a stale or hand-edited save). A kit from
+ * before the belt carries its lantern in the right hand: it goes on the hook.
+ */
 export function parse(json: string | null): Loadout | null {
   if (!json) return null;
   try {
-    const o = JSON.parse(json) as Loadout;
+    const o = JSON.parse(json) as Loadout & { worn: { primary?: Item } };
     if (!o || typeof o !== "object" || !o.worn || !Array.isArray(o.pockets) || !Array.isArray(o.pack))
       return null;
+    if (o.worn.primary?.kind === "hand_lantern" && !o.worn.hook) o.worn.hook = o.worn.primary;
     const l: Loadout = { worn: {}, pockets: Array(POCKETS).fill(null), pack: [] };
     for (const { slot } of SLOTS) {
       const it = o.worn[slot];
@@ -753,6 +798,8 @@ export function parse(json: string | null): Loadout | null {
       .filter(Boolean)
       .map((it) => (it as Item).uid);
     if (new Set(uids).size !== uids.length) return null;
+    // the right hand points at a pocket's thing, or at nothing
+    if (l.pockets.some((p) => p && p.uid === o.hand)) l.hand = o.hand;
     return l;
   } catch {
     return null;
