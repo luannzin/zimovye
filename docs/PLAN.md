@@ -223,8 +223,9 @@ face used must carry Portuguese accents and Cyrillic.
 6. **The callout over loot.** Done (`ui/hud.tsx` `Tip` and `fly`, style.css *The callout*;
    `interact.ts` `tip` and `NOTICE`; `gfx/loot.ts` `at` and `aim`): a Soviet drawing's leader
    (ГОСТ 2.316) beside the thing on the side away from the screen's middle, the rhombus fixed to the
-   thing as drawn and the words gliding on a spring; noticed quiet from 5 m, its key and the thing's
-   glow in reach; taken, the picture flies to the pickups.
+   thing as drawn and the words gliding on a spring; the picture, the name and the Russian over the
+   shelf, `E` and PEGAR under it, dim from 5 m and lit in reach with the thing's glow; taken, the
+   picture flies to the pickups.
 7. **Loot that lies like things do.** Done (`gfx/loot.ts`; `tools/blender/items.py` writes
    `items.glb`): each thing is the model its picture is rendered from, at its real size on the snow,
    tilted to the slope; notes lie flat, a tin stands or lies rolled, a small thing now and then half
@@ -233,13 +234,16 @@ face used must carry Portuguese accents and Cyrillic.
 8. **The map in relief.** Done (`gfx/relief.ts`, drawn by `main.ts` in the world's place while the
    map is open; `ui/worldmap.tsx`; `map.ts` hands it the sheet; `gfx/survey.ts` shares its contour
    ink and the Column): the real heights at 512 x 512 with the survey sheet draped over them, a hill
-   shade, brown contours every 10 m; the land rises out of the sheet on opening and every move
-   glides; `R` lays it flat into the paper; the marks stand on posts with their signs, their paper
-   tags beside them. The radar keeps the sheet as an image.
-9. **The kit in the new look.** Done (`ui/inventory.tsx`, style.css `.kit-cell`): the slots, what's
-   in the hand and the buttons are the belt's dark glass with a 2 px corner and no border; the
-   options sit on the help box; each thing's card is a paper tag, typed, better in green ink and
-   worse in the stamp's red; the pack stays cloth.
+   shade, brown contours every 10 m; the tilt is the relief, flat paper from straight above and the
+   land rising as it tilts (right drag, `R`), and every move glides; the marks stand on posts with
+   their signs, their paper tags beside them, a click marking a place and a click on the marker
+   taking it away, the marker on the radar too. The radar keeps the sheet as an image.
+9. **The kit in the new look.** Done (`ui/inventory.tsx`, style.css `.kit-cell` and `.kit-case`;
+   `main.ts` the kit's camera and key light): the doll and the pockets lie in RE4's case, sunk dark
+   cells with each picture filling its own, a count in the corner, the chosen cell lit grey; you
+   stand large and lit in the right third as Leon does, the world round you dark; the options sit
+   on the help box; each thing's card is a paper tag, typed, better in green ink and worse in the
+   stamp's red; the pack stays cloth.
 
 Each step ends with the user's play test (AGENTS.md), and these checks pass: `bun run check`,
 `typecheck`, `lint`, and `sim.check.ts` and `gear.check.ts`.
