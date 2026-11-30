@@ -246,8 +246,9 @@ is on the left over a soot veil, under the same tabs as the map screen (Kit, Map
 HUD's type, after Misery's (refs: its paper doll and segmented meters). What's worn is a body: head,
 face and eyes at the top, the pack and what's slung either side of the coat, the lantern's hook
 (the belt's) and the left hand either side of the gloves, a pocket at each hip, trousers and boots
-below. A pocket's thing in the right hand stays in its pocket here. An empty slot shows the outline of what
-goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll the pack's grid,
+below. A pocket's thing in the right hand stays in its pocket here. Each slot is a cell of the
+belt's dark glass, a 2 px corner and no border, a frost line inside it under the pointer. An empty
+slot shows the outline of what goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll the pack's grid,
 and the grid is the pack: its own cloth (a sack pale canvas, the rucksack khaki, the frame pack dark
 olive), a weave over it, the cells sewn in, the bag's shadow deep at the top, a leather rim round it
 with a running stitch. Under it three segmented meters: warmth, windproof, load (red and pulsing
@@ -255,8 +256,9 @@ when over what you carry easily). Every name has its Russian under it.
 
 - **One hairline** runs from the slot under the pointer (or the slot what's in your hand would go
   to) to what it dresses on the body, a ring pulsing where it lands, and the camera moves there.
-- **A card by the pointer** for every thing: its picture, both names, what it's for, warmth,
-  windproof and weight, each against what's worn in its place (green better, red worse).
+- **A paper tag by the pointer** for every thing, lying a little askew: its picture, both names,
+  what it's for, warmth, windproof and weight, typed, each against what's worn in its place (green
+  ink better, the stamp's red worse). A right click's options sit on the help box.
 - **Every way to move a thing**: click to pick up and click to put down, or drag; a double click or
   Shift and a click wears what's packed (the old piece goes where the new one lay, or into your hand
   when there's no room) and packs what's worn; a right click opens its options (wear for what's worn,

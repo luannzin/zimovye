@@ -89,10 +89,10 @@ The HUD, the kit and the map, brought from borrowed to our own (November 2026).
 
 ### Where it stands
 
-Steps 1 to 8 of *The order of work* below are done and on main: the fixes, the look on the HUD
-(DESIGN.md, *HUD*), the game in Portuguese, the conversation, the belt, which replaced the item
-wheel, the callout over loot, the loot as the things themselves, and the map in relief. Next is the
-kit. Every play-test finding below is answered.
+The pass is done and on main, steps 1 to 9 of *The order of work* below: the fixes, the look on the
+HUD (DESIGN.md, *HUD*), the game in Portuguese, the conversation, the belt, which replaced the item
+wheel, the callout over loot, the loot as the things themselves, the map in relief, and the kit.
+Every play-test finding below is answered.
 
 ### What the play test found
 
@@ -168,8 +168,6 @@ face used must carry Portuguese accents and Cyrillic.
 
    Since: every HUD piece shares one entrance and exit (`.hud-in`, `useLinger`: out of a light
    blur on a strong ease-out, 280 ms in, 180 ms out), and cartridges show only as a pickup.
-
-   Left for later steps: the kit's panels until step 9.
 3. **The game in Portuguese.** Done: every word the player reads (the menu, settings, the HUD, tips,
    notes, the kit and `gear.ts`, the map, the journal, the villagers' lines and the papers in
    `interact.ts` and `sim.ts`, the loading stages, the places in `packages/world/src/layout.ts`).
@@ -238,11 +236,10 @@ face used must carry Portuguese accents and Cyrillic.
    shade, brown contours every 10 m; the land rises out of the sheet on opening and every move
    glides; `R` lays it flat into the paper; the marks stand on posts with their signs, their paper
    tags beside them. The radar keeps the sheet as an image.
-9. **The kit in the new look:**
-   - the keycaps, our glyphs and the things' pictures throughout (already in, with step 2);
-   - the panels, slots and menus lose their rounded cards, after DESIGN.md, *HUD*;
-   - each card is a paper tag;
-   - the pack stays cloth.
+9. **The kit in the new look.** Done (`ui/inventory.tsx`, style.css `.kit-cell`): the slots, what's
+   in the hand and the buttons are the belt's dark glass with a 2 px corner and no border; the
+   options sit on the help box; each thing's card is a paper tag, typed, better in green ink and
+   worse in the stamp's red; the pack stays cloth.
 
 Each step ends with the user's play test (AGENTS.md), and these checks pass: `bun run check`,
 `typecheck`, `lint`, and `sim.check.ts` and `gear.check.ts`.

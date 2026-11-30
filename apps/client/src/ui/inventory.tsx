@@ -632,7 +632,9 @@ export function Inventory() {
                     onPointerEnter={() => hover(it ?? null, from)}
                     onPointerLeave={() => hover(null)}
                     style={{ gridArea: `pk${i}` }}
-                    className={`inv-tile inv-slot relative grid cursor-pointer place-items-center self-center justify-self-center rounded-md border bg-soot/60 outline-none transition-[border-color,box-shadow,opacity] duration-150 focus-visible:border-frost ${held ? (small(kindOf(held.item)) ? "border-frost/50 shadow-[inset_0_0_0_1px_rgb(233_238_242/0.16)]" : "opacity-40 border-rule") : "border-rule hover:border-frost/30"}`}
+                    data-hot={(held && small(kindOf(held.item))) || undefined}
+                    data-dim={(held && !small(kindOf(held.item))) || undefined}
+                    className="inv-tile inv-slot kit-cell relative grid cursor-pointer place-items-center self-center justify-self-center outline-none"
                   >
                     <span className="size-[50px]" />
                     {it ? (
@@ -666,7 +668,7 @@ export function Inventory() {
                   <button
                     type="button"
                     onClick={sortPack}
-                    className="press ml-auto cursor-pointer rounded-sm border border-rule px-2 py-0.5 font-display text-[11px] text-frost-soft uppercase tracking-[0.16em] outline-none hover:border-frost/40 hover:text-frost focus-visible:border-frost"
+                    className="press kit-cell ml-auto cursor-pointer px-2.5 py-1 font-display text-[11px] text-frost-soft uppercase tracking-[0.16em] outline-none hover:text-frost focus-visible:text-frost"
                   >
                     Arrumar
                   </button>
@@ -693,7 +695,7 @@ export function Inventory() {
                   {foot && (
                     <i
                       aria-hidden="true"
-                      className={`pointer-events-none absolute block rounded-[3px] transition-[left,top] duration-75 ${foot.ok ? "bg-frost/14 ring-1 ring-frost/60" : foot.swap ? "bg-amber/12 ring-1 ring-amber/60" : "bg-health/14 ring-1 ring-health/60"}`}
+                      className={`pointer-events-none absolute block rounded-[2px] transition-[left,top] duration-75 ${foot.ok ? "bg-frost/14 ring-1 ring-frost/60" : foot.swap ? "bg-amber/12 ring-1 ring-amber/60" : "bg-health/14 ring-1 ring-health/60"}`}
                       style={{
                         left: foot.x * CELL + 1,
                         top: foot.y * CELL + 1,
@@ -710,7 +712,7 @@ export function Inventory() {
                       <button
                         key={p.item.uid}
                         type="button"
-                        aria-label={`${k.name}, ${w} by ${h}`}
+                        aria-label={`${k.name}, ${w} por ${h}`}
                         onPointerDown={(e) => {
                           if (held) return;
                           const r = e.currentTarget.getBoundingClientRect();
@@ -726,7 +728,7 @@ export function Inventory() {
                         }}
                         onPointerEnter={() => hover(p.item, from, slotFor(p.item))}
                         onPointerLeave={() => hover(null)}
-                        className={`inv-item group absolute cursor-pointer rounded-[4px] border border-frost/10 bg-[radial-gradient(ellipse_at_40%_30%,rgb(233_238_242/0.07),transparent_70%)] outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-frost/[0.05] focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
+                        className={`inv-item group absolute cursor-pointer rounded-[2px] border border-frost/10 bg-[radial-gradient(ellipse_at_40%_30%,rgb(233_238_242/0.07),transparent_70%)] outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-frost/[0.05] focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
                         style={{
                           left: p.x * CELL + 1,
                           top: p.y * CELL + 1,
@@ -754,7 +756,7 @@ export function Inventory() {
               </div>
             ) : (
               <p className="m-0 max-w-64 text-frost-muted text-sm">
-                Wear a pack to carry more than your pockets hold.
+                Vista uma mochila para levar mais do que cabe nos bolsos.
               </p>
             )}
             <Stats kit={kit} kg={kg} max={max} />
@@ -799,7 +801,7 @@ export function Inventory() {
             transform: `translate(${pointer.current.x - (held.gx + 0.5) * CELL}px, ${pointer.current.y - (held.gy + 0.5) * CELL}px)`,
           }}
         >
-          <div className="inv-lift size-full rounded-[4px] border border-frost/50 bg-soot/45 shadow-[0_14px_40px_rgb(0_0_0/0.55)]">
+          <div className="inv-lift kit-cell size-full" data-hot>
             <Picture
               src={pic(s.pictures, held.item)}
               k={kindOf(held.item)}
@@ -933,7 +935,7 @@ function Menu({
       ref={ref}
       role="menu"
       tabIndex={-1}
-      className="inv-menu fixed z-30 flex w-60 flex-col rounded-md border border-rule bg-soot/92 p-1 shadow-[0_12px_40px_rgb(0_0_0/0.6)] backdrop-blur-md"
+      className="inv-menu tip-box fixed z-30 flex w-60 flex-col p-1"
       style={{ left, top }}
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -955,7 +957,7 @@ function Menu({
               a.run();
               onClose();
             }}
-            className="flex cursor-pointer items-baseline gap-3 rounded-sm px-2.5 py-1.5 text-left font-display text-frost text-sm uppercase tracking-[0.1em] outline-none hover:bg-frost/10 focus-visible:bg-frost/10 disabled:cursor-default disabled:text-frost-muted/60 disabled:hover:bg-transparent"
+            className="flex cursor-pointer items-baseline gap-3 rounded-[2px] px-2.5 py-1.5 text-left font-display text-frost text-sm uppercase tracking-[0.1em] outline-none hover:bg-frost/10 focus-visible:bg-frost/10 disabled:cursor-default disabled:text-frost-muted/60 disabled:hover:bg-transparent"
           >
             <span className="flex-1">{a.label}</span>
             {a.off ? (
@@ -1011,41 +1013,34 @@ function Tip({
     <div
       ref={place}
       role="tooltip"
-      className="inv-tip pointer-events-none fixed top-0 left-0 z-30 flex w-[300px] flex-col gap-2.5 rounded-md border border-rule bg-soot/90 p-3 shadow-[0_16px_44px_rgb(0_0_0/0.6)] backdrop-blur-md"
+      className="inv-tip paper pointer-events-none fixed top-0 left-0 z-30 flex w-[300px] rotate-[-0.6deg] flex-col gap-2.5 px-4 pt-3.5 pb-4"
     >
       <div className="flex gap-3">
-        <div className="relative size-[64px] shrink-0 rounded-sm border border-rule bg-frost/[0.03]">
+        <div className="relative size-[64px] shrink-0">
           <Picture src={pic(pictures, item)} k={k} box={[64, 64]} />
         </div>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="m-0 font-display font-semibold text-base text-frost uppercase leading-tight tracking-[0.08em]">
-            {k.name}
-          </p>
-          <p
-            className="m-0 font-display text-frost-soft/70 text-[11px] uppercase tracking-[0.18em]"
-            lang="ru"
-          >
+          <p className="m-0 font-bold text-[15px] uppercase leading-tight tracking-[0.06em]">{k.name}</p>
+          <p className="m-0 font-display text-[11px] text-ink/65 uppercase tracking-[0.18em]" lang="ru">
             {k.ru}
           </p>
-          <p className="m-0 font-display text-[10px] text-frost-muted uppercase tracking-[0.16em]">
+          <p className="m-0 font-display text-[10px] text-ink/55 uppercase tracking-[0.16em]">
             {k.slot ? slotName(k.slot) : "Bolso"} · {k.w}×{k.h}
-            {k.grid ? ` · holds ${k.grid[0]}×${k.grid[1]}` : ""}
+            {k.grid ? ` · cabem ${k.grid[0]}×${k.grid[1]}` : ""}
           </p>
         </div>
       </div>
-      <p className="m-0 text-frost-soft text-[13px] leading-snug text-pretty">{k.about}</p>
-      <dl className="m-0 grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1 border-rule border-t pt-2">
+      <p className="m-0 text-[13px] leading-snug text-pretty">{k.about}</p>
+      <dl className="m-0 grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1 border-ink/25 border-t pt-2">
         {rows.map(([label, v, was, fmt, more]) => {
           const d = was === undefined ? null : v - was;
           const good = d !== null && (more ? d > 0 : d < 0);
           return (
             <div key={label} className="contents">
-              <dt className="font-display text-[11px] text-frost-muted uppercase tracking-[0.14em]">
-                {label}
-              </dt>
-              <dd className="m-0 text-right font-display text-frost text-xs tabular-nums">{fmt(v)}</dd>
+              <dt className="font-display text-[11px] text-ink/60 uppercase tracking-[0.14em]">{label}</dt>
+              <dd className="m-0 text-right font-bold text-xs tabular-nums">{fmt(v)}</dd>
               <dd
-                className={`m-0 min-w-12 text-right font-display text-[11px] tabular-nums ${d === null || Math.abs(d) < 1e-6 ? "text-frost-muted/0" : good ? "text-rad" : "text-health"}`}
+                className={`m-0 min-w-12 text-right font-bold text-[11px] tabular-nums ${d === null || Math.abs(d) < 1e-6 ? "text-ink/0" : good ? "text-ink-green" : "text-stamp"}`}
               >
                 {d === null || Math.abs(d) < 1e-6 ? "·" : `${d > 0 ? "▲" : "▼"} ${fmt(Math.abs(d))}`}
               </dd>
@@ -1054,8 +1049,8 @@ function Tip({
         })}
       </dl>
       {w && (
-        <p className="m-0 font-display text-[10px] text-frost-muted uppercase tracking-[0.14em]">
-          Against the {w.name.toLowerCase()} you wear
+        <p className="m-0 font-display text-[10px] text-ink/55 uppercase tracking-[0.14em]">
+          Comparado ao que você veste: {w.name}
         </p>
       )}
     </div>
@@ -1296,7 +1291,7 @@ function SlotTile(p: {
       type="button"
       data-drop="slot"
       data-slot-tile={p.slot}
-      aria-label={k ? `${slotName(p.slot)}: ${k.name}` : `${slotName(p.slot)}, empty`}
+      aria-label={k ? `${slotName(p.slot)}: ${k.name}` : `${slotName(p.slot)}, vazio`}
       onPointerDown={p.onDown}
       onContextMenu={p.onMenu}
       onPointerEnter={() => p.onHover(true)}
@@ -1304,7 +1299,9 @@ function SlotTile(p: {
       onFocus={() => p.onHover(true)}
       onBlur={() => p.onHover(false)}
       style={{ gridArea: p.area, animationDelay: `${p.i * 24}ms` }}
-      className={`inv-tile inv-slot group relative cursor-pointer overflow-hidden rounded-md border bg-soot/60 outline-none transition-[border-color,box-shadow,background-color,opacity] duration-150 focus-visible:border-frost ${p.hot ? "border-frost/60 bg-frost/[0.05] shadow-[inset_0_0_0_1px_rgb(233_238_242/0.22),0_0_18px_rgb(233_238_242/0.1)]" : p.dim ? "border-rule opacity-35" : "border-rule hover:border-frost/35 hover:bg-frost/[0.04]"}`}
+      data-hot={p.hot || undefined}
+      data-dim={p.dim || undefined}
+      className="inv-tile inv-slot kit-cell group relative cursor-pointer overflow-hidden outline-none"
     >
       <span className="pointer-events-none absolute top-1 left-1.5 z-[1] font-display text-[8px] text-frost-muted/80 uppercase tracking-[0.16em] transition-colors group-hover:text-frost-soft">
         {slotName(p.slot)}
@@ -1324,7 +1321,7 @@ function SlotTile(p: {
         <i
           key={p.flash}
           aria-hidden="true"
-          className="inv-flash pointer-events-none absolute inset-0 rounded-md"
+          className="inv-flash pointer-events-none absolute inset-0 rounded-[2px]"
         />
       )}
     </button>
@@ -1432,7 +1429,7 @@ function Picture({
           style={{ width: w, height: h, transform: `translate(-50%, -50%)${turned ? " rotate(90deg)" : ""}` }}
         />
       ) : (
-        <span className="inv-loading absolute inset-2 rounded-sm" />
+        <span className="inv-loading absolute inset-2 rounded-[2px]" />
       )}
     </span>
   );

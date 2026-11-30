@@ -46,10 +46,11 @@
   --color-food: #c9a46a;
   --color-water: #86b4d4;
   --color-rule: rgb(255 255 255 / 0.1);
-  /* paper, its ink and its stamp */
+  /* paper, its ink and its stamp; what's better marked in green ink */
   --color-paper: #e2dfd4;
   --color-ink: #23262c;
   --color-stamp: #b3262c;
+  --color-ink-green: #3a6431;
 }
 
 /* coss dark tokens (as in Sightline), the only theme: the world is always behind the interface */
@@ -1057,6 +1058,32 @@ body.playing #veil {
 .inv-panel,
 .inv-hint {
   animation: fade 260ms ease-out both;
+}
+/* A slot, what's in the hand, a button: the belt's dark glass (*The belt*), a 2 px corner and no
+   border. Under the pointer or taking what's in the hand, a frost line runs round inside it; what
+   can't take it steps back. A thing's card is a paper tag, its menu the help box. */
+.kit-cell {
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgb(233 238 242 / 0.05), transparent 50%), rgb(11 13 16 / 0.56);
+  box-shadow:
+    inset 0 1px 0 rgb(233 238 242 / 0.07),
+    0 6px 16px rgb(0 0 0 / 0.22);
+  transition:
+    box-shadow 150ms var(--ease-out),
+    opacity 150ms var(--ease-out);
+}
+.kit-cell:is(:hover, :focus-visible) {
+  box-shadow:
+    inset 0 0 0 1px rgb(233 238 242 / 0.35),
+    0 6px 16px rgb(0 0 0 / 0.22);
+}
+.kit-cell[data-hot] {
+  box-shadow:
+    inset 0 0 0 1px rgb(233 238 242 / 0.6),
+    0 0 18px rgb(233 238 242 / 0.1);
+}
+.kit-cell[data-dim] {
+  opacity: 0.35;
 }
 /* The pack's grid is the pack itself (RE4's attaché case, in cloth): its own canvas, a weave across
    it, the cells sewn in as seams, the bag's shadow deep at the top; round it a leather rim with a
