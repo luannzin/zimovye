@@ -401,7 +401,7 @@ async function boot() {
         terrain.update(camera);
         camera.updateMatrixWorld();
         flora.update(camera);
-        grass?.update(camera.position);
+        grass?.update(camera);
         cover.update(camera.position);
         particles.update(camera, canvas.height);
         steam.face(camera);

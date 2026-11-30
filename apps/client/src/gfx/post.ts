@@ -33,6 +33,7 @@ import {
   positionLocal,
   positionPrevious,
   pow,
+  rtt,
   screenCoordinate,
   screenUV,
   select,
@@ -113,13 +114,6 @@ export function makePost(
   fxPass.name = "overlay";
   owned.push(fxPass);
   const fx = fxPass.getTextureNode("output");
-  // the image every later stage reads: upscaled and settled over frames, or the raw pass on Low
-  let col: THREE.TextureNode = raw;
-  if (temporal) {
-    const t = taau(raw, depth, scenePass.getTextureNode("velocity"), camera);
-    owned.push(t);
-    col = t.getTextureNode();
-  }
   const u = mood.u;
   // where the sun is on screen (x, y in uv; z: 1 in front of the camera, 0 behind)
   const sunUV = uniform(new THREE.Vector3());
@@ -131,23 +125,18 @@ export function makePost(
   /** metres from the lens to the body: what's held sharp (main.ts) */
   const focus = uniform(3);
 
-  // the soft image depth of field mixes toward: the settled one blurred at half resolution
-  // (ponytail: one blur crossfaded by depth, so a sharp edge in front bleeds a faint halo into the
-  // soft distance behind it; a gather by circle of confusion if that ever shows)
-  let soft: THREE.TextureNode | null = null;
-  if (v.dof > 0) {
-    const b = gaussianBlur(col, 1, 2.5, { resolutionScale: 0.5 });
-    owned.push(b);
-    soft = b.getTextureNode();
-  }
-
+  // Occlusion and contact shadows shade the scene before the upscaler, so their noise, turned each
+  // frame, settles over the frames as the edges do; laid over the settled image instead, it stayed a
+  // pepper of dark dots on the snow, and blurring it only smeared the dots.
   let aoTex: THREE.TextureNode | null = null;
   if (v.ao > 0) {
     const a = ao(depth, scenePass.getTextureNode("normal"), camera);
     a.resolutionScale = 0.5;
     a.radius.value = v.ao > 2 ? 0.7 : 0.5;
     a.thickness.value = 1.5;
-    a.samples.value = [0, 6, 12, 16][v.ao];
+    // (settled over frames, half the samples a frame do)
+    a.useTemporalFiltering = temporal;
+    a.samples.value = (temporal ? [0, 4, 6, 8] : [0, 6, 12, 16])[v.ao];
     owned.push(a);
     aoTex = a.getTextureNode();
   }
@@ -172,11 +161,51 @@ export function makePost(
     s.quality.value = v.contact > 1 ? 0.6 : 0.4;
     s.resolutionScale = 0.5;
     s.useTemporalFiltering = temporal;
-    // (its march at half resolution leaves a pepper of dark dots the upscaler can't settle: blurred
-    // across depth edges, it's a soft shade under things again)
-    const sb = bilateralBlur(s.getTextureNode());
-    owned.push(s, sb);
-    contact = sb.getTextureNode();
+    owned.push(s);
+    contact = s.getTextureNode();
+    // (without the upscaler nothing settles its march's noise: blurred across depth edges instead)
+    if (!temporal) {
+      const sb = bilateralBlur(contact);
+      owned.push(sb);
+      contact = sb.getTextureNode();
+    }
+  }
+  // the scene with its occlusion, at the scene's own resolution (kept in step with it: `apply`)
+  let lit: THREE.TextureNode = raw;
+  let occlusion: ReturnType<typeof rtt> | null = null;
+  if (aoTex || contact) {
+    const k = Fn(() => {
+      const c = raw.rgb.toVar();
+      // metres to what this pixel shows
+      const z = perspectiveDepthToViewZ(depth.sample(screenUV).r, camNear, camFar).negate();
+      // on what's near only: past a few tens of metres (and on the sky) the screen-space search
+      // reaches across a whole silhouette and shades the air beside it in a hard-edged wedge
+      if (aoTex) c.mulAssign(mix(float(1), aoTex.sample(screenUV).r, smoothstep(80, 35, z).mul(0.8)));
+      // near only: far off, the march is noise at the scale of a pixel
+      if (contact) c.mulAssign(mix(float(1), contact.sample(screenUV).r, smoothstep(12, 5, z).mul(0.4)));
+      return vec4(c, 1);
+    })();
+    occlusion = rtt(k);
+    occlusion.name = "occlusion";
+    owned.push(occlusion);
+    lit = occlusion;
+  }
+  // the image every later stage reads: upscaled and settled over frames, or the lit pass on Low
+  let col: THREE.TextureNode = lit;
+  if (temporal) {
+    const t = taau(lit, depth, scenePass.getTextureNode("velocity"), camera);
+    owned.push(t);
+    col = t.getTextureNode();
+  }
+
+  // the soft image depth of field mixes toward: the settled one blurred at half resolution
+  // (ponytail: one blur crossfaded by depth, so a sharp edge in front bleeds a faint halo into the
+  // soft distance behind it; a gather by circle of confusion if that ever shows)
+  let soft: THREE.TextureNode | null = null;
+  if (v.dof > 0) {
+    const b = gaussianBlur(col, 1, 2.5, { resolutionScale: 0.5 });
+    owned.push(b);
+    soft = b.getTextureNode();
   }
   // (the bloom sees the embers in the air too; scrubbed, as the scene's colour is)
   const fxc = finite(fx);
@@ -191,15 +220,6 @@ export function makePost(
       // sharp to some way past the body, then softening into the distance (never fully: the far
       // ridges still read as ridges)
       c.assign(mix(c, soft.sample(screenUV).rgb, smoothstep(focus.add(14), focus.add(120), z).mul(0.85)));
-    }
-    if (aoTex) {
-      // on what's near only: past a few tens of metres (and on the sky) the screen-space search
-      // reaches across a whole silhouette and shades the air beside it in a hard-edged wedge
-      c.mulAssign(mix(float(1), aoTex.sample(screenUV).r, smoothstep(80, 35, z).mul(0.8)));
-    }
-    if (contact) {
-      // near only: far off, the march is noise at the scale of a pixel
-      c.mulAssign(mix(float(1), contact.sample(screenUV).r, smoothstep(12, 5, z).mul(0.4)));
     }
     if (rays) {
       // forward scattering: the shafts are strongest looking toward the sun
@@ -280,8 +300,10 @@ export function makePost(
     target = 1000 / 60,
     pinned = false;
   const apply = () => {
-    if (temporal) scenePass.setResolutionScale(ratio / out);
-    else renderer.setPixelRatio(dpr * ratio);
+    if (temporal) {
+      scenePass.setResolutionScale(ratio / out);
+      occlusion?.setResolutionScale(ratio / out);
+    } else renderer.setPixelRatio(dpr * ratio);
   };
   /** The resolution scale (share of the display's pixels, 0.33..2) and whether it may drop. */
   function setScale(scale: number, dyn: boolean) {

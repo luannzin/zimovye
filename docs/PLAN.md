@@ -635,3 +635,52 @@ start until the GPU finishes the frame.
 
 So the order: A1 now (it doesn't wait on numbers), then what the bench by part puts first on the
 scene pass, A4's reach and A6's overdraw by its findings.
+
+### The bench by part
+
+The last bench before the work (`N`), same machine and settings, the water hidden throughout. Each
+cell is the GPU time the frame saved with that part hidden, in milliseconds.
+
+| view | fps | GPU ms | terrain | grass | oak near | oak far | oak impostors | pine near | pine far | pine impostors | dead | reed | rock | crag | stone | grave | shroom | buildings | figures |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 61 | 14.36 | 2.27 | 1.94 | 2.14 | 0.26 | 0.11 | 0.29 | 0.12 | 0.08 | 0.06 | 0.07 | 0.17 | 0.20 | 0.07 | 0.03 | 0.06 | 0.83 | n/a |
+| 3 | 58 | 12.85 | 2.45 | 4.38 | 2.76 | 2.72 | 2.74 | 2.75 | 2.76 | 2.79 | 2.75 | 2.74 | 2.76 | 2.97 | 2.72 | 2.72 | 2.78 | 3.38 | 2.19 |
+| 4 | 82 | 10.23 | 1.75 | 2.47 | 0.77 | 0.77 | 0.76 | 0.76 | 0.81 | 0.87 | 0.83 | 0.78 | 0.80 | 0.92 | -0.56 | 0.47 | 0.72 | 2.18 | 0.95 |
+| 5 | 56 | 15.75 | 5.03 | 3.77 | 1.74 | 1.73 | 1.67 | 1.99 | 1.80 | 1.88 | 1.72 | 1.70 | 2.32 | 2.68 | 2.38 | 2.46 | 2.47 | 2.89 | 0.94 |
+| 6 | 47 | 19.12 | 8.87 | 3.92 | 2.30 | 2.16 | 2.15 | 2.94 | 2.25 | 2.39 | 2.32 | 2.27 | 2.25 | 2.61 | 2.25 | 2.34 | 2.33 | 3.37 | 0.53 |
+| 7 | 36 | 18.20 | 4.61 | 5.06 | 5.14 | 4.47 | 4.24 | 4.17 | 4.19 | 4.18 | 4.20 | 4.20 | 4.20 | 4.48 | 4.14 | 4.23 | 4.17 | 4.57 | 4.53 |
+| 8 | 66 | 13.05 | 3.05 | 3.47 | 1.54 | 1.56 | 1.74 | 1.69 | 1.70 | 1.72 | 1.69 | 1.72 | 1.71 | 2.33 | 1.68 | 1.71 | 1.73 | 1.88 | 1.02 |
+| 9 | 67 | 12.55 | 2.47 | 3.50 | 1.64 | 1.66 | 1.61 | 1.71 | 1.62 | 1.64 | 1.62 | 1.58 | 1.66 | 2.50 | 1.62 | 1.67 | 1.64 | 2.38 | 0.58 |
+
+(Viewpoint 2 drew no frames while it was measured, the tab most likely hidden; it's left out.)
+
+How to read it: at most viewpoints every part "saves" about the same 1.5 to 4 ms, graves and
+mushrooms included, which can't be their cost. The frame was slower while its baseline was taken,
+just after the move, than a second later; that common amount is the floor to subtract. Viewpoint 1
+has no floor and reads directly.
+
+- **The ground is the largest part:** 2.3 ms in the open (viewpoint 1), 3 to 7 over the floor in the
+  woods and at the mine's mouth. Its shader fetches about 45 textures a pixel, every one of them
+  even under full snow, where the bare ground, the rock's three projections and the stones don't
+  show.
+- **The grass is second:** about 2 ms. Its vertex shader ran for every clump of a 290 by 290
+  lattice round the camera, behind it too, about 7.5 million vertices a frame (most of the 9 to 11
+  million triangles the bench counts), though most cells stand empty.
+- **The near oaks:** about 2 ms where they stand (viewpoint 1): their leaf cards (A6).
+- **The buildings:** about 1 ms.
+- **Everything far is cheap:** far trees, impostors, rocks, crags and small props each under half a
+  millisecond. So A4's reach, cutting far detail, would buy little; the time is near, in the
+  ground, the grass and the leaves.
+
+What was done with it, without changing what's drawn:
+
+- **The grass covers only what the camera sees** (`gfx/grass.ts`): its lattice a square 1.6 reaches
+  across, half a reach ahead of the camera, instead of 2 reaches round it: 36% fewer clumps.
+- **Occlusion and contact shadows settle under the upscaler** (`gfx/post.ts`): they now shade the
+  scene before the temporal upscaler, so their noise, turned each frame, averages out like the edges
+  do. Laid over the settled image, as before, it stayed the pepper of dark dots on the snow, and the
+  blur over the contact shadows only smeared it. Settled over frames, the occlusion takes half the
+  samples a frame, and the contact shadows drop their blur.
+
+Next on the GPU: the ground's shader paying only for what shows (the bare ground's layers skipped
+under full snow, the trails' fetches only near a print), then A6's leaf cards.

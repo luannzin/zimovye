@@ -95,10 +95,14 @@ export function makeGrass(
   quality: number,
   trails: Trails,
 ) {
-  const side = [0, 128, 220, 290][quality],
-    step = [0, 0.34, 0.27, 0.25][quality];
-  const reach = side * step * 0.5;
+  const step = [0, 0.34, 0.27, 0.25][quality],
+    reach = [0, 128, 220, 290][quality] * step * 0.5;
+  // The lattice covers only what the camera can see: a square 1.6 reaches across, its centre half a
+  // reach ahead, holds the view's wedge out to `reach` (up to a 117 degree wide view) at any heading.
+  // A square round the camera ran the vertex shader for every clump behind it too: 36% more.
+  const side = Math.ceil((reach * 1.6) / step);
   const origin = uniform(new THREE.Vector2());
+  const ahead = new THREE.Vector3();
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
 
   // --- the clump: where it stands, how tall the ground lets it be
@@ -365,10 +369,15 @@ export function makeGrass(
   mesh.receiveShadow = true;
   return {
     mesh,
-    update(p: THREE.Vector3) {
-      // snapped in the lattice's own (turned) frame, so a clump keeps its spot as the camera moves
-      const lx = p.x * TC + p.z * TS,
-        lz = -p.x * TS + p.z * TC;
+    update(camera: THREE.Camera) {
+      // half a reach ahead of the camera (less as it looks down, all of it round the feet), snapped
+      // in the lattice's own (turned) frame, so a clump keeps its spot as the camera moves
+      camera.getWorldDirection(ahead);
+      const p = camera.position,
+        x = p.x + ahead.x * reach * 0.5,
+        z = p.z + ahead.z * reach * 0.5;
+      const lx = x * TC + z * TS,
+        lz = -x * TS + z * TC;
       origin.value.set(Math.round(lx / step) * step, Math.round(lz / step) * step);
     },
   };
