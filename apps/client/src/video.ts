@@ -167,13 +167,16 @@ export const withPreset = (v: Video, p: number): Video => ({
 
 /** Settings saved in this browser, else the preset `first` (a first visit's guess). */
 export function loadVideo(first: number): Video {
-  const base = withPreset({ dynamic: true, fps: 0 } as Video, first);
+  const base = withPreset({ dynamic: false, fps: 0 } as Video, first);
   try {
-    // (saves from before contact shadows went off by default are read without that detail)
     const current = localStorage.getItem(KEY);
-    const saved = JSON.parse(current ?? localStorage.getItem("video") ?? "null");
-    if (saved && typeof saved === "object" && current === null) delete saved.contact;
+    const second = current ?? localStorage.getItem("video.2");
+    const saved = JSON.parse(second ?? localStorage.getItem("video") ?? "null");
     if (saved && typeof saved === "object") {
+      // (saves from before contact shadows went off by default are read without that detail, and
+      // saves from before dynamic resolution went off by default take the new default once)
+      if (second === null) delete saved.contact;
+      if (current === null) delete saved.dynamic;
       const v = { ...base, ...saved } as Video;
       // (saves from before depth of field keep the preset they matched: on, unless that was Low)
       if (!("dof" in saved)) {
@@ -186,7 +189,7 @@ export function loadVideo(first: number): Video {
           v[d.key] = base[d.key];
       if (!(v.scale >= SCALE_MIN && v.scale <= SCALE_MAX)) v.scale = base.scale;
       if (v.fps !== 0 && !(v.fps >= FPS_MIN && v.fps <= FPS_MAX)) v.fps = 0;
-      v.dynamic = v.dynamic !== false;
+      v.dynamic = v.dynamic === true;
       return v;
     }
   } catch {
@@ -195,5 +198,5 @@ export function loadVideo(first: number): Video {
   return base;
 }
 
-const KEY = "video.2";
+const KEY = "video.3";
 export const saveVideo = (v: Video) => localStorage.setItem(KEY, JSON.stringify(v));

@@ -30,6 +30,8 @@ import {
   output,
   pass,
   perspectiveDepthToViewZ,
+  positionLocal,
+  positionPrevious,
   pow,
   screenCoordinate,
   screenUV,
@@ -48,6 +50,24 @@ import type { MoodState } from "./mood";
 import { overlay, sceneDepth } from "./overlay";
 
 type V3 = ReturnType<typeof vec3>;
+
+// The upscaler's motion vectors compare where a vertex is with where it was, and three takes "where
+// it was" from the raw geometry, before a material's positionNode. Nearly everything here places its
+// vertices in its positionNode (every instance of flora, the ground's chunks, grass, stones, the
+// village), so each of their pixels read as flying in from the world's origin every frame, and the
+// upscaler threw away its history there: stair-stepped edges and unsettled noise on the trees, rocks,
+// walls and snow. The last position is taken after the positionNode instead, which leaves only the
+// camera's motion (and three's own skinning, kept): the wind's sway, a few millimetres a frame, is
+// left out.
+const setupPosition = THREE.NodeMaterial.prototype.setupPosition;
+THREE.NodeMaterial.prototype.setupPosition = function (this: THREE.NodeMaterial, builder) {
+  const p = setupPosition.call(this, builder);
+  // (needsPreviousData: the pass writes motion vectors; three's typings leave it out)
+  const moving = (builder as typeof builder & { needsPreviousData(): boolean }).needsPreviousData();
+  if (moving && this.positionNode !== null && !(builder.object as THREE.SkinnedMesh).isSkinnedMesh)
+    positionPrevious.assign(positionLocal);
+  return p;
+};
 
 /** `c` where it's a real colour (no NaN, nothing past half-float range), black where it isn't. */
 const finite = (c: THREE.Node<"vec4">) => {
@@ -97,9 +117,6 @@ export function makePost(
   let col: THREE.TextureNode = raw;
   if (temporal) {
     const t = taau(raw, depth, scenePass.getTextureNode("velocity"), camera);
-    // grass and leaves move in the vertex shader, which the velocity can't see: trust the
-    // current frame a little more than the default so they don't smear
-    t.currentFrameWeight = 0.06;
     owned.push(t);
     col = t.getTextureNode();
   }

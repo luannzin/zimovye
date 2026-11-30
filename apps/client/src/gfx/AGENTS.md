@@ -28,6 +28,10 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 - **Each system reads its own video level where it's made** (`video.ts`).
 - **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame
   budget*).
+- **Motion vectors see the positionNode.** `post.ts` makes three take a vertex's last position after
+  the material's positionNode, so anything placed there (instances laid out in TSL) reprojects
+  right under the upscaler. What moves far in the vertex shader from frame to frame needs its own
+  last position.
 - **Every pass has a name** that reads in the `H` overlay and the bench (`profile.ts` `label`): a
   `pass()` gets `.name`, a scene of its own `.name`, a render target its depth texture's name, a
   compute dispatch `.name`.

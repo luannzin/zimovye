@@ -210,7 +210,7 @@ async function boot() {
       ? Promise.resolve()
       : new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r)));
 
-  // the display's refresh, measured while the workers build: dynamic resolution holds this rate
+  // the display's refresh, measured while the workers build: dynamic resolution never aims past it
   const intervals: number[] = [];
   let probeLast = 0;
   const probe = (t: number) => {
@@ -424,8 +424,9 @@ async function boot() {
       },
     };
   }
-  /** The frame time dynamic resolution holds: the display's refresh, or the cap when it's slower. */
-  const budget = (fps: number) => Math.max(1000 / 240, refresh, fps ? 1000 / fps : 0);
+  /** The frame time dynamic resolution holds: the cap, else 60 fps, never faster than the display.
+   * (Chasing a 165 Hz display's own rate held the scale at its floor: docs/PLAN.md, A1.) */
+  const budget = (fps: number) => Math.max(refresh, 1000 / (fps || 60));
   const lens = (v: Video) => {
     const p = makePost(renderer, scene, camera, mood, v, detail);
     p.target = budget(v.fps);

@@ -109,7 +109,7 @@ let state: UIState = {
   stage: "Acordando…",
   progress: 0,
   // (the game sets the saved settings before anything shows them)
-  video: withPreset({ dynamic: true, fps: 0 } as Video, 2),
+  video: withPreset({ dynamic: false, fps: 0 } as Video, 2),
   videoBusy: false,
   detecting: false,
   detect: null,

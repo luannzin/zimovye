@@ -421,9 +421,15 @@ looks.
   to add: the slowest 1% of frames beside the average, since even frames matter more than fast ones.
 - **A1. A sharp image.**
   - Dynamic resolution off by default (a play-test preference); saves from before take the new
-    default once. When on, it aims for 60 fps or the cap, never the display's own rate.
-  - Real motion vectors for what moves in the vertex shader (grass, leaves, boughs, cloth): each
-    computes its previous position too, so the upscaler stops tearing their edges.
+    default once. When on, it aims for 60 fps or the cap, never the display's own rate. Done.
+  - Real motion vectors. Found while building this: three takes a vertex's last position from the
+    raw geometry, before the material's positionNode, and nearly everything here is placed in its
+    positionNode (flora, the ground's chunks, grass, stones, the village). Their pixels read as
+    flying in from the world's origin every frame, so the upscaler kept no history on them: the
+    stair-stepped edges and the unsettled noise. Fixed once for every material (`gfx/post.ts`): the
+    last position is taken after the positionNode, which leaves the camera's motion. Done. The wind's
+    sway (a few millimetres a frame) is left out; leaves get their own last position only if they
+    still smear.
   - The temporal resolve: a tighter colour clamp and better handling where hidden surfaces come into
     view.
   - The pepper on the snow found and removed at its source. First suspect: specular aliasing,
