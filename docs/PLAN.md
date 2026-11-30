@@ -315,6 +315,86 @@ What the code shows as likely costs, before measuring:
 - **A sharp image first.** The best materials read as mush when the image is rebuilt from a quarter of
   the pixels; resolution and a clean temporal resolve come before any new effect.
 
+### What the craft says, in numbers
+
+Gathered December 2026 from published talks, papers, engine documentation and three's own source,
+for the steps below. Figures from secondary sources are marked; the rest come from the source named.
+
+**The frame and its feel**
+
+- **Even frames beat fast ones.** At the same average rate, a steady rate reads smoother than a
+  varying one (CHI 2023); NVIDIA found 12 ms swings between frames spoil smoothness while 4 ms barely
+  register (2024). So the bench records the slowest frames too, not only the average, and the known
+  hitches go first: the shadow map redrawn whole every 3 m, materials recompiled when the number of
+  lights changes, and shaders compiled the first time something is seen (compiled during the load
+  instead, with three's `compileAsync`). Shapes A0, A2, A3.
+- **The CPU's cost a draw is three's, not ours to tune away.** three r187 updates every object's
+  uniforms and bindings in full every frame while the scene writes motion vectors for the upscaler
+  (`NodeMaterialObserver.needsRefresh`: a velocity output forces it), so `Object3D.static` and render
+  bundles (`BundleGroup`) save nothing here. The per-object uniform buffers are three's open,
+  high-priority issue #30560. What lowers the CPU's time is fewer render items: meshes that never
+  move and share a material merged into one, repeats drawn as instances. At about 40 microseconds an
+  item (*The second bench*), every 25 fewer is a millisecond. Shapes A4.
+
+**A sharp, quiet image**
+
+- **Motion vectors for what the vertex shader moves.** Without them the upscaler blurs or tears
+  grass, leaves and cloth in the wind; engines fix it by having each such vertex compute its last
+  frame's position too (Unreal's "accurate velocities from vertex deformation"). Alpha-tested leaves
+  leave the history clipping little to work with, so the clip window stays small (Salvi, GDC 2016).
+  three's TAAU already clips in a box and rejects history where the depth jumps. Shapes A1.
+- **The pepper is likely specular aliasing.** Fine normal detail under a sharp highlight flickers
+  in single bright or dark pixels once it is smaller than a pixel, worst on snow, sand and ice
+  (Chermain 2021). The standard fix widens the roughness by how fast the normal turns across the
+  pixel, a few instructions in the shader (Kaplanyan 2016; Tokuyoshi and Kaplanyan 2019). Shapes A1.
+
+**Light and the lens**
+
+- **The tone curve.** The lens uses Narkowicz's ACES fit, which turns bright colours toward yellow
+  and cyan (a fire goes yellow, a sky goes cyan) as they brighten. AgX keeps the hue and lifts the
+  shadows a little; it is less saturated by design, so a scene graded for ACES needs its exposure and
+  contrast tuned again after the swap (three's maintainers). Calibrate against known values: middle
+  grey reflects 18%, fresh snow 80 to 90%, so lit snow sits about 2.3 stops over grey and the curve's
+  shoulder has to hold detail there. Shapes B6.
+- **Eye adaptation.** Unreal's defaults: brightening at 3 stops a second, darkening at 1 (the eye
+  recovers from a bright door slower than it adjusts to one), the average taken over a histogram with
+  the darkest and brightest tenth of the pixels left out. Shapes B6.
+- **Bloom without a threshold.** Call of Duty: Advanced Warfare's bloom, which RDR2 uses: the whole
+  frame blurred down 7 levels (a 13-tap filter down, a 3x3 tent up) and mixed in at a few percent,
+  so every bright thing glows in proportion and nothing pops at a threshold. The lens's bloom has a
+  threshold and 5 levels. Shapes A5 (cost) and B6 (look).
+- **Shadows the way RDR2 casts them:** four cascades of 1024 px on its medium setting (an atlas of
+  1024 by 4096), against our one 4096 px map over 240 m. Bend's screen-space shadows (Days Gone) were
+  used mostly to add detail at a distance, where the shadow map's texels are coarsest; the lens's
+  contact shadows today work only within 12 m. Shapes A3.
+- **The air.** Unreal's volumetric fog costs about 1 ms on a PS4 and about 3 ms on a GTX 970 at
+  eight times the cells; its grid is a cell per 16 px of the screen with 64 slices in depth (about
+  160 by 90 by 64 at 1440p). RDR2 fills the near distance with froxels and marches only rays far
+  off. Aerial perspective: the far land paler, bluer and with less detail, in flats one behind
+  another (dark and detailed near, middle tones between, light far). Shapes B2.
+
+**Snow and plants**
+
+- **Glints.** Wang and Bowles's sparkle (2016, shipped in a console game): a jittered 3D grid of
+  seed points intersected with the surface, filtered so it sparkles without shimmering. Shapes B1.
+- **Tracks.** RDR2 keeps a 2048 px displacement map of every footprint and wheel rut and reads it
+  with parallax occlusion on the terrain; ours (`gfx/trails.ts`) presses the snow layer's vertices.
+- **Leaf cards.** Cut to the shape of their leaves, cards cost a lot less than square ones at the same
+  triangle count (an Unreal overdraw test); the extra vertices stop paying off far away, so cut cards
+  belong to the near detail. Trees fade out inside the alpha test (a dither), never by blending,
+  which would push them into the slow see-through path. Shapes A6.
+- **Grass and wind.** Ghost of Tsushima draws about 83,000 blades in about 2.5 ms on a PS4
+  (secondary source), widens the blades seen edge-on, and drives grass, bushes and trees from one gust
+  noise so they move together; far off the grass gives way to a painted texture. Shapes B5.
+
+Sources: Bauer, *Creating the Atmospheric World of Red Dead Redemption 2* (SIGGRAPH 2019 Advances);
+imgeself's RDR2 frame study (2020); Salvi, *An Excursion in Temporal Supersampling* (GDC 2016);
+Kaplanyan et al., *Filtering Distributions of Normals* (2016); Tokuyoshi and Kaplanyan (JCGT 2021);
+Chermain et al., *Real-Time Geometric Glint Anti-Aliasing* (2021); Wang and Bowles, *A Robust and
+Flexible Real-Time Sparkle Effect* (2016); Unreal Engine's documentation for auto exposure and
+volumetric fog; Bend Studio, *Inside Bend Screen Space Shadows*; three.js issue #30560 and its forum;
+Wohllaib, *Procedural Grass in Ghost of Tsushima* (GDC 2021).
+
 ### Targets
 
 | Machine | Preset | Goal | Budget for one frame |
@@ -337,7 +417,8 @@ looks.
   only while measuring), the CPU time of the update and of submitting the frame, the draw calls and
   the triangles. `__game.bench(scale)` visits the nine viewpoints at a pinned render scale, lets
   each settle 3 s, measures 3 s, and logs one Markdown table: frame rate and milliseconds per pass
-  at each. The user runs it on both machines; the steps below are re-ranked by what it finds.
+  at each. The user runs it on both machines; the steps below are re-ranked by what it finds. Still
+  to add: the slowest 1% of frames beside the average, since even frames matter more than fast ones.
 - **A1. A sharp image.**
   - Dynamic resolution off by default (a play-test preference); saves from before take the new
     default once. When on, it aims for 60 fps or the cap, never the display's own rate.
@@ -345,7 +426,8 @@ looks.
     computes its previous position too, so the upscaler stops tearing their edges.
   - The temporal resolve: a tighter colour clamp and better handling where hidden surfaces come into
     view.
-  - The pepper on the snow found and removed at its source.
+  - The pepper on the snow found and removed at its source. First suspect: specular aliasing,
+    answered by widening the snow's and the ice's roughness where the normal turns within a pixel.
 - **A2. A pool of lights.** A fixed number of real point lights (4 on Ultra, 2 on Medium) given each
   frame to the nearest lit lanterns and the fire; the rest drawn as a glow and a bloom sprite. Their
   number never changes, so nothing recompiles. If later work needs many more (window light, step 4 of
@@ -359,7 +441,9 @@ looks.
     far end: in a white-out the far forest goes to impostors, then to nothing; on a clear day the
     full reach stays.
   - Props in a spatial grid; the lists rebuilt only when the camera moves or turns past a
-    threshold; only the part of each instance buffer in use uploaded.
+    threshold; only the part of each instance buffer in use uploaded (done).
+  - Fewer render items: meshes that never move and share a material merged into one, repeats
+    drawn as instances, since three refreshes every item in full each frame under the upscaler.
 - **A5. The lens.**
   - Ambient occlusion and sun shafts with fewer samples a frame and temporal noise, so the upscaler
     averages them over frames; the shafts at a quarter resolution.
@@ -400,8 +484,9 @@ lens, which A5 answers.
   AAA pass*).
 - **B5. Trees.** Heavier clumps of snow on the spruces' boughs; a better middle distance between the
   near meshes and the impostors.
-- **B6. The lens.** Eye adaptation; a better tone curve (AgX, or ACES tuned); a subtle film grain
-  (with step 8 of *The AAA pass*).
+- **B6. The lens.** Eye adaptation; a better tone curve (AgX, or ACES tuned), calibrated so grey
+  card and lit snow land where they should; bloom without a threshold; a subtle film grain (with
+  step 8 of *The AAA pass*).
 - **B7. The figures.** Step 7 of *The AAA pass*: normal and occlusion maps baked in Cycles, real
   mittens and hands, wet clothes darker.
 
