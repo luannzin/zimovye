@@ -301,12 +301,8 @@ def frame_lines(w, h, t, x=0.0, y=0.0, z=0.0):
     """A rectangle drawn as four strokes `t` wide."""
     bm = bmesh.new()
     for bw, bh, bx, by in ((w, t, 0, (h - t) / 2), (w, t, 0, -(h - t) / 2), (t, h, (w - t) / 2, 0), (t, h, -(w - t) / 2, 0)):
-        part = rect(bw, bh, x + bx, y + by, z)
-        me = bpy.data.meshes.new("tmp")
-        part.to_mesh(me)
-        part.free()
-        bm.from_mesh(me)
-        bpy.data.meshes.remove(me)
+        x0, y0 = x + bx - bw / 2, y + by - bh / 2
+        bm.faces.new([bm.verts.new(p) for p in ((x0, y0, z), (x0 + bw, y0, z), (x0 + bw, y0 + bh, z), (x0, y0 + bh, z))])
     return bm
 
 

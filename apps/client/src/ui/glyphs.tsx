@@ -177,26 +177,3 @@ export function Plate({ k, hold }: { k: string; hold?: number }) {
     </kbd>
   );
 }
-
-/** The glyphs by group, for the board. */
-export const GROUPS = {
-  things: [
-    "hand_lantern",
-    "item_matches",
-    "item_bread",
-    "item_tin",
-    "item_pickles",
-    "item_potato",
-    "item_bandage",
-    "item_antibiotics",
-    "item_compass",
-    "rubles",
-    "cartridges",
-    "letter",
-    "photo",
-    "hand",
-    "pack",
-  ],
-  places: ["fire", "house", "well", "mine", "ruin", "goal", "marker"],
-  meters: ["health", "stamina", "warmth", "freezing", "rad", "food", "water"],
-};

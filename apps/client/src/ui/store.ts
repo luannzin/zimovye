@@ -65,7 +65,7 @@ export type UIState = {
   /** a thing lying about in reach: its kind (where it is on the screen: `live.tip`) */
   tip: string | null;
   /** a conversation: with whom (a villager's id and name), what can be asked, which is chosen */
-  talk: { who: string; name: string; options: string[]; sel: number } | null;
+  talk: { who: string; name: string; options: string[]; asked: boolean[]; sel: number } | null;
   /** a place being searched: what it's called and what's still in it */
   box: { title: string; ru: string; items: { kind: string; tone: number }[] } | null;
   /** someone speaking: who (and whose voice: a villager's id, for the colour), the line (a counter so the same line can be said twice) */
@@ -220,6 +220,9 @@ export const ui = {
     marker: { u: 0.5, v: 0.5, on: false },
     /** the thing in reach's tooltip, on the screen (px), and whether it shows */
     tip: { x: 0, y: 0, on: false },
+    /** the one talked to, on the screen (px): beside their right shoulder, and beside their left
+     * (`lx`, for when the right has no room) */
+    talk: { x: 0, y: 0, lx: 0, on: false },
     /** in the inventory: where on the screen (px) each slot dresses the body */
     anchors: Object.fromEntries(SLOTS.map(({ slot }) => [slot, [0, 0]])) as Record<Slot, [number, number]>,
   },

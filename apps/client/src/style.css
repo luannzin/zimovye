@@ -45,10 +45,8 @@
   --color-rad: #b7e34a;
   --color-food: #c9a46a;
   --color-water: #86b4d4;
-  --color-glass: rgb(12 15 18 / 0.46);
   --color-rule: rgb(255 255 255 / 0.1);
-  /* a leader line over the world; paper, its ink and its stamp */
-  --color-rime: rgb(233 238 242 / 0.55);
+  /* paper, its ink and its stamp */
   --color-paper: #e2dfd4;
   --color-ink: #23262c;
   --color-stamp: #b3262c;

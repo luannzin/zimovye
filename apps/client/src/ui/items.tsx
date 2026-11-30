@@ -4,7 +4,7 @@
 import { Glyph } from "./glyphs";
 
 /** Every kind with a rendered picture (the script's ITEMS). */
-export const DRAWN = [
+const HAS = new Set([
   "hand_lantern",
   "item_matches",
   "item_bread",
@@ -19,21 +19,7 @@ export const DRAWN = [
   "letter",
   "photo",
   "hand",
-];
-const HAS = new Set(DRAWN);
-
-/** The colour a thing is lit with from below where it's chosen (GTA VI's wheel), by kind. */
-export const TINT: Record<string, string> = {
-  hand_lantern: "#ffb347",
-  item_matches: "#ff7a2f",
-  item_bread: "#c9a46a",
-  item_tin: "#c9a46a",
-  item_pickles: "#c9a46a",
-  item_potato: "#c9a46a",
-  item_bandage: "#e8506b",
-  item_antibiotics: "#e8506b",
-  rubles: "#8fd18a",
-};
+]);
 
 /** A thing's rendered picture, if it has one. */
 export const itemSrc = (kind: string) =>

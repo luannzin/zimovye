@@ -111,29 +111,70 @@ export function Actions() {
   );
 }
 
-/** A conversation: what can be asked, one column for the bullets and the chosen one's key. */
+/**
+ * A conversation, beside the one talked to: out past their right shoulder (their left when the right
+ * has no room), gliding after them as the camera moves (placed each frame from `live.talk`). Their
+ * name, then the questions in one column with the bullets and the chosen one's key; a question
+ * already asked is dimmed with a tick, and can be asked again.
+ */
 export function Talk() {
   const { talk } = useUI();
+  const el = useRef<HTMLElement>(null);
+  const at = useRef({ x: 0, y: 0, t: 0, right: true });
+  useFrame(() => {
+    const e = el.current,
+      t = ui.live.talk;
+    if (!e) return;
+    if (!t.on) {
+      e.style.opacity = "0";
+      return;
+    }
+    const p = at.current,
+      now = performance.now(),
+      w = e.offsetWidth;
+    // the right shoulder while there's room, with some give so it doesn't flicker at the edge
+    p.right = t.x + w + (p.right ? 24 : 72) < innerWidth;
+    const tx = p.right ? t.x : t.lx - w,
+      ty = t.y - e.offsetHeight * 0.3;
+    // a spring: snapped on the first frame, then easing after the shoulder
+    const k = p.t ? 1 - Math.exp(-((now - p.t) / 1000) * 12) : 1;
+    p.x += (tx - p.x) * k;
+    p.y += (ty - p.y) * k;
+    p.t = now;
+    e.style.transform = `translate(${p.x}px, ${p.y}px)`;
+    e.style.opacity = "1";
+  });
   if (!talk) return null;
   return (
     <section
+      ref={el}
       aria-label={`Conversando com ${talk.name}`}
-      className={`hud-talk absolute top-[44%] left-[max(24px,22%)] max-w-[min(520px,70vw)] font-display uppercase ${shadow}`}
+      className={`hud-talk absolute top-0 left-0 flex max-w-[360px] flex-col gap-2 font-display uppercase transition-opacity duration-150 ${shadow}`}
+      style={{ opacity: 0 }}
     >
-      <ol className="m-0 grid list-none grid-cols-[26px_1fr] items-center gap-x-2.5 gap-y-3 p-0 text-[16px] tracking-[0.05em]">
+      <span className="font-semibold text-[13px] tracking-[0.14em]" style={{ color: VOICES[talk.who] }}>
+        {talk.name}
+      </span>
+      <ol className="m-0 grid list-none grid-cols-[26px_1fr] items-center gap-x-2.5 gap-y-2.5 p-0 text-[16px] tracking-[0.05em]">
         {talk.options.map((o, i) => {
-          const on = i === talk.sel;
+          const on = i === talk.sel,
+            done = talk.asked[i];
           return (
             <li key={o} aria-current={on} className="contents">
               {on ? (
                 <Plate k="E" />
+              ) : done ? (
+                <svg viewBox="0 0 12 12" className="mx-auto size-3 text-frost/45" aria-hidden="true">
+                  <path d="M2 6.5 5 9.5 10.5 3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
               ) : (
                 <i className="mx-auto block size-[7px] rotate-45 border border-frost/70" />
               )}
               <span
-                className={`transition-[color,translate] duration-150 ease-out ${on ? "translate-x-1 font-semibold text-frost" : "text-frost-soft"}`}
+                className={`transition-[color,translate] duration-150 ease-out ${on ? "translate-x-1 font-semibold text-frost" : done ? "text-frost/45" : "text-frost-soft"}`}
               >
                 {o}
+                {done && <span className="sr-only"> (já perguntado)</span>}
               </span>
             </li>
           );

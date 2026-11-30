@@ -12,7 +12,6 @@ colors:
   stamina: "#dfe9ee"
   warmth: "#ff9a3c"
   rad: "#b7e34a"
-  glass: "rgba(12, 15, 18, 0.46)"
   rule: "rgba(255, 255, 255, 0.10)"
   paper: "#e2dfd4"
   ink: "#23262c"
@@ -189,7 +188,7 @@ still to come is in docs/PLAN.md, *The interface pass*.
 | Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Carta`, with its picture | Comes in out of a blur, holds 4 s, goes back into it |
 | Bottom right | What the keys do now (GTA VI's): each action and its key (a line runs round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
 | Over a thing to pick up | Its key, its picture and its name | In reach of it |
-| Left, a little below the top third | A conversation's options in one column with the bullets, the chosen one on its `E` key (the wheel or the arrows move it) | While talking |
+| Beside the one talked to, past their right shoulder (their left when there's no room) | Their name in their colour, then what can be asked in one column with the bullets, the chosen one on its `E` key (the wheel or the arrows move it); a question already asked is dimmed with a tick, and comes back new when Ilya's fate changes; it follows them on a spring as the camera moves | While talking; walking out of earshot ends it, and the line being said with it |
 | Left, 40% down | A tip on GTA VI's help box, once ever each: how to do what's at hand, the keys drawn as keys | The first time something can be done |
 | Bottom middle | The place being searched (its things with their pictures, on the help box), and the line being said: the speaker's name in their colour (Nina amber, Pyotr teal, Vera lilac), the words in bold white; what you see, not hear, in italic | While searching; while someone speaks |
 | Bottom left | Radar: a plain rectangle of dark glass, the district turning with you, north on the edge; home (the fire, ember), where you're headed (a triangle, amber) and your marker (a flag) as rhombus signs held to the edge, the party as their initials on tags of their colour, the things lying about near you as their glyphs; the distance to where you're headed at the top | Always while playing |

@@ -1239,7 +1239,8 @@ async function boot() {
   }
   // the HUD's edges: what's in hand, the tooltip over a thing in reach, what's still lying about,
   // the tips the first time night and the cold come
-  const tipAt = new THREE.Vector3();
+  const tipAt = new THREE.Vector3(),
+    shoulder = new THREE.Vector3();
   let handKey = "",
     lyingT = 0;
   function edges(dt: number) {
@@ -1257,6 +1258,24 @@ async function boot() {
       tip.x = (tipAt.x * 0.5 + 0.5) * innerWidth;
       tip.y = (0.5 - tipAt.y * 0.5) * innerHeight;
     } else tip.on = false;
+    // the one talked to: their chest, a little out past either shoulder as the camera sees them
+    const who = interact.talking,
+      talk = ui.live.talk;
+    if (who) {
+      shoulder.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(0.42);
+      tipAt
+        .set(who.x, who.y + 1.3, who.z)
+        .add(shoulder)
+        .project(camera);
+      talk.on = tipAt.z < 1;
+      talk.x = (tipAt.x * 0.5 + 0.5) * innerWidth;
+      talk.y = (0.5 - tipAt.y * 0.5) * innerHeight;
+      tipAt
+        .set(who.x, who.y + 1.3, who.z)
+        .sub(shoulder)
+        .project(camera);
+      talk.lx = (tipAt.x * 0.5 + 0.5) * innerWidth;
+    } else talk.on = false;
     lyingT -= dt;
     if (lyingT <= 0) {
       lyingT = 0.5;

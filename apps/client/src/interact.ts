@@ -198,6 +198,21 @@ export function makeInteract(
   let talk: { spot: Extract<Spot, { t: "talk" }>; options: Topic[]; sel: number } | null = null;
   /** the things asked for that are papers, to know which one came (the reply says only its kind) */
   const asked: number[] = [];
+  /**
+   * What's been asked in this world, kept in this browser: who, the question, and how Ilya was then
+   * (his fever breaking, or his death, makes every question new again; the answers themselves can't
+   * be the mark, as asking Nina changes hers).
+   */
+  const heardKey = () => `asked:${session.slot?.id ?? ""}`;
+  const heardOf = (who: string, o: Topic) => `${who}|${o.label}|${session.state.ilya}`;
+  function heard(): Set<string> {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(heardKey()) ?? "[]");
+      return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  }
   const timers: number[] = [];
   let shown = "",
     said = "";
@@ -247,8 +262,10 @@ export function makeInteract(
   }
   function close() {
     if (talk) {
+      // leaving the conversation cuts it short: the line being said stops too
       talk = null;
-      ui.set({ talk: null });
+      for (const t of timers.splice(0)) clearTimeout(t);
+      ui.set({ talk: null, line: null });
     }
     if (!open) return;
     open = null;
@@ -285,9 +302,16 @@ export function makeInteract(
   /** The conversation, as the HUD shows it. */
   function showTalk() {
     if (!talk) return;
-    const v = VILLAGERS[talk.spot.who];
+    const { who } = talk.spot;
+    const known = heard();
     ui.set({
-      talk: { who: talk.spot.who, name: v.name, options: talk.options.map((o) => o.label), sel: talk.sel },
+      talk: {
+        who,
+        name: VILLAGERS[who].name,
+        options: talk.options.map((o) => o.label),
+        asked: talk.options.map((o) => known.has(heardOf(who, o))),
+        sel: talk.sel,
+      },
     });
   }
   /** Asks the chosen thing (or says goodbye). */
@@ -301,6 +325,11 @@ export function makeInteract(
     }
     const v = VILLAGERS[spot.who];
     speak(v.name, v.ru, o.lines, spot.who);
+    const known = heard();
+    known.add(heardOf(spot.who, o));
+    try {
+      localStorage.setItem(heardKey(), JSON.stringify([...known]));
+    } catch {}
     // the first time Nina tells someone about Ilya, she has asked them (sim.ts `act`)
     session.ask({ t: "talk", who: spot.who });
     talk.options = topics(session.state, spot.who, pid);
@@ -395,6 +424,10 @@ export function makeInteract(
     standing,
     /** Nina's house, where Ilya lies */
     ilya: spots.find((s) => s.t === "ilya") ?? { x: fx, z: fz },
+    /** who's being talked to, for the options beside them (main.ts puts them on the screen) */
+    get talking() {
+      return talk?.spot ?? null;
+    },
     /** the thing lying about in reach, for its tooltip (main.ts puts it on the screen) */
     get tip() {
       return target?.t === "loot" && !gone(target) ? target : null;
@@ -446,9 +479,9 @@ export function makeInteract(
       if (best !== target) holding = false;
       target = best;
       if (target) ui.hint(`near:${target.t}`, HINTS[target.t]);
-      // walked away from the place open or the one talked to: it closes
-      const away = open ?? talk?.spot;
-      if (away && Math.hypot(away.x - x, away.z - z) > away.r + 1.5) close();
+      // walked away from the place open, or out of earshot of the one talked to: it closes
+      if (open && Math.hypot(open.x - x, open.z - z) > open.r + 1.5) close();
+      if (talk && Math.hypot(talk.spot.x - x, talk.spot.z - z) > talk.spot.r + 0.6) close();
       if (holding && target?.t === "box") {
         held += dt / SEARCH;
         if (held >= 1) {

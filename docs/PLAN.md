@@ -89,15 +89,11 @@ The HUD, the kit and the map, brought from borrowed to our own (November 2026).
 
 ### Where it stands
 
-Built (commit `3fc2c1e`, described in DESIGN.md, *HUD* and *Kit*): GTA VI's layout and behaviours.
-That includes the actions on the right, the tooltip over loot, the hand and the roubles top right,
-the pickups feed, the first-time tips, conversation options, the subtitles in each villager's colour,
-status bars with a danger notch, and a radar with pins. The rest:
-
-- the item wheel on `R`;
-- the map screen with tabs and a tilting map;
-- the kit laid out like RE4's case, with the pack drawn as its cloth;
-- 51 to 54 pickups a world (`packages/world/src/loot.ts`).
+Steps 1 to 4 of *The order of work* below are done and on main: the fixes, the look on the HUD
+(DESIGN.md, *HUD*), the game in Portuguese, and the conversation. Next is step 5, the belt, which
+replaces the item wheel; then the tooltip over loot, the loot's fall and bounce, the map in relief,
+and the kit. Play-test findings 1 to 3, 5, 7, 9 and 10 below are answered; 4, 6 and 8 wait on steps
+5, 8 and 6.
 
 ### What the play test found
 
@@ -147,7 +143,8 @@ VI's, with our own drawing in it:
 - **Colours are only the palette's:** frost for most; ember for fire, the Column and danger; each
   meter's own on the meters.
 
-Agreed on the board (`bun run dev`, then `/board.html`) and built: DESIGN.md, *HUD*, says what is.
+Agreed on a board of the pieces over a game frame (removed once built; it's in git at `7339c67`)
+and built: DESIGN.md, *HUD*, says what is.
 
 The game speaks Brazilian Portuguese (PRODUCT.md), with the Russian under names as now, so every
 face used must carry Portuguese accents and Cyrillic.
@@ -178,13 +175,18 @@ face used must carry Portuguese accents and Cyrillic.
    The Russian stays under names, on signs and on paper; one language, written in place. Sentences
    that name a thing put the name first or after a colon, so no article has to agree with it.
    README quotes the Portuguese labels; code, comments and docs stay in English.
-4. **The conversation:**
-   - the options stand close beside the speaker, on their right (on their left only when the right
-     has no room), placed each frame from their chest and gliding on a spring as the camera moves;
-   - the bullets and the `E` plate share one column;
-   - the chosen line slides out a little;
-   - a question already asked is dimmed with a small tick, still askable;
-   - what was asked is kept per world (with the papers, in this browser).
+4. **The conversation.** Done (`ui/hud.tsx` `Talk`, `interact.ts`, `main.ts` `edges`):
+   - the options stand just out past the speaker's right shoulder (their left when the right has no
+     room, with some give so it doesn't flicker), placed each frame from their chest
+     (`ui.live.talk`) and following on a spring as the camera moves; their name above in their
+     colour;
+   - the bullets, the ticks and the `E` key share one column; the chosen line slides out a little;
+   - a question already asked is dimmed with a tick, still askable; what was asked is kept per
+     world in this browser (`asked:<world>`), keyed by who, the question and Ilya's state, so his
+     fever breaking or his death makes every question new again (the answers can't be the key:
+     asking Nina changes hers);
+   - walking out of earshot (the spot's reach plus 0.6 m) closes it, and the line being said stops
+     with it; so does `Q`.
 5. **The hotbar, the belt** (it replaces the wheel; Escape from Tarkov's rule that only what's on
    the body can be bound, Misery's F1 to F4 strip, Kingdom Come II's lantern on the belt):
    - **What's on it:** what you can reach without taking the pack off. Key `1` is a hook on the
@@ -237,7 +239,8 @@ face used must carry Portuguese accents and Cyrillic.
    - this reuses `gfx/survey.ts`'s terrain material, so the loading screen and the map are the same
      land.
 9. **The kit in the new look:**
-   - the stamped key plates, our glyphs and the things' pictures throughout;
+   - the keycaps, our glyphs and the things' pictures throughout (already in, with step 2);
+   - the panels, slots and menus lose their rounded cards, after DESIGN.md, *HUD*;
    - each card is a paper tag;
    - the pack stays cloth.
 
