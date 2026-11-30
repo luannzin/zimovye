@@ -558,14 +558,14 @@ body.playing #veil {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .belt-cell {
   position: relative;
   display: grid;
   place-items: center;
-  width: 80px;
-  height: 74px;
+  width: 64px;
+  height: 58px;
   isolation: isolate;
   border-radius: 2px;
   background: linear-gradient(180deg, rgb(233 238 242 / 0.06), transparent 50%), rgb(11 13 16 / 0.56);
@@ -578,7 +578,7 @@ body.playing #veil {
     box-shadow 240ms var(--ease-out);
 }
 .belt-cell[data-on] {
-  translate: 0 -7px;
+  translate: 0 -5px;
   box-shadow:
     inset 0 1px 0 rgb(233 238 242 / 0.3),
     0 14px 28px rgb(0 0 0 / 0.42);
@@ -590,7 +590,7 @@ body.playing #veil {
 .belt-cell::before {
   content: "";
   position: absolute;
-  inset: 0 0 18px;
+  inset: 0 0 15px;
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(
@@ -609,9 +609,9 @@ body.playing #veil {
   inset: auto 0 0;
   display: grid;
   place-items: center;
-  height: 18px;
+  height: 15px;
   background: rgb(0 0 0 / 0.38);
-  font: 600 12px / 1 var(--font-display);
+  font: 600 11px / 1 var(--font-display);
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
   color: var(--color-frost);
@@ -620,16 +620,16 @@ body.playing #veil {
   position: relative;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
-  margin-bottom: 18px;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 15px;
   transition: scale 200ms var(--ease-out);
 }
 /* (the same functions in both states, so the filter eases between them) */
 .belt-pic > * {
   grid-area: 1 / 1;
-  max-width: 54px;
-  max-height: 54px;
+  max-width: 42px;
+  max-height: 42px;
   filter: brightness(1) saturate(1) drop-shadow(0 3px 6px rgb(0 0 0 / 0.55));
   transition: filter 240ms var(--ease-out);
 }
@@ -680,7 +680,7 @@ body.playing #veil {
 }
 @media (min-width: 64rem) {
   .hud:has(.belt-up) .hud-subs {
-    translate: 0 -152px;
+    translate: 0 -126px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

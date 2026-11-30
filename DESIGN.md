@@ -184,7 +184,7 @@ still to come is in docs/PLAN.md, *The interface pass*.
 | Where | What | When |
 |---|---|---|
 | Top left | Status (GTA VI's bars): health, stamina, warmth, radiation, food, water, each its glyph in its colour and a segmented bar of it with a notch where it turns dangerous; a loss leaves a pale trail for a moment; a meter running low breathes | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
-| Top right | What's in your hand (its picture, ACESO or APAGADO for the lantern), your roubles with the money glyph, counting up to a new sum; all on one right edge (cartridges show only as a pickup, until they're a gun's ammunition) | The hand while something's held; the roubles for 4 s after they change |
+| Top right | What's in your hand, the one last chosen on the belt (its picture, ACESO or APAGADO for the lantern), your roubles with the money glyph, counting up to a new sum; all on one right edge (cartridges show only as a pickup, until they're a gun's ammunition) | The hand while something's held; the roubles for 4 s after they change |
 | Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Carta`, with its picture | Comes in out of a blur, holds 4 s, goes back into it |
 | Bottom right | What the keys do now (GTA VI's): each action and its key (a line runs round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
 | Over a thing to pick up | Its key, its picture and its name | In reach of it |
@@ -235,7 +235,7 @@ hand keeps its pocket: nothing found fills it. Bread, a tin or a bandage in the 
 by holding the left button for 0.6 s. What's in the pack has to come to the belt in the kit first.
 
 View: `V` (over the shoulder, where play starts, or first person). Kit: `Tab` or `I`. Map and
-journal: `M`. Menu: `Esc`. Viewpoints (dev): `Alt` and `1` to `9`, `Alt` and `0` the ford. Stats:
+journal: `M`. `Tab` closes whichever of them is open. Menu: `Esc`. Viewpoints (dev): `Alt` and `1` to `9`, `Alt` and `0` the ford. Stats:
 `H`.
 
 ## Kit

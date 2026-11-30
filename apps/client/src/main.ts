@@ -1107,11 +1107,14 @@ async function boot() {
       mapped = ui.get().mapOpen;
     if (e.code === "Escape" && mapped) ui.actions.map(false);
     else if (e.code === "Escape" && phase() !== "menu" && !document.pointerLockElement && !open) toMenu();
-    // the kit on I or Tab (in play, Tab would walk the focus through the page)
+    // the kit on I or Tab, and Tab closes whichever screen is open: the kit, the map or the journal
+    // (in play, Tab would walk the focus through the page)
     if (e.code === "Tab" && (playing || open)) e.preventDefault();
     if ((e.code === "KeyI" || e.code === "Tab") && playing && !e.repeat) {
       if (open) ui.actions.closeKit();
-      else ui.actions.inventory(true);
+      else if (mapped) {
+        if (e.code === "Tab") ui.actions.map(false);
+      } else ui.actions.inventory(true);
     }
     // the district's map and the journal, until maps are paper (docs/GAME.md, Knowledge is paper)
     if (e.code === "KeyM" && playing && !open && !e.repeat) {
@@ -1279,7 +1282,10 @@ async function boot() {
     handLit = false,
     lyingT = 0;
   function edges(dt: number) {
-    const h = right ?? kit.worn.secondary;
+    // the hand last chosen on the belt (the lantern on 1, a pocket's thing on 2 to 5), else whichever
+    // hand holds something
+    const left = kit.worn.secondary,
+      h = (ui.get().belt.sel === 0 ? left : right) ?? right ?? left;
     if (h?.kind !== handKind || lanternOn !== handLit) {
       handKind = h?.kind;
       handLit = lanternOn;

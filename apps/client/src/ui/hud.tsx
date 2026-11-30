@@ -406,9 +406,9 @@ export function Belt() {
       >
         <p
           key={belt.n}
-          className={`hud-in m-0 mb-3 flex flex-col items-center font-display uppercase ${shadow}`}
+          className={`hud-in m-0 mb-2.5 flex flex-col items-center font-display uppercase ${shadow}`}
         >
-          <span className="font-semibold text-[19px] text-frost leading-none tracking-[0.05em]">{title}</span>
+          <span className="font-semibold text-[16px] text-frost leading-none tracking-[0.05em]">{title}</span>
           {sub && (
             <span
               className="mt-1.5 text-[11px] text-frost-soft leading-none tracking-[0.24em]"
@@ -452,7 +452,7 @@ export function Belt() {
                       {src ? (
                         <img src={src} alt="" draggable={false} />
                       ) : (
-                        <Picture kind={it.kind} size={44} />
+                        <Picture kind={it.kind} size={36} />
                       )}
                     </span>
                   )}
