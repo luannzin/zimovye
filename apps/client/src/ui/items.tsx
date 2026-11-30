@@ -18,7 +18,6 @@ const HAS = new Set([
   "cartridges",
   "letter",
   "photo",
-  "hand",
 ]);
 
 /**

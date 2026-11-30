@@ -529,8 +529,9 @@ body.playing #veil {
 /* The belt (ui/hud.tsx `Belt`), after GTA VI's weapon wheel: five cells of dark glass, each thing's
    picture over a wash of its own colour (`--tint`) rising from a dark band with its count, the key
    under each.
-   - The strip comes up out of the blur (`.hud-in`) with its cells rising one after another (35 ms
-     apart), and leaves at once, faster than it came.
+   - The strip comes up as one, out of a blur from a little below (not from the screen's edge), on a
+     strong ease-out that does most of its travel in the first frames; it sinks back into the blur
+     faster than it came.
    - The chosen thing in a hand lifts on a spring (a small overshoot), its picture swells and its
      colour comes to full strength; leaving, it drops back quicker than it rose. Its key presses in.
    - With something in a hand, what isn't steps back: darker and greyer, eased.
@@ -538,32 +539,26 @@ body.playing #veil {
      to take shakes it. The lantern lit breathes amber behind its picture.
    All transitions (they turn round mid-way when the next key comes quick). Reduced motion: fades and
    colour only. The subtitles step up over the strip while it shows. */
+.belt {
+  transform-origin: 50% 100%;
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 240ms var(--ease-out),
+    translate 260ms var(--ease-out),
+    scale 260ms var(--ease-out);
+}
+.belt.is-out {
+  opacity: 0;
+  filter: blur(8px);
+  translate: 0 18px;
+  scale: 0.97;
+  transition-duration: 160ms;
+}
 .belt-slot {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  transition:
-    opacity 260ms var(--ease-out),
-    translate 340ms var(--ease-out);
-}
-.belt-slot:nth-child(2) {
-  transition-delay: 35ms;
-}
-.belt-slot:nth-child(3) {
-  transition-delay: 70ms;
-}
-.belt-slot:nth-child(4) {
-  transition-delay: 105ms;
-}
-.belt-slot:nth-child(5) {
-  transition-delay: 140ms;
-}
-.belt.is-out .belt-slot {
-  opacity: 0;
-  translate: 0 10px;
-  transition-duration: 160ms;
-  transition-delay: 0ms;
 }
 .belt-cell {
   position: relative;
@@ -591,19 +586,20 @@ body.playing #veil {
     translate 340ms cubic-bezier(0.34, 1.56, 0.64, 1),
     box-shadow 240ms var(--ease-out);
 }
-/* the thing's colour, a plain wash rising from the band */
+/* the thing's colour (none in an empty cell), a plain wash rising from the band */
 .belt-cell::before {
   content: "";
   position: absolute;
   inset: 0 0 18px;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(0deg, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%);
-  opacity: 0;
-  transition: opacity 260ms var(--ease-out);
-}
-.belt-cell[data-tint]::before {
+  background: linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--tint, transparent) 55%, transparent),
+    transparent 70%
+  );
   opacity: 0.3;
+  transition: opacity 260ms var(--ease-out);
 }
 .belt-cell[data-on]::before {
   opacity: 1;
@@ -699,7 +695,7 @@ body.playing #veil {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .belt.is-out .belt-slot,
+  .belt.is-out,
   .belt-cell[data-on],
   .belt-cell[data-on] .belt-pic,
   .belt-cell[data-press] .belt-pic,

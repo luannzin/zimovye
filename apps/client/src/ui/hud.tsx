@@ -349,9 +349,9 @@ function Lit({ lit }: { lit: boolean }) {
  * pockets, five cells of dark glass edge to edge, each thing's picture over a wash of its own colour
  * (`TINT`) rising from a dark band with its count (the lantern's: lit or out), the keys under them.
  *
- * How it moves (style.css, *The belt*): the strip comes up out of a blur, its cells rising one after
- * another; it holds 2.5 s after the last move (main.ts `showBelt`; 5 s for the first look on
- * entering), then blurs out at once. The chosen thing, while it's in a hand, lifts with a small
+ * How it moves (style.css, *The belt*): the strip comes up as one out of a blur from a little below;
+ * it holds 2.5 s after the last move (main.ts `showBelt`; 5 s for the first look on entering), then
+ * sinks back into the blur, faster. The chosen thing, while it's in a hand, lifts with a small
  * overshoot, its colour at full strength, and its key is pressed; with something in a hand, what
  * isn't steps back, darker and greyer. Its name blurs in above. A thing to eat or use carries a faint track round its cell:
  * the left button held presses the picture in and runs a line round the track (`live.use`), drained
@@ -402,7 +402,7 @@ export function Belt() {
       <section
         aria-label="Cinto"
         aria-hidden={!up}
-        className={`belt hud-in flex flex-col items-center ${up ? "belt-up" : "is-out"}`}
+        className={`belt flex flex-col items-center ${up ? "belt-up" : "is-out"}`}
       >
         <p
           key={belt.n}
@@ -438,9 +438,10 @@ export function Belt() {
                   key={bad ? belt.n : "cell"}
                   ref={use ? using : undefined}
                   data-on={on || undefined}
-                  data-tint={it ? "" : undefined}
                   className={`belt-cell ${bad ? "belt-bad" : ""}`}
-                  style={{ "--tint": (it && TINT[it.kind]) ?? "var(--color-frost)" } as CSSProperties}
+                  style={
+                    it ? ({ "--tint": TINT[it.kind] ?? "var(--color-frost)" } as CSSProperties) : undefined
+                  }
                 >
                   {it && (
                     <span

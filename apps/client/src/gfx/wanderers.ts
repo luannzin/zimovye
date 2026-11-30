@@ -173,8 +173,8 @@ type Figure = {
   hooked: number;
   /** the left lantern's grip, where it sits in the hand (its bone's rest, under the hand) */
   gripRest: THREE.Vector3;
-  /** each lantern's rest orientation relative to the figure */
-  lanternRest: Record<string, THREE.Quaternion>;
+  /** the lantern's rest orientation relative to the figure */
+  lanternRest: THREE.Quaternion;
   light: THREE.PointLight;
   u: ReturnType<typeof uniforms>;
   tag: HTMLElement;
@@ -487,15 +487,10 @@ export function makeWanderers(
       a.play();
       acts[name] = a;
     }
-    // each lantern's rest, relative to the figure (before any clip moves the hand)
+    // the lantern's rest, relative to the figure (before any clip moves the hand)
     root.updateMatrixWorld(true);
-    const lanternRest: Record<string, THREE.Quaternion> = {};
-    for (const name of ["lantern", "lantern_l"]) {
-      if (!bones[name]) continue;
-      lanternRest[name] = bones[name].getWorldQuaternion(new THREE.Quaternion());
-      root.getWorldQuaternion(q);
-      lanternRest[name].premultiply(q.invert());
-    }
+    const lanternRest = new THREE.Quaternion();
+    bones.lantern_l?.getWorldQuaternion(lanternRest).premultiply(root.getWorldQuaternion(q).invert());
     const tag = document.createElement("span");
     tag.className =
       "pointer-events-none fixed top-0 left-0 whitespace-nowrap font-display text-frost text-sm tracking-wide [text-shadow:0_1px_6px_#000]";
@@ -868,7 +863,7 @@ export function makeWanderers(
       f.grip.copy(v);
       e.set(f.swing.x, 0, f.swing.y);
       q.setFromEuler(e);
-      q2.copy(qRoot).multiply(q).multiply(f.lanternRest[lb.name]);
+      q2.copy(qRoot).multiply(q).multiply(f.lanternRest);
       (lb.parent as THREE.Object3D).getWorldQuaternion(q);
       lb.quaternion.copy(q.invert().multiply(q2));
       lb.updateMatrixWorld(true);

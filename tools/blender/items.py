@@ -2,7 +2,7 @@
 # the Soviet object itself, modelled in code: the «Летучая мышь» hurricane lantern, a matchbox at one
 # kopeck, a brick loaf, a tin of stewed beef, a three-litre jar of pickles, a potato, a sterile bandage
 # in its paper, penicillin vials, an Adrianov compass, 1961 banknotes, a clip of 7.62 rounds, an
-# envelope with its index boxes, photographs with a scalloped edge, a knitted mitten for empty hands.
+# envelope with its index boxes, photographs with a scalloped edge.
 # Lit like a product shot from the front left, a dark line round each part, on a clear ground,
 # 256 px square, one PNG a thing.
 #
@@ -791,20 +791,6 @@ def photo():
     return {"el": 60, "yaw": 12}
 
 
-def hand():
-    wool = bands("wool", "Z", 0.45, 1.8, [(0, (0.3, 0.34, 0.42)), (0.13, (0.86, 0.86, 0.84)), (0.19, (0.3, 0.34, 0.42)), (0.24, (0.86, 0.86, 0.84)), (0.3, (0.3, 0.34, 0.42))], 0.9, bump=0.45, bscale=70)
-    cuff = waved("cuff", (0.3, 0.34, 0.42), "BANDS", "X", 26, 0.9, 0.7, 0.7)
-    tilt = turn("Y", 8)
-    bm = ball((0.5, 0.25, 0.74), (0, 0, 1.08))
-    for v in bm.verts:
-        if v.co.z > 1.08:
-            v.co.x *= 1.0 - 0.16 * (v.co.z - 1.08) / 0.74
-    make("hand", xf(bm, tilt), wool)
-    make("thumb", xf(ball((0.15, 0.14, 0.34), (0, 0, 0)), tilt @ at(0.43, -0.03, 0.86) @ turn("Y", -36)), wool)
-    make("cuff", xf(lathe([(0, 0), (0.39, 0), (0.41, 0.04), (0.41, 0.4), (0.38, 0.45), (0, 0.45)]), tilt @ Matrix.Diagonal((1, 0.6, 1, 1))), cuff)
-    return {"el": 16, "yaw": 20}
-
-
 ITEMS = [
     hand_lantern,
     item_matches,
@@ -819,7 +805,6 @@ ITEMS = [
     cartridges,
     letter,
     photo,
-    hand,
 ]
 
 for build in ITEMS:
