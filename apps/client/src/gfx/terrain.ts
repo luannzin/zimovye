@@ -31,6 +31,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import type { MoodState } from "./mood";
+import { rand } from "./rand";
 import { type GroundTex, WELL_ROW } from "./textures";
 import type { Trails } from "./trails";
 
@@ -668,7 +669,7 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
     .cos()
     .mul(smoothstep(0.35, 0.75, A.y.add(C.y.mul(0.4))))
     .mul(0.09);
-  const n = normalize(
+  const n0 = normalize(
     macro
       .add(
         vec3(bump.x.add(dD.x).negate(), 0, bump.y.add(dD.y).negate())
@@ -681,7 +682,7 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
       .add(vec3(bankN.x.negate(), 0, bankN.y.negate()))
       .add(trailN),
   );
-  const rough = mix(
+  const rough0 = mix(
     mix(
       mix(mix(float(0.95), float(0.85), rk), float(0.78), peb),
       float(0.25),
@@ -691,6 +692,25 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
     mix(float(0.62), float(0.4), rd.max(trail)),
     cover,
   ).mul(float(1).sub(splash.mul(0.8)));
+  // Glints: ice crystals in the snow, each a tiny mirror turned its own way (after Wang and Bowles
+  // 2016): seeds jittered through a 3 cm lattice, a crystal wherever the surface passes near one.
+  // They're mirrors in the lighting itself, so one flashes only where the sun (or a lantern)
+  // reflects off it into the eye, none in the shade, and the field of them shifts as the eye moves,
+  // thickest looking toward a low sun. Turned only a little off the snow (a few degrees, so their
+  // diffuse light doesn't change: no dots), and gone where a crystal would fall under a pixel, which
+  // the upscaler would turn to crawling noise.
+  const gq = wp.div(0.035),
+    gc = gq.floor();
+  const gk = rand(gc.x.add(rand(gc.y.add(rand(gc.z).mul(1000))).mul(1000)));
+  const gr = (k: number) => rand(gk.add(k));
+  const crystal = smoothstep(0.2, 0.08, gq.sub(gc.add(vec3(gr(1), gr(2), gr(3)))).length())
+    .mul(select(gk.lessThan(0.45), float(1), float(0)))
+    .mul(smoothstep(26, 7, wp.sub(cameraPosition).length()))
+    .mul(cover)
+    .mul(float(1).sub(trail.mul(0.5)));
+  const facet = normalize(n0.add(vec3(gr(4), gr(5), gr(6)).sub(0.5).mul(0.5)));
+  const n = normalize(mix(n0, facet, crystal));
+  const rough = mix(rough0, float(0.12), crystal);
   // soil settles dark in the gaps between stones and under the litter
   const ao = float(1)
     .sub(

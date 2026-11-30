@@ -14,7 +14,6 @@ import {
   Fn,
   float,
   floor,
-  hash,
   instanceIndex,
   int,
   ivec2,
@@ -37,6 +36,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import type { MoodState } from "./mood";
+import { rand } from "./rand";
 import { fieldTint } from "./terrain";
 import type { GroundTex } from "./textures";
 import type { Trails } from "./trails";
@@ -115,12 +115,12 @@ export function makeGrass(
     lz = origin.y.add(gz.sub(side / 2).mul(step));
   const cell = vec2(floor(lx.div(step).add(0.5)), floor(lz.div(step).add(0.5)));
   // (nested, not a hash of a weighted sum: that one is constant along lines through the lattice)
-  const hy = hash(cell.y.mul(1.618).add(0.31));
-  const c1 = hash(cell.x.add(hy.mul(4096))),
-    c2 = hash(cell.x.mul(1.37).add(hy.mul(8191)).add(7));
+  const hy = rand(cell.y.mul(1.618).add(0.31));
+  const c1 = rand(cell.x.add(hy.mul(4096))),
+    c2 = rand(cell.x.mul(1.37).add(hy.mul(8191)).add(7));
   const jx = lx.add(c1.sub(0.5).mul(step * 1.7)),
     jz = lz.add(
-      hash(c1.mul(71.3).add(c2.mul(13.7)))
+      rand(c1.mul(71.3).add(c2.mul(13.7)))
         .sub(0.5)
         .mul(step * 1.7),
     );
@@ -188,7 +188,7 @@ export function makeGrass(
     .mul(DEEP);
   // a third of the clumps are sedge: tall, stiff and pale, standing through snow the grass is under
   const sedge = select(
-    hash(c2.mul(13.1).add(c1.mul(3.7))).lessThan(g0.y.mul(0.35).add(g0.w.mul(0.15)).add(0.25)),
+    rand(c2.mul(13.1).add(c1.mul(3.7))).lessThan(g0.y.mul(0.35).add(g0.w.mul(0.15)).add(0.25)),
     float(1),
     float(0),
   );
@@ -197,9 +197,9 @@ export function makeGrass(
   const bi = attribute("blade", "float"),
     v = attribute("row", "float"),
     u = attribute("side", "float");
-  const r1 = hash(c1.mul(91.7).add(bi.mul(1.731))),
-    r2 = hash(c2.mul(53.3).add(bi.mul(4.117))),
-    r3 = hash(c1.add(c2).mul(17.1).add(bi.mul(7.37)));
+  const r1 = rand(c1.mul(91.7).add(bi.mul(1.731))),
+    r2 = rand(c2.mul(53.3).add(bi.mul(4.117))),
+    r3 = rand(c1.add(c2).mul(17.1).add(bi.mul(7.37)));
   // far away only the first blades of a clump stay, wider, so the field doesn't thin to noise
   const lod = smoothstep(reach * 0.35, reach * 0.7, dist);
   const shown = keep.mul(float(1).sub(lod.mul(smoothstep(1.5, 2.5, bi))));
@@ -207,7 +207,7 @@ export function makeGrass(
     // (a sedge tussock grows from one base, its blades fanning out of it)
     rr = r2
       .sqrt()
-      .mul(mix(float(step * 0.5), float(step * 1.2), hash(c1.mul(7.7))))
+      .mul(mix(float(step * 0.5), float(step * 1.2), rand(c1.mul(7.7))))
       .mul(sedge.mul(-0.82).add(1));
   const bx = cx.add(a.cos().mul(rr)),
     bz = cz.add(a.sin().mul(rr));
@@ -329,7 +329,7 @@ export function makeGrass(
   const dry = vec3(0.24, 0.2, 0.13);
   const tintV = varying(tint);
   // seed heads gone over in the cold: pale tufts, rust, a few black
-  const fh = hash(c2.mul(31.7));
+  const fh = rand(c2.mul(31.7));
   const petal = mix(
     mix(vec3(0.42, 0.38, 0.3), vec3(0.26, 0.13, 0.05), smoothstep(0.3, 0.35, fh)),
     mix(vec3(0.2, 0.15, 0.09), vec3(0.09, 0.07, 0.05), smoothstep(0.85, 0.9, fh)),

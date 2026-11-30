@@ -373,10 +373,32 @@ for the steps below. Figures from secondary sources are marked; the rest come fr
   off. Aerial perspective: the far land paler, bluer and with less detail, in flats one behind
   another (dark and detailed near, middle tones between, light far). Shapes B2.
 
+**What the references do that we don't** (the user's read of RDR2, 30 November 2026): not only
+bright whites and cool shadows, but atmosphere, the sun through the fog; snow, trails and trees
+that read as real; the whole image clean and smooth. Against our frames (`shots/k-view6.png` beside
+`refs/snow-world/rdr2-trench-fog.webp`): our snow is a flat white with no sheen, sparkle or grain,
+its shade grey; the distance is one white shape, not flats one behind another; the sun has no glow
+in the air.
+
+- **Both references fill the air with lit volumes.** Crimson Desert's fog is froxel raymarching
+  with a fluid simulation, so it moves with the wind and around the body, and reacts to the time of
+  day; RDR2 uses froxels near and rays far, under its clouds' own map. Shapes B2.
+- **Blue shade is the sky's light.** Snow out of the sun is lit by the sky alone, so its shade is as
+  blue as the sky is; deep snow also absorbs red as light travels through it, so hollows, trenches
+  and the underside of a drift's lip go bluer. Snow is never pure white (it blows out), and light
+  wraps past its terminator (Unreal's subsurface model: a wrapped N·L and a back-scatter term).
+  Shapes B1.
+- **Deformable snow, as shipped:** Batman: Arkham Origins (GDC 2014) blends a fresh-snow material
+  into a flattened one by the trail's depth; God of War Ragnarök rebuilt its system for snow deep
+  enough to wade (GDC 2023, Surricchio). Shapes B1's trails.
+
 **Snow and plants**
 
 - **Glints.** Wang and Bowles's sparkle (2016, shipped in a console game): a jittered 3D grid of
-  seed points intersected with the surface, filtered so it sparkles without shimmering. Shapes B1.
+  seed points intersected with the surface, filtered so it sparkles without shimmering. The
+  sparkle's size is a share of its cell, the grid scales with distance, the jitter moves the seeds
+  (not each lookup), and an anisotropic shape keeps grazing views from aliasing; artists could
+  shrink sparkles to about a pixel without flicker. Shapes B1.
 - **Tracks.** RDR2 keeps a 2048 px displacement map of every footprint and wheel rut and reads it
   with parallax occlusion on the terrain; ours (`gfx/trails.ts`) presses the snow layer's vertices.
 - **Leaf cards.** Cut to the shape of their leaves, cards cost a lot less than square ones at the same
@@ -476,7 +498,15 @@ lens, which A5 answers.
 
 **B. Fidelity.** Spends what A frees, each item with its cost in milliseconds from the bench.
 
-- **B1. Snow.** Glints that sparkle as the view moves; light scattered blue into its shade and through
+- **B1. Snow.** First pass done: glints on the ground's snow (`gfx/terrain.ts`), ice crystals in a
+  3 cm lattice turned a few degrees each, with a mirror's roughness, so the lighting itself flashes
+  them toward the sun and lanterns and none in the shade; gone past 26 m. Found on the way: three's
+  `hash` takes an unsigned integer seed, so every random seeded from a negative world position was
+  the same (half the trees' tints, the grass's tussocks in rows, the masonry's stones, a part of the
+  night sky's stars) and every random seeded from another random collapsed to a hundred values; all
+  now go through `gfx/rand.ts`. Still to do: glints on the trees' and roofs' snow; light scattered
+  blue into its shade and through thin edges; crisp blue-grey shadows. As planned:
+  Glints that sparkle as the view moves; light scattered blue into its shade and through
   thin edges; a fine grain in its normal; crisp blue-grey shadows; snow kept the brightest surface
   (docs/REFERENCES.md, *Deep snow*).
 - **B2. The air.**

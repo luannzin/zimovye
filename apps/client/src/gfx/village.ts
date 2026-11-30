@@ -13,7 +13,6 @@ import {
   faceDirection,
   float,
   fract,
-  hash,
   mix,
   normalLocal,
   positionGeometry,
@@ -31,6 +30,7 @@ import {
 import * as THREE from "three/webgpu";
 import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
+import { rand } from "./rand";
 import { placedMesh, turn } from "./towers";
 
 type F = ReturnType<typeof float>;
@@ -51,7 +51,7 @@ export function makeVillage(world: World, models: Models, detail: THREE.Texture,
     const is = (v: number) => smoothstep(0.1, 0.0, id.sub(v).abs());
     const wp = positionWorld;
     // one random per placed piece, for its paint and whether anyone's home
-    const seed = hash(A.x.mul(0.173).add(A.z.mul(0.311)));
+    const seed = rand(A.x.mul(0.173).add(A.z.mul(0.311)));
     // grain: the detail noise stretched along whichever horizontal axis the face runs
     const grain = vec2(0.25, 2.2);
     const n1 = texture(detail, wp.xz.mul(0.35).add(wp.y.mul(0.11))).x,

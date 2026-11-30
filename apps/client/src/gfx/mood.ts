@@ -11,7 +11,6 @@ import {
   Fn,
   float,
   fog,
-  hash,
   max,
   min,
   mix,
@@ -29,6 +28,7 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import { rand } from "./rand";
 import type { Wind } from "./wind";
 
 type Node3 = THREE.Node<"vec3">;
@@ -476,7 +476,8 @@ export function makeMood(
     const mot = texture(detail, d.xy.mul(60)).x.sub(0.5).mul(0.5).mul(u.stars).add(1);
     const disc = u.sunColor.mul(smoothstep(0.99935, 0.99965, mu).mul(u.sunPower).mul(10)).mul(mot);
     const cl = cloudsAt(d);
-    const st = hash(d.mul(380).floor().xz.add(d.mul(380).floor().y.mul(97)));
+    const sc = d.mul(380).floor();
+    const st = rand(sc.x.add(sc.z.mul(761)).add(sc.y.mul(97)));
     const tw = sin(time.mul(st.mul(6).add(1)).add(st.mul(90)))
       .mul(0.3)
       .add(0.7);

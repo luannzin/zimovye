@@ -10,7 +10,6 @@ import {
   float,
   floor,
   fract,
-  hash,
   instancedBufferAttribute,
   max,
   min,
@@ -27,6 +26,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { bump } from "./bump";
+import { rand } from "./rand";
 
 type V4 = ReturnType<typeof vec3> & { w: ReturnType<typeof float> };
 
@@ -77,12 +77,12 @@ export function makeRuins(world: World, detail: THREE.Texture) {
   const CH = 0.58;
   const ci = floor(v.div(CH)),
     fv = fract(v.div(CH));
-  const rc = hash(ci.mul(1.37).add(0.11));
+  const rc = rand(ci.mul(1.37).add(0.11));
   const L = rc.mul(0.7).add(0.85);
   const uu = u.div(L).add(rc.mul(7.3));
   const si = floor(uu),
     fu = fract(uu);
-  const rs = hash(si.mul(0.73).add(ci.mul(3.17)));
+  const rs = rand(si.mul(0.73).add(ci.mul(3.17)));
   const e = min(min(fu, float(1).sub(fu)).mul(L), min(fv, float(1).sub(fv)).mul(CH));
   const d = tri(detail, 0.45, "x"),
     d2 = tri(detail, 1.7, "y");
@@ -92,7 +92,7 @@ export function makeRuins(world: World, detail: THREE.Texture) {
   const relief = pillow.mul(0.55).add(groove.mul(0.45)).add(d2.mul(0.25));
   m.normalNode = bump(transformNormalToView(rot(nl as never)) as never, relief.mul(0.035));
   m.colorNode = Fn(() => {
-    const seed = hash(A.x.mul(0.731).add(A.z.mul(1.37)).add(A.y.mul(0.11)));
+    const seed = rand(A.x.mul(0.731).add(A.z.mul(1.37)).add(A.y.mul(0.11)));
     const tone = rs
       .mul(0.4)
       .add(0.8)

@@ -16,7 +16,6 @@ import {
   Fn,
   float,
   fract,
-  hash,
   instancedDynamicBufferAttribute,
   int,
   ivec2,
@@ -47,6 +46,7 @@ import { COVER } from "./cover";
 import { BAND, type Bake, bakeImpostors, bakeMaterials, impostorMaterial } from "./impostor";
 import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
+import { rand } from "./rand";
 import * as S from "./shapes";
 
 type Node1 = THREE.Node<"float">;
@@ -157,7 +157,7 @@ function placed(s: Slot, wind: number, flutter: number, boughs?: Boughs): Place 
   const nl = normalLocal;
   const world = vec3(c.mul(nl.x).add(sn.mul(nl.z)), nl.y, sn.negate().mul(nl.x).add(c.mul(nl.z)));
   const normal = transformNormalToView(world);
-  return { position, normal, world, seed: hash(inst.x.mul(0.37).add(inst.z.mul(1.71))), load };
+  return { position, normal, world, seed: rand(inst.x.mul(0.37).add(inst.z.mul(1.71))), load };
 }
 
 /** `crown`: the height (the model's own) above which the limbs are inside a crown, out of most of the driven snow. */
