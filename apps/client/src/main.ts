@@ -234,7 +234,7 @@ async function boot() {
     loadRig("survivor.glb"),
   ]);
   const refresh = intervals.length > 20 ? intervals.sort((a, b) => a - b)[intervals.length >> 1] : 1000 / 60;
-  say("Lighting the world…", 0.85);
+  say("Iluminando o mundo…", 0.85);
 
   const land = new Land(world.seed);
   const label = (name: string, x: number, z: number) => {
@@ -260,7 +260,7 @@ async function boot() {
   const mood = makeMood(land, world, detail, want.shadows, want.sky > 0, wind, tex.rime);
   scene.add(mood.sun, mood.sun.target, mood.hemi, mood.dome);
   scene.fogNode = mood.fogNode;
-  say("Waking Zarechye…", 0.88);
+  say("Acordando Zarechye…", 0.88);
   await breathe();
   const trails = makeTrails();
   const puffs = makePuffs(mood, wind);
@@ -413,7 +413,7 @@ async function boot() {
     return p;
   };
   // what's built, and from which settings
-  say("Growing the woods…", 0.9);
+  say("Crescendo a mata…", 0.9);
   await breathe();
   let d = dress(want),
     dressed = want,
@@ -643,7 +643,7 @@ async function boot() {
       ((lanternOn && holding() ? 9 * (1 - player.behind) : 0) - lantern.intensity) * Math.min(1, dt * 6);
   };
   tick(0, false);
-  say("Lighting the lamps…", 0.93);
+  say("Acendendo os lampiões…", 0.93);
   await breathe();
   await renderer.compileAsync(scene, camera);
   await breathe();
@@ -723,7 +723,7 @@ async function boot() {
       lowMs = 0;
     try {
       for (let p = 0; p < PRESET_NAMES.length; p++) {
-        ui.set({ detect: `Testing ${PRESET_NAMES[p]}…` });
+        ui.set({ detect: `Testando ${PRESET_NAMES[p]}…` });
         await apply({ ...withPreset(keep, p), scale: 1, dynamic: false, fps: 0 });
         // the first frames compile the lens and draw the shadow map: not counted
         for (let i = 0; i < 12; i++) await timeFrame();
@@ -746,12 +746,12 @@ async function boot() {
             : 1;
       await apply({ ...withPreset(keep, p), scale, dynamic: true, fps: keep.fps });
       ui.set({
-        detect: `${PRESET_NAMES[p]} at ${Math.round(scale * 100)}%: ${(best < 0 ? lowMs : bestMs).toFixed(1)} ms a frame at 100%`,
+        detect: `${PRESET_NAMES[p]} a ${Math.round(scale * 100)}%: ${(best < 0 ? lowMs : bestMs).toFixed(1)} ms por quadro a 100%`,
       });
     } catch (e) {
       console.error(e);
       await apply(keep);
-      ui.set({ detect: "The test didn't finish: your settings are as they were." });
+      ui.set({ detect: "O teste não terminou: suas configurações ficaram como estavam." });
     } finally {
       benching = false;
       ui.set({ detecting: false });
@@ -832,12 +832,12 @@ async function boot() {
     const now = new Map<string, string>();
     for (const r of lobby?.people.values() ?? []) {
       list.push({ id: r.id, name: r.name, seed: r.seed });
-      now.set(r.id, r.name || "A survivor");
-      if (!known.has(r.id)) ui.note(`${r.name || "A survivor"} found you`, "warm");
+      now.set(r.id, r.name || "Um sobrevivente");
+      if (!known.has(r.id)) ui.note(`${r.name || "Um sobrevivente"} chegou`, "warm");
     }
     for (const [id, name] of known)
       if (!now.has(id)) {
-        ui.note(`${name} is gone`, "cold");
+        ui.note(`${name} se foi`, "cold");
         trails.forget(id);
       }
     known = now;
@@ -849,19 +849,19 @@ async function boot() {
   // --- the shared world (session.ts): its clock, what's been searched, the villagers, Ilya; kept as
   // save slots in this browser (saves.ts), each one a world with its own link ---
   const pid = playerId();
-  const DAYS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"],
+  const DAYS = ["primeiro", "segundo", "terceiro", "quarto", "quinto", "sexto", "sétimo"],
     DNI = ["первый", "второй", "третий", "четвёртый", "пятый", "шестой", "седьмой"];
   function changed(c: Change) {
     if (c.t === "dawn")
       ui.set({
         area: {
-          name: c.day <= DAYS.length ? `The ${DAYS[c.day - 1]} day` : `Day ${c.day}`,
+          name: c.day <= DAYS.length ? `O ${DAYS[c.day - 1]} dia` : `Dia ${c.day}`,
           ru: c.day <= DNI.length ? `День ${DNI[c.day - 1]}` : `День ${c.day}`,
           key: ++areaKey,
         },
       });
-    else if (c.state === "well") ui.note("Ilya's fever has broken", "warm");
-    else if (c.state === "dead") ui.note("Ilya died at dusk", "cold");
+    else if (c.state === "well") ui.note("A febre do Ilya passou", "warm");
+    else if (c.state === "dead") ui.note("O Ilya morreu ao anoitecer", "cold");
   }
   const session = makeSession(
     world.seed,
@@ -900,7 +900,7 @@ async function boot() {
       ui.set({ journal });
       localStorage.setItem(papersKey(), JSON.stringify(journal));
       sound.rustle();
-      ui.hint("papers", "Papers you find are kept in the journal: [M], then [E] to its tab.");
+      ui.hint("papers", "Os papéis que você acha ficam no diário: [M], depois [E] até a aba dele.");
     }
   }
   const interact = makeInteract(
@@ -938,7 +938,7 @@ async function boot() {
     if (now) {
       const back = stow(without(next, now), now.kind, now.tone);
       if (!back) {
-        ui.note("No room to put it away", "cold");
+        ui.note("Sem espaço para guardar", "cold");
         sound.refuse();
         return;
       }
@@ -958,7 +958,7 @@ async function boot() {
     wearKit(without(kit, it));
     body.use(k);
     sound.eat();
-    ui.note(k.heal ? `The ${k.name.toLowerCase()} on the wound` : `${k.name}: gone`, "warm");
+    ui.note(k.heal ? `${k.name} no ferimento` : `${k.name}: acabou`, "warm");
   };
 
   /** The worlds kept here, as the menu lists them. */
@@ -967,23 +967,23 @@ async function boot() {
     const ago = (ms: number) => {
       const m = Math.round((Date.now() - ms) / 60000);
       return m < 1
-        ? "just now"
+        ? "agora mesmo"
         : m < 60
-          ? `${m} min ago`
+          ? `há ${m} min`
           : m < 1440
-            ? `${Math.round(m / 60)} h ago`
-            : `${Math.round(m / 1440)} d ago`;
+            ? `há ${Math.round(m / 60)} h`
+            : `há ${Math.round(m / 1440)} d`;
     };
     ui.set({
       worlds: all.map((w) => {
         const h = hourOf(w.state.time);
         const clock = `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`;
         const ilya =
-          w.state.ilya === "sick" ? "Ilya is sick" : w.state.ilya === "well" ? "Ilya lives" : "Ilya is dead";
+          w.state.ilya === "sick" ? "Ilya doente" : w.state.ilya === "well" ? "Ilya vivo" : "Ilya morto";
         return {
           id: w.id,
-          title: `Day ${dayOf(w.state.time)}, ${clock}`,
-          sub: `${ilya} · ${w.joined ? "joined by a link · " : ""}played ${ago(w.saved)}`,
+          title: `Dia ${dayOf(w.state.time)}, ${clock}`,
+          sub: `${ilya} · ${w.joined ? "entrou por um link · " : ""}jogado ${ago(w.saved)}`,
         };
       }),
     });
@@ -1125,11 +1125,11 @@ async function boot() {
     }
     if (e.code === "KeyH") showStats = !showStats;
     if (e.code === "KeyF" && playing) {
-      if (!holding()) ui.note("No lantern in hand");
-      else if (wick > 0 && !lanternOn) ui.note("The wick is wet: it won't take yet");
+      if (!holding()) ui.note("Sem lampião na mão");
+      else if (wick > 0 && !lanternOn) ui.note("O pavio está molhado: ainda não pega");
       else {
         lanternOn = !lanternOn;
-        ui.note(lanternOn ? "Lantern lit" : "Lantern out", lanternOn ? "warm" : undefined);
+        ui.note(lanternOn ? "Lampião aceso" : "Lampião apagado", lanternOn ? "warm" : undefined);
       }
     }
   });
@@ -1156,7 +1156,7 @@ async function boot() {
     }, 360);
   };
   // built: the world warms up behind the loading screen, and goes to the menu once it runs (below)
-  say("Warming the world…", 0.97);
+  say("Aquecendo o mundo…", 0.97);
 
   // --- area names, the way they appear when you cross into one ---
   const w = new Float32Array(NREG);
@@ -1201,22 +1201,22 @@ async function boot() {
           ? [
               interact.ilya.x,
               interact.ilya.z,
-              "Bring Ilya the antibiotics",
-              "Nina's house, the one nearest the fire. Before dusk on the third day.",
+              "Leve os antibióticos ao Ilya",
+              "A casa da Nina, a mais perto da fogueira. Antes do anoitecer do terceiro dia.",
             ]
           : [
               world.layout.cave.aid[0],
               world.layout.cave.aid[1],
-              "Medicine for Ilya",
-              "Ilya has a fever. The miners kept antibiotics in the first-aid cabinet down Shaft No. 9. Bring them to Nina's house before dusk on the third day.",
+              "Remédio para o Ilya",
+              "O Ilya está com febre. Os mineiros guardavam antibióticos no armário de primeiros socorros, lá embaixo na Mina nº 9. Leve-os à casa da Nina antes do anoitecer do terceiro dia.",
             ]
         : [
             COLUMN.x,
             COLUMN.z,
-            "The Column",
+            "A Coluna",
             s.ilya === "well"
-              ? "Ilya lives. Whatever made this winter stands to the north, beyond the range."
-              : "Ilya is dead. Whatever made this winter stands to the north, beyond the range.",
+              ? "O Ilya vive. O que fez este inverno está ao norte, além da serra."
+              : "O Ilya morreu. O que fez este inverno está ao norte, além da serra.",
           ];
     if (title !== aimKey) {
       aimKey = title;
@@ -1262,9 +1262,10 @@ async function boot() {
       lyingT = 0.5;
       lying();
     }
-    if (mood.night > 0.5) ui.hint("night", "Night is dark and colder. Press [F] to light the lantern.");
+    if (mood.night > 0.5)
+      ui.hint("night", "A noite é escura e mais fria. Aperte [F] para acender o lampião.");
     if (body.v.warmth < 0.35)
-      ui.hint("cold", "You're freezing. Get to the fire, or out of the wind behind a wall.");
+      ui.hint("cold", "Você está congelando. Vá até o fogo, ou saia do vento atrás de uma parede.");
   }
 
   // --- the body: the cold, the bad water, the lantern; when it gives out, you come to at the road ---
@@ -1294,7 +1295,7 @@ async function boot() {
     if (down) {
       body.reset();
       byFire();
-      ui.note("You came to by the fire. Someone dragged you back", "cold");
+      ui.note("Você acordou perto do fogo. Alguém arrastou você de volta", "cold");
     }
     const b = body.v;
     // the HUD hears about it at most ten times a second, and only when something moved
@@ -1448,7 +1449,7 @@ async function boot() {
       const got = ice.load("me", p.x, p.z, weight(), impact, dt, true);
       if (got === 1) {
         creaked += dt;
-        if (creaked > 0.2) tell("creak", "The ice cracks under you", "cold", 25);
+        if (creaked > 0.2) tell("creak", "O gelo trinca debaixo de você", "cold", 25);
       } else creaked = 0;
       if (got === 2) {
         const h = ice.holes,
@@ -1456,11 +1457,11 @@ async function boot() {
         lobby?.broke(h[o], h[o + 1], h[o + 2]);
         ice.water(p.x, p.z, wq);
         splash(p.x, wq[0], p.z, 0, 0, 1, true);
-        tell("broke", "The ice gives way", "cold", 5);
+        tell("broke", "O gelo cede", "cold", 5);
       }
       // the first time on it, and the first time near ice too thin to bear you: what to read in it
-      tell("ice", "Ice: quick going, and slick underfoot");
-      if (player.onIce < 0.09) tell("thin", "Dark ice with no snow on it is thin ice", "cold");
+      tell("ice", "Gelo: anda rápido, e escorrega");
+      if (player.onIce < 0.09) tell("thin", "Gelo escuro, sem neve em cima, é gelo fino", "cold");
     }
     // the others' weight cracks the ice under them too (their breaks come over the wire)
     if (lobby) {
@@ -1475,22 +1476,24 @@ async function boot() {
     if (!playing) return;
     // going in: the cold shock, a burst of breath, the lantern drowned
     if (body.plunged) {
-      tell("in", "In the water: the cold takes your breath. Get out", "cold", 8);
+      tell("in", "Na água: o frio tira o seu fôlego. Saia", "cold", 8);
       const f = Math.sin(-player.yaw),
         g = -Math.cos(player.yaw);
       for (let i = 0; i < 3; i++) puffs.breathe(p.x, p.y + 1.5, p.z, f, g, 1);
       if (lanternOn && holding()) {
         lanternOn = false;
         wick = 25;
-        tell("wick", "The lantern's gone out in the water", "cold", 8);
+        tell("wick", "O lampião apagou na água", "cold", 8);
       }
     }
     wick = Math.max(0, wick - dt);
-    if (player.climb > 0.05) tell("climb", "Heave at the edge: keep pushing into the ice", undefined, 30);
-    if (player.climbedOut) tell("out", helper ? `${helper} pulls you out` : "Out on the ice", "warm", 5);
+    if (player.climb > 0.05)
+      tell("climb", "Force na borda: continue empurrando para cima do gelo", undefined, 30);
+    if (player.climbedOut)
+      tell("out", helper ? `${helper} puxa você para fora` : "Fora, em cima do gelo", "warm", 5);
     if (player.dragged > 0.3)
-      tell("under", "The current drags you under the ice: swim against it", "cold", 10);
-    if (body.stiff > 0.5) tell("stiff", "Your wet clothes are freezing stiff", "cold", 60);
+      tell("under", "A correnteza puxa você para baixo do gelo: nade contra ela", "cold", 10);
+    if (body.stiff > 0.5) tell("stiff", "Suas roupas molhadas estão endurecendo de frio", "cold", 60);
   }
 
   let frost = 0,
@@ -1526,7 +1529,7 @@ async function boot() {
     // so they're drawn behind it, and only then does the title let the world in (ui/intro.tsx)
     if (warm < WARM) {
       frame();
-      if (++warm === WARM) ui.set({ phase: "menu", progress: 1, stage: "The zone is ready" });
+      if (++warm === WARM) ui.set({ phase: "menu", progress: 1, stage: "A zona está pronta" });
     } else if (!survey) frame();
     if (survey) drawSurvey();
   });
@@ -1546,8 +1549,8 @@ async function boot() {
     // the move into play has landed: the controls are yours
     if (phase() === "entering" && stage.k >= 1) {
       ui.set({ phase: "playing" });
-      ui.hint("wheel", "Hold [R] for the item wheel: the lantern, food, bandages.");
-      ui.hint("kit", "Press [Tab] for your kit and how you are, [M] for the map and the journal.");
+      ui.hint("wheel", "Segure [R] para a roda de itens: o lampião, comida, ataduras.");
+      ui.hint("kit", "Aperte [Tab] para o equipamento e como você está, [M] para o mapa e o diário.");
     }
     const playing = phase() === "playing";
     // the item wheel has the mouse while it's up: the view holds still
@@ -1581,7 +1584,7 @@ async function boot() {
     }
     // down in a tree well: out of the wind, but its loose walls hold you (player.ts)
     const dip = wellAt(world.wells.wells, world.wells.grid, player.pos.x, player.pos.z);
-    if (playing && dip > 0.5 && !inWell) ui.note("A tree well: the walls give underfoot", "cold");
+    if (playing && dip > 0.5 && !inWell) ui.note("Um poço de neve ao pé da árvore: as paredes cedem", "cold");
     inWell = dip > 0.5 || (inWell && dip > 0.1);
     // the spruces' boughs: what you brush through, and what the gusts shake loose, falls on your coat
     body.snow = Math.min(

@@ -63,7 +63,7 @@ assert(
   "not cured",
 );
 assert(act(s, "a", "Anna", { t: "give", kind: "item_antibiotics" })?.t === "back", "cured twice");
-assert(say(s, "nina", "b")[0].startsWith("You went"), "Nina forgot who brought it");
+assert(say(s, "nina", "b")[0].startsWith("Você desceu"), "Nina forgot who brought it");
 assert(say(s, "nina", "a")[0].startsWith("Boris"), "Nina doesn't say who brought it");
 
 // left alone, he dies at dusk on the third day, and Nina remembers whom she asked
@@ -73,7 +73,7 @@ for (let i = 0; i < DEADLINE / 10 - 1; i++) step(t, 10);
 assert(t.ilya === "sick", "died early");
 step(t, 20);
 assert(t.ilya === "dead" && dayOf(t.time) === 3 && Math.abs(hourOf(t.time) - 20) < 0.1, "not at dusk, day 3");
-assert(say(t, "nina", "a")[0].startsWith("I asked you"), "Nina forgot she asked");
+assert(say(t, "nina", "a")[0].startsWith("Eu pedi a você"), "Nina forgot she asked");
 
 // the clock: day at noon, night at midnight
 assert(

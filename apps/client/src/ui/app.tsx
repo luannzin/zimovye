@@ -4,21 +4,8 @@
 // nothing until it matters, then says it at a glance from an edge: status top-left, what's in hand
 // and your roubles top-right, the radar and the feed bottom-left, what the keys do bottom-right, the
 // subtitles bottom-middle (the HUD's pieces: hud.tsx; the map screen: worldmap.tsx).
-import {
-  Droplet,
-  Flame,
-  Footprints,
-  Heart,
-  House,
-  MapPin,
-  Radiation,
-  Snowflake,
-  Target,
-  Utensils,
-} from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { partyColor } from "@/lib/party";
 import { KIND } from "../gear";
@@ -33,22 +20,11 @@ import {
   type Video,
   withPreset,
 } from "../video";
-import {
-  Actions,
-  Badge,
-  Gear,
-  Hint,
-  Pickups,
-  shadow,
-  Talk,
-  Tip,
-  useFrame,
-  useTick,
-  VOICES,
-  Wheel,
-} from "./hud";
+import { Glyph, Place, Plate } from "./glyphs";
+import { Actions, Gear, Hint, Pickups, shadow, Talk, Tip, useFrame, useTick, VOICES, Wheel } from "./hud";
 import { Intro } from "./intro";
 import { Inventory } from "./inventory";
+import { itemSrc } from "./items";
 import { Wordmark } from "./mark";
 import { type Person, ui, useUI, type Vitals } from "./store";
 import { Initials, MapScreen } from "./worldmap";
@@ -96,19 +72,19 @@ function Title({ className = "", sub = "" }: { className?: string; sub?: string 
 }
 
 const CONTROLS: [string[], string][] = [
-  [["Mouse"], "Look"],
-  [["W", "A", "S", "D"], "Move"],
-  [["Shift"], "Run (spends stamina)"],
-  [["Space"], "Jump"],
-  [["F"], "Lantern (warms you, slowly)"],
-  [["E"], "Search, talk, use (hold to search)"],
-  [["Q"], "Leave what you're searching"],
-  [["Tab"], "Kit: what you wear and carry, and how you are (or I)"],
-  [["V"], "View: over the shoulder or first person"],
-  [["M"], "Map"],
+  [["Mouse"], "Olhar"],
+  [["W", "A", "S", "D"], "Andar"],
+  [["Shift"], "Correr (gasta fôlego)"],
+  [["Espaço"], "Pular"],
+  [["F"], "Lampião (aquece, devagar)"],
+  [["E"], "Revistar, conversar, usar (segure para revistar)"],
+  [["Q"], "Sair do que está revistando ou da conversa"],
+  [["Tab"], "Equipamento: o que você veste e carrega, e como você está (ou I)"],
+  [["V"], "Vista: por cima do ombro ou em primeira pessoa"],
+  [["M"], "Mapa e diário"],
   [["Esc"], "Menu"],
-  [["1", "9"], "Viewpoints"],
-  [["H"], "Frame rate and render scale"],
+  [["1", "9"], "Pontos de vista"],
+  [["H"], "Quadros por segundo e escala de render"],
 ];
 
 /**
@@ -131,9 +107,9 @@ function Menu({ leaving }: { leaving: boolean }) {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setNote("Link copied");
+      setNote("Link copiado");
     } catch {
-      setNote("The link is in the address bar");
+      setNote("O link está na barra de endereço");
     }
     setTimeout(() => setNote(null), 2200);
   };
@@ -144,8 +120,8 @@ function Menu({ leaving }: { leaving: boolean }) {
       ui.actions.enter();
     });
   type Item = { key: string; label: string; sub?: string; run: () => void; forget?: () => void };
-  const settingsItem: Item = { key: "settings", label: "Settings", run: () => setSettings(true) };
-  const loadItem: Item = { key: "load", label: "Load world", run: () => setListing(true) };
+  const settingsItem: Item = { key: "settings", label: "Configurações", run: () => setSettings(true) };
+  const loadItem: Item = { key: "load", label: "Carregar mundo", run: () => setListing(true) };
   const items: Item[] = listing
     ? [
         ...s.worlds.map((w) => ({
@@ -155,13 +131,13 @@ function Menu({ leaving }: { leaving: boolean }) {
           run: () => (w.id === s.world ? go(Promise.resolve()) : go(ui.actions.loadWorld(w.id))),
           forget: w.id === s.world ? undefined : () => void ui.actions.removeWorld(w.id),
         })),
-        { key: "back", label: "Back", run: () => setListing(false) },
+        { key: "back", label: "Voltar", run: () => setListing(false) },
       ]
     : s.world
       ? [
-          { key: "enter", label: s.started ? "Continue" : "Enter the zone", run: () => ui.actions.enter() },
-          { key: "invite", label: note ?? "Copy invite link", run: () => void invite() },
-          { key: "new", label: "New world", run: () => void ui.actions.newWorld() },
+          { key: "enter", label: s.started ? "Continuar" : "Entrar na zona", run: () => ui.actions.enter() },
+          { key: "invite", label: note ?? "Copiar link de convite", run: () => void invite() },
+          { key: "new", label: "Novo mundo", run: () => void ui.actions.newWorld() },
           ...(s.worlds.length > 1 ? [loadItem] : []),
           settingsItem,
         ]
@@ -170,13 +146,13 @@ function Menu({ leaving }: { leaving: boolean }) {
             ? [
                 {
                   key: "continue",
-                  label: "Continue",
+                  label: "Continuar",
                   sub: s.worlds[0].title,
                   run: () => go(ui.actions.loadWorld(s.worlds[0].id)),
                 },
               ]
             : []),
-          { key: "new", label: "New world", run: () => go(ui.actions.newWorld()) },
+          { key: "new", label: "Novo mundo", run: () => go(ui.actions.newWorld()) },
           ...(s.worlds.length ? [loadItem] : []),
           settingsItem,
         ];
@@ -231,12 +207,12 @@ function Menu({ leaving }: { leaving: boolean }) {
         style={{ left: edge, bottom: foot }}
       >
         <Title className={`text-[clamp(40px,4.6vw,68px)] text-frost ${shadow}`} sub="text-frost-soft" />
-        <nav aria-label={listing ? "Worlds" : "Menu"} className="flex flex-col items-start">
+        <nav aria-label={listing ? "Mundos" : "Menu"} className="flex flex-col items-start">
           {listing && (
             <p
               className={`m-0 mb-1 font-display text-frost-soft text-xs uppercase tracking-[0.2em] ${shadow}`}
             >
-              Worlds kept here · loading one opens its link again
+              Mundos guardados aqui · carregar um abre o link dele de novo
             </p>
           )}
           {items.map((it, i) => (
@@ -270,7 +246,7 @@ function Menu({ leaving }: { leaving: boolean }) {
                   onClick={it.forget}
                   className={`cursor-pointer font-display text-frost-muted text-xs uppercase tracking-[0.16em] opacity-0 transition-opacity hover:text-health focus-visible:opacity-100 group-hover:opacity-100 ${shadow}`}
                 >
-                  Forget
+                  Esquecer
                 </button>
               )}
             </div>
@@ -278,7 +254,7 @@ function Menu({ leaving }: { leaving: boolean }) {
         </nav>
         {s.full && (
           <p className={`m-0 max-w-sm text-ember text-sm ${shadow}`}>
-            This lobby already has eight people. Invite your own instead.
+            Este mundo já tem oito pessoas. Comece um novo e convide os seus.
           </p>
         )}
       </div>
@@ -286,7 +262,7 @@ function Menu({ leaving }: { leaving: boolean }) {
   );
 }
 
-const TABS = ["Video", "Controls"];
+const TABS = ["Vídeo", "Controles"];
 const EDGE = "clamp(24px, 5vw, 72px)";
 
 /**
@@ -312,7 +288,7 @@ function Settings({ onClose }: { onClose: () => void }) {
     <section
       role="dialog"
       aria-modal="true"
-      aria-label="Settings"
+      aria-label="Configurações"
       className="settings fixed inset-0 flex flex-col bg-[linear-gradient(90deg,rgb(11_13_16/0.95),rgb(11_13_16/0.88)_52%,rgb(11_13_16/0.4))]"
     >
       <header
@@ -320,9 +296,9 @@ function Settings({ onClose }: { onClose: () => void }) {
         style={{ paddingInline: EDGE }}
       >
         <h2 className="m-0 pb-4 font-display font-semibold text-2xl text-frost uppercase tracking-[0.12em]">
-          Settings
+          Configurações
         </h2>
-        <div role="tablist" aria-label="Settings" className="flex gap-8" onKeyDown={onTabKey}>
+        <div role="tablist" aria-label="Configurações" className="flex gap-8" onKeyDown={onTabKey}>
           {TABS.map((t, i) => (
             <button
               key={t}
@@ -352,7 +328,7 @@ function Settings({ onClose }: { onClose: () => void }) {
           disabled={s.detecting}
           className="ml-auto flex cursor-pointer items-center gap-2 pb-4 font-display text-frost-soft text-sm uppercase tracking-[0.14em] outline-none hover:text-frost focus-visible:text-frost disabled:cursor-default disabled:opacity-40"
         >
-          <Kbd>Esc</Kbd> Back
+          <Plate k="Esc" /> Voltar
         </button>
       </header>
       <div
@@ -423,26 +399,29 @@ function VideoSettings() {
     h = Math.round(innerHeight * dpr * v.scale);
   return (
     <fieldset disabled={s.detecting} className="m-0 flex max-w-[820px] flex-col border-0 p-0">
-      <legend className="sr-only">Video</legend>
-      <Row label="Preset" hint="Sets every detail below and a resolution scale to start from.">
+      <legend className="sr-only">Vídeo</legend>
+      <Row
+        label="Predefinição"
+        hint="Ajusta todos os detalhes abaixo e uma escala de resolução para começar."
+      >
         <Choice
-          label="Preset"
+          label="Predefinição"
           levels={PRESET_NAMES}
           value={preset}
           onChange={(p) => ui.actions.video(withPreset(v, p))}
         />
         {preset < 0 && (
-          <span className="font-display text-amber text-sm uppercase tracking-[0.12em]">Custom</span>
+          <span className="font-display text-amber text-sm uppercase tracking-[0.12em]">Personalizado</span>
         )}
       </Row>
       <Row
-        label="Resolution scale"
-        hint="Share of your display's pixels the world is drawn at. Over 100% draws more and scales down."
+        label="Escala de resolução"
+        hint="A parte dos pixels da sua tela em que o mundo é desenhado. Acima de 100% desenha mais e reduz."
       >
         <input
           type="range"
-          aria-label="Resolution scale"
-          aria-valuetext={`${pct(v.scale)}, ${w} by ${h}`}
+          aria-label="Escala de resolução"
+          aria-valuetext={`${pct(v.scale)}, ${w} por ${h}`}
           min={Math.round(SCALE_MIN * 100)}
           max={SCALE_MAX * 100}
           step={1}
@@ -454,19 +433,19 @@ function VideoSettings() {
           {pct(v.scale)} <span className="text-frost-muted">{`${w} × ${h}`}</span>
         </span>
       </Row>
-      <Row label="Dynamic resolution" hint="Lowers the scale, to half at most, when a frame runs late.">
+      <Row label="Resolução dinâmica" hint="Baixa a escala, até a metade, quando um quadro atrasa.">
         <Choice
-          label="Dynamic resolution"
-          levels={["Off", "On"]}
+          label="Resolução dinâmica"
+          levels={["Desligada", "Ligada"]}
           value={v.dynamic ? 1 : 0}
           onChange={(i) => set({ dynamic: i > 0 })}
         />
       </Row>
-      <Row label="Frame rate limit" hint="Unlimited runs at your display's own rate.">
+      <Row label="Limite de quadros" hint="Sem limite, roda na taxa da sua própria tela.">
         <input
           type="range"
-          aria-label="Frame rate limit"
-          aria-valuetext={v.fps ? `${v.fps} frames per second` : "Unlimited"}
+          aria-label="Limite de quadros"
+          aria-valuetext={v.fps ? `${v.fps} quadros por segundo` : "Sem limite"}
           min={FPS_MIN}
           max={UNCAPPED}
           step={1}
@@ -478,11 +457,11 @@ function VideoSettings() {
           className="w-[min(320px,60vw)] cursor-pointer accent-amber"
         />
         <span className="min-w-36 font-display text-frost text-sm tabular-nums">
-          {v.fps ? `${v.fps} fps` : "Unlimited"}
+          {v.fps ? `${v.fps} fps` : "Sem limite"}
         </span>
       </Row>
       <h3 className="m-0 mt-8 mb-1 font-display text-frost-soft text-xs uppercase tracking-[0.2em]">
-        Detail
+        Detalhes
       </h3>
       {DETAILS.map((d) => (
         <Row key={d.key} label={d.label} hint={d.hint}>
@@ -491,13 +470,13 @@ function VideoSettings() {
       ))}
       <div className="mt-8 flex flex-wrap items-center gap-4 pb-6">
         <Button variant="outline" onClick={() => ui.actions.detect()} disabled={s.detecting || s.videoBusy}>
-          {s.detecting ? "Testing…" : "Detect best settings"}
+          {s.detecting ? "Testando…" : "Detectar as melhores configurações"}
         </Button>
         <p className="m-0 text-frost-soft text-sm" aria-live="polite">
           {s.detect ??
             (s.videoBusy
-              ? "Applying… the world keeps the old detail until the new one is ready."
-              : "Times each preset here and keeps the best one this machine holds at 60 fps.")}
+              ? "Aplicando… o mundo mantém o detalhe antigo até o novo ficar pronto."
+              : "Testa cada predefinição aqui e fica com a melhor que esta máquina segura a 60 fps.")}
         </p>
       </div>
     </fieldset>
@@ -506,17 +485,17 @@ function VideoSettings() {
 
 function ControlsList() {
   return (
-    <ul className="m-0 flex max-w-[820px] list-none flex-col p-0" aria-label="Controls">
+    <ul className="m-0 flex max-w-[820px] list-none flex-col p-0" aria-label="Controles">
       {CONTROLS.map(([keys, what]) => (
         <li
           key={what}
           className="grid grid-cols-[minmax(180px,260px)_1fr] items-center gap-10 border-rule border-b py-3.5"
         >
-          <KbdGroup>
+          <span className="flex items-center gap-1">
             {keys.map((k) => (
-              <Kbd key={k}>{k}</Kbd>
+              <Plate key={k} k={k} />
             ))}
-          </KbdGroup>
+          </span>
           <span className="text-frost text-sm">{what}</span>
         </li>
       ))}
@@ -524,12 +503,13 @@ function ControlsList() {
   );
 }
 
-function Dot({ seed, size = 8 }: { seed: number; size?: number }) {
+/** Someone's colour: a small rhombus of it. */
+function Dot({ seed }: { seed: number }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-block shrink-0 rounded-full ring-1 ring-black/40"
-      style={{ width: size, height: size, background: partyColor(seed) }}
+      className="inline-block size-[7px] shrink-0 rotate-45 shadow-[0_1px_2px_rgb(0_0_0/0.6)]"
+      style={{ background: partyColor(seed) }}
     />
   );
 }
@@ -538,7 +518,7 @@ function Party({ people, align = "start" }: { people: Person[]; align?: "start" 
   return (
     <ul
       className={`m-0 flex list-none flex-col gap-1.5 p-0 ${align === "end" ? "items-end" : ""}`}
-      aria-label="Who's here"
+      aria-label="Quem está aqui"
     >
       {people.map((p) => (
         <li
@@ -546,8 +526,8 @@ function Party({ people, align = "start" }: { people: Person[]; align?: "start" 
           className={`flex items-center gap-2 font-display text-frost text-sm tracking-wide ${shadow}`}
         >
           <Dot seed={p.seed} />
-          <span>{p.name || "Survivor"}</span>
-          {p.you && <span className="text-frost-muted text-xs uppercase tracking-[0.18em]">you</span>}
+          <span>{p.name || "Sobrevivente"}</span>
+          {p.you && <span className="text-frost-muted text-xs uppercase tracking-[0.18em]">você</span>}
         </li>
       ))}
     </ul>
@@ -613,102 +593,62 @@ function Hud() {
 const METERS: {
   key: keyof Vitals;
   label: string;
-  icon: ReactNode;
-  bar: string;
-  track: string;
+  /** the meter's colour (DESIGN.md tokens) */
+  color: string;
   shows: (x: number) => boolean;
 }[] = [
-  {
-    key: "health",
-    label: "Health",
-    icon: <Heart className="size-3" />,
-    bar: "bg-health",
-    track: "bg-health/20",
-    shows: (x) => x < 0.995,
-  },
-  {
-    key: "stamina",
-    label: "Stamina",
-    icon: <Footprints className="size-3" />,
-    bar: "bg-stamina",
-    track: "bg-stamina/15",
-    shows: (x) => x < 0.995,
-  },
-  {
-    key: "warmth",
-    label: "Warmth",
-    icon: <Flame className="size-3" />,
-    bar: "bg-warmth",
-    track: "bg-warmth/20",
-    shows: (x) => x < 0.995,
-  },
-  {
-    key: "rad",
-    label: "Radiation",
-    icon: <Radiation className="size-3" />,
-    bar: "bg-rad",
-    track: "bg-rad/15",
-    shows: (x) => x > 0.005,
-  },
+  { key: "health", label: "Vida", color: "var(--color-health)", shows: (x) => x < 0.995 },
+  { key: "stamina", label: "Fôlego", color: "var(--color-stamina)", shows: (x) => x < 0.995 },
+  { key: "warmth", label: "Calor", color: "var(--color-warmth)", shows: (x) => x < 0.995 },
+  { key: "rad", label: "Radiação", color: "var(--color-rad)", shows: (x) => x > 0.005 },
   // hunger and thirst only speak up once they're more than half gone
-  {
-    key: "food",
-    label: "Food",
-    icon: <Utensils className="size-3" />,
-    bar: "bg-food",
-    track: "bg-food/20",
-    shows: (x) => x < 0.5,
-  },
-  {
-    key: "water",
-    label: "Water",
-    icon: <Droplet className="size-3" />,
-    bar: "bg-water",
-    track: "bg-water/20",
-    shows: (x) => x < 0.5,
-  },
+  { key: "food", label: "Comida", color: "var(--color-food)", shows: (x) => x < 0.5 },
+  { key: "water", label: "Água", color: "var(--color-water)", shows: (x) => x < 0.5 },
 ];
 
 /**
- * The status bars top-left (GTA VI's): an icon on a disc of the meter's colour, a full bar of it, and
- * a notch where it turns dangerous; each shown while it isn't at rest. A meter running low pulses;
+ * The status bars top-left (GTA VI's): the meter's glyph in its colour, a segmented bar of it, and
+ * a notch where it turns dangerous; each shown while it isn't at rest. A meter running low breathes;
  * a falling one leaves a pale trail behind it for a moment, so a loss is seen as it happens.
  */
 function Status({ v, peek }: { v: Vitals; peek: boolean }) {
   return (
-    <ul className="absolute top-5 left-6 m-0 flex list-none flex-col gap-2 p-0" aria-label="Status">
+    <ul className="absolute top-5 left-6 m-0 flex list-none flex-col gap-2 p-0" aria-label="Estado">
       {METERS.map((m) => {
         const x = v[m.key];
         const on = peek || m.shows(x);
         const low = m.key === "rad" ? x > 0.7 : x < 0.25;
         // losing the warmth: the flame goes out to a snowflake and the bar frosts over
         const freezing = m.key === "warmth" && x < 0.35;
+        const color = freezing ? "var(--color-frost)" : m.color;
         return (
           <li
             key={m.key}
-            className={`flex items-center gap-2.5 transition-opacity duration-500 ${on ? "opacity-100" : "opacity-0"}`}
+            className={`flex items-center gap-2.5 drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] transition-opacity duration-500 ${on ? "opacity-100" : "opacity-0"}`}
+            style={{ color }}
             aria-hidden={!on}
           >
-            <span
-              className={`grid size-[22px] place-items-center rounded-full text-soot ring-1 ring-black/40 ${m.bar} ${low ? "hud-alarm" : ""}`}
-            >
-              {freezing ? <Snowflake className="size-3" strokeWidth={2.4} /> : m.icon}
+            <span className={low ? "hud-low" : ""}>
+              <Glyph name={freezing ? "freezing" : m.key} size={16} />
             </span>
             <span className="sr-only">
-              {m.label} {Math.round(x * 100)}%{freezing ? ", freezing" : ""}
+              {m.label} {Math.round(x * 100)}%{freezing ? ", congelando" : ""}
             </span>
-            <span className={`relative block h-[7px] w-40 overflow-hidden rounded-[2px] ${m.track}`}>
+            <span className="relative block h-[6px] w-[150px]">
+              <span className="inv-meter absolute inset-0 bg-current opacity-25" />
               {/* the trail: the last value, catching up a moment later */}
+              <span className="inv-meter absolute inset-0 overflow-hidden">
+                <i
+                  className="absolute inset-y-0 left-0 block w-full origin-left bg-frost/60 transition-transform delay-300 duration-1000 ease-out"
+                  style={{ transform: `scaleX(${x})` }}
+                />
+                <i
+                  className="absolute inset-y-0 left-0 block w-full origin-left bg-current transition-transform duration-300 ease-out"
+                  style={{ transform: `scaleX(${x})` }}
+                />
+              </span>
               <i
-                className="absolute inset-y-0 left-0 block w-full origin-left bg-frost/60 transition-transform delay-300 duration-1000 ease-out"
-                style={{ transform: `scaleX(${x})` }}
-              />
-              <i
-                className={`absolute inset-y-0 left-0 block w-full origin-left transition-[transform,background-color] duration-300 ease-out ${freezing ? "bg-frost" : m.bar}`}
-                style={{ transform: `scaleX(${x})` }}
-              />
-              <i
-                className="absolute inset-y-0 block w-0.5 bg-soot/70"
+                className="absolute -top-[3px] block h-3 w-px bg-frost/70"
                 style={{ left: m.key === "rad" ? "70%" : "25%" }}
               />
             </span>
@@ -719,20 +659,18 @@ function Status({ v, peek }: { v: Vitals; peek: boolean }) {
   );
 }
 
-/** Lines that slide in above the minimap and leave on their own. */
+/** Lines above the radar that come in out of a blur and go back into it; a repeat counts up. */
 function Feed() {
   const { notes } = useUI();
   return (
-    <ul className="m-0 flex list-none flex-col items-start gap-1.5 p-0" aria-live="polite">
+    <ul className="m-0 flex list-none flex-col items-start gap-1 p-0" aria-live="polite">
       {notes.map((n) => (
         <li
           key={n.id}
-          className="hud-note flex items-center gap-2.5 rounded-md border border-rule bg-glass py-1.5 pr-3.5 pl-2.5 font-display text-frost text-sm tracking-wide backdrop-blur-sm"
+          className={`hud-note flex items-center gap-2.5 font-display text-[15px] tracking-[0.04em] ${shadow} ${n.out ? "is-out" : ""} ${n.tone === "warm" ? "text-amber" : n.tone === "cold" ? "text-frost-soft" : "text-frost"}`}
         >
-          <i
-            className={`block h-3.5 w-0.5 rounded-full ${n.tone === "warm" ? "bg-ember" : n.tone === "cold" ? "bg-frost-soft" : "bg-frost"}`}
-          />
           {n.text}
+          {n.n > 1 && <span className="font-semibold text-frost-soft tabular-nums">×{n.n}</span>}
         </li>
       ))}
     </ul>
@@ -826,11 +764,10 @@ function Minimap() {
     }
   });
   const seeds = new Map(party.map((p) => [p.id, p.seed]));
-  const pin =
-    "absolute top-0 left-0 -mt-[11px] -ml-[11px] grid size-[22px] place-items-center rounded-full text-soot ring-2 ring-soot/60";
+  const pin = "absolute top-0 left-0 -mt-[11px] -ml-[11px]";
   return (
     <div
-      className="relative overflow-hidden rounded-xl border border-rule bg-glass shadow-[0_6px_30px_rgb(0_0_0/0.35)] backdrop-blur-sm"
+      className="relative overflow-hidden rounded-[2px] border border-rule bg-soot/55 shadow-[0_6px_30px_rgb(0_0_0/0.35)] backdrop-blur-sm"
       style={{ width: MW, height: MH }}
       aria-hidden="true"
     >
@@ -850,16 +787,16 @@ function Minimap() {
             if (el) things.current.set(l.i, el);
             else things.current.delete(l.i);
           }}
-          className="absolute top-0 left-0 -mt-[9px] -ml-[9px] opacity-0"
+          className="absolute top-0 left-0 -mt-[7px] -ml-[7px] text-frost opacity-0 drop-shadow-[0_1px_2px_rgb(0_0_0/0.9)]"
         >
-          <Badge kind={l.kind} size={18} />
+          <Glyph name={l.kind} size={14} />
         </span>
       ))}
-      <span ref={home} className={pin} style={{ background: "#ff7ab6" }}>
-        <House className="size-3" strokeWidth={2.4} />
+      <span ref={home} className={pin}>
+        <Place kind="fire" size={22} color="var(--color-ember)" />
       </span>
-      <span ref={mark} className={`${pin} opacity-0`} style={{ background: "#c4a7ff" }}>
-        <MapPin className="size-3" strokeWidth={2.4} />
+      <span ref={mark} className={`${pin} opacity-0`}>
+        <Place kind="marker" size={22} />
       </span>
       {ui.live.others.map((o) => (
         <span
@@ -873,12 +810,12 @@ function Minimap() {
           <Initials name={o.name} color={partyColor(seeds.get(o.id) ?? o.seed)} size={22} />
         </span>
       ))}
-      <span ref={goal} className={`${pin} ${objective ? "" : "opacity-0"}`} style={{ background: "#ffb347" }}>
-        <Target className="size-3" strokeWidth={2.4} />
+      <span ref={goal} className={`${pin} ${objective ? "" : "opacity-0"}`}>
+        <Place kind="goal" size={22} color="var(--color-amber)" />
       </span>
       <span
         ref={north}
-        className="absolute top-0 left-0 -mt-2.5 -ml-2.5 grid size-5 place-items-center rounded-full bg-soot/80 font-display font-semibold text-[10px] text-frost"
+        className={`absolute top-0 left-0 -mt-2 -ml-1 font-display font-semibold text-[11px] text-frost ${shadow}`}
       >
         N
       </span>
@@ -891,7 +828,9 @@ function Minimap() {
       >
         <path d="M0 -7 L6 6 L0 3 L-6 6 Z" fill="#e9eef2" stroke="#0b0d10" strokeWidth="1.2" />
       </svg>
-      <span className="absolute top-2 left-2.5 flex items-center gap-1.5 rounded-sm bg-soot/60 px-1.5 py-0.5 font-display font-semibold text-[12px] text-frost tabular-nums tracking-wide">
+      <span
+        className={`absolute top-2 left-2.5 flex items-center gap-1.5 font-display font-semibold text-[12px] text-frost tabular-nums tracking-wide ${shadow}`}
+      >
         <i className="block size-1.5 rotate-45 bg-amber" />
         <span ref={dist} />
       </span>
@@ -908,10 +847,7 @@ function Box({
   pictures: Record<string, string>;
 }) {
   return (
-    <section
-      className="hud-box w-[min(460px,100%)] rounded-[10px] border border-rule bg-glass p-4 text-frost backdrop-blur-md"
-      aria-label={box.title}
-    >
+    <section className="hud-box tip-box w-[min(460px,100%)] p-4 text-frost" aria-label={box.title}>
       <header className="mb-3 flex items-baseline justify-between gap-3 border-rule border-b pb-2">
         <h2 className="m-0 font-display font-semibold text-base uppercase tracking-[0.08em]">{box.title}</h2>
         <span className="font-display text-frost-soft text-xs uppercase tracking-[0.2em]" lang="ru">
@@ -919,18 +855,18 @@ function Box({
         </span>
       </header>
       {box.items.length ? (
-        <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+        <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-2.5 p-0">
           {box.items.map((f, i) => {
             const k = KIND.get(f.kind);
-            const src = pictures[`${f.kind}.${f.tone}`];
+            const src = itemSrc(f.kind) ?? pictures[`${f.kind}.${f.tone}`];
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: two of the same thing are told apart by place
-              <li key={i} className="flex items-center gap-2.5 rounded-md border border-rule bg-soot/40 p-2">
-                <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-soot/50">
+              <li key={i} className="flex items-center gap-2.5">
+                <span className="grid size-10 shrink-0 place-items-center">
                   {src ? (
-                    <img src={src} alt="" className="max-h-8 max-w-8" />
+                    <img src={src} alt="" className="max-h-10 max-w-10" />
                   ) : (
-                    <i className="block size-1.5 rounded-full bg-frost-soft" />
+                    <Glyph name={f.kind} size={22} className="text-frost-soft" />
                   )}
                 </span>
                 <span className="flex min-w-0 flex-col">
@@ -946,7 +882,7 @@ function Box({
           })}
         </ul>
       ) : (
-        <p className="m-0 text-frost-soft text-sm">Nothing left worth taking.</p>
+        <p className="m-0 text-frost-soft text-sm">Não sobrou nada que valha a pena levar.</p>
       )}
     </section>
   );

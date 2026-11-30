@@ -20,7 +20,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Kbd } from "@/components/ui/kbd";
 import {
   capacity,
   fits,
@@ -43,6 +42,8 @@ import {
   without,
   wrapped,
 } from "../gear";
+import { Plate } from "./glyphs";
+import { itemSrc } from "./items";
 import { sound } from "./sound";
 import { ui, useUI, type Vitals } from "./store";
 import { Tabs } from "./worldmap";
@@ -145,8 +146,7 @@ export function Inventory() {
     const { kit: k, held: h } = now.current;
     if (!k || !h) return;
     const next = stash(k, h);
-    if (!next)
-      return refuseWith(`No room for the ${kindOf(h.item).name.toLowerCase()}: wear it or make room`);
+    if (!next) return refuseWith(`${kindOf(h.item).name} não cabe: vista ou abra espaço`);
     wear(next);
     settle(h.item, next.worn !== k.worn && Object.values(next.worn).includes(h.item));
     now.current = { ...now.current, kit: next, held: null };
@@ -158,8 +158,7 @@ export function Inventory() {
     const { kit: k, held: h } = now.current;
     if (k && h) {
       const next = stash(k, h);
-      if (!next)
-        return refuseWith(`No room for the ${kindOf(h.item).name.toLowerCase()}: wear it or make room`);
+      if (!next) return refuseWith(`${kindOf(h.item).name} não cabe: vista ou abra espaço`);
       wear(next);
       // (so closing doesn't put it away a second time)
       now.current = { ...now.current, kit: next, held: null };
@@ -187,7 +186,7 @@ export function Inventory() {
       now.current = { ...now.current, held: null };
       const next = stash(k, h);
       if (next) ui.actions.kit(next);
-      else ui.note(`Left the ${kindOf(h.item).name.toLowerCase()} in the snow`, "cold");
+      else ui.note(`${kindOf(h.item).name} ficou na neve`, "cold");
     };
     addEventListener("pagehide", away);
     return () => {
@@ -200,7 +199,7 @@ export function Inventory() {
   function pick(it: Item, from: From, gx = 0, gy = 0) {
     if (!kit) return;
     if (from.at === "slot" && from.slot === "back" && kit.pack.length)
-      return refuseWith("Empty the pack first");
+      return refuseWith("Esvazie a mochila primeiro");
     wear(without(kit, it));
     setHeld({ item: it, turned: from.at === "pack" ? from.turned : false, from, gx, gy });
     setTip(null);
@@ -231,9 +230,7 @@ export function Inventory() {
       setHeld({ item: other.item, turned: other.turned, from: { at: "pack", ...other }, gx: 0, gy: 0 });
       return;
     }
-    refuseWith(
-      x < 0 || y < 0 || x + w > cols || y + h > rows ? "It doesn't fit in there" : "Something's in the way",
-    );
+    refuseWith(x < 0 || y < 0 || x + w > cols || y + h > rows ? "Não cabe aí" : "Tem algo no caminho");
   }
 
   function dropOnSlot(slot: Slot) {
@@ -245,7 +242,7 @@ export function Inventory() {
     if (slot === "back") {
       // a pack for a pack: what was in the old one goes into the new one
       const packed = repack(next, kit.pack);
-      if (!packed) return refuseWith(`The ${kindOf(held.item).name.toLowerCase()} won't hold everything`);
+      if (!packed) return refuseWith(`Não cabe tudo em: ${kindOf(held.item).name}`);
       next.pack = packed;
     }
     wear(next);
@@ -255,7 +252,7 @@ export function Inventory() {
 
   function dropInPocket(i: number) {
     if (!kit || !held) return;
-    if (!small(kindOf(held.item))) return refuseWith("Too big for a pocket");
+    if (!small(kindOf(held.item))) return refuseWith("Grande demais para um bolso");
     const prev = kit.pockets[i];
     const pockets = [...kit.pockets];
     pockets[i] = held.item;
@@ -267,7 +264,7 @@ export function Inventory() {
   function dropOnBody() {
     if (!kit || !held) return;
     const slot = slotFor(kit, held.item);
-    if (!slot) return refuseWith(`${kindOf(held.item).name} isn't worn`);
+    if (!slot) return refuseWith(`${kindOf(held.item).name}: não é de vestir`);
     dropOnSlot(slot);
   }
 
@@ -281,7 +278,7 @@ export function Inventory() {
     next.worn[slot] = it;
     if (slot === "back") {
       const packed = repack(next, next.pack);
-      if (!packed) return refuseWith(`The ${kindOf(it).name.toLowerCase()} won't hold everything`);
+      if (!packed) return refuseWith(`Não cabe tudo em: ${kindOf(it).name}`);
       next.pack = packed;
     }
     if (prev) {
@@ -295,7 +292,7 @@ export function Inventory() {
         settle(it, true);
         setHeld({ item: prev, turned: false, from: { at: "slot", slot }, gx: 0, gy: 0 });
         setTip(null);
-        setBad({ text: `Find a place for the ${kindOf(prev).name.toLowerCase()}`, n: ++counter.current });
+        setBad({ text: `Ache um lugar para: ${kindOf(prev).name}`, n: ++counter.current });
         return;
       }
       next = { ...next, pack: [...next.pack, { item: prev, x: p.x, y: p.y, turned: p.turned }] };
@@ -307,10 +304,10 @@ export function Inventory() {
   /** Into the pack (from a slot or a pocket). */
   function packNow(k: Loadout, it: Item, from: From) {
     if (from.at === "slot" && from.slot === "back" && k.pack.length)
-      return refuseWith("Empty the pack first");
+      return refuseWith("Esvazie a mochila primeiro");
     const next = without(k, it);
     const p = room(next, it);
-    if (!p) return refuseWith(gridOf(next)[0] ? "No room in the pack" : "No pack to put it in");
+    if (!p) return refuseWith(gridOf(next)[0] ? "Sem espaço na mochila" : "Sem mochila para guardar");
     wear({ ...next, pack: [...next.pack, p] });
     settle(it);
   }
@@ -318,7 +315,7 @@ export function Inventory() {
   /** Into a free pocket (from the pack). */
   function pocketNow(k: Loadout, it: Item) {
     const i = k.pockets.indexOf(null);
-    if (i < 0) return refuseWith("The pockets are full");
+    if (i < 0) return refuseWith("Os bolsos estão cheios");
     const next = without(k, it);
     next.pockets[i] = it;
     wear(next);
@@ -524,7 +521,7 @@ export function Inventory() {
 
   return (
     <section
-      aria-label="Kit"
+      aria-label="Equipamento"
       className="inv fixed inset-0 select-none"
       onContextMenu={(e) => {
         e.preventDefault();
@@ -570,20 +567,20 @@ export function Inventory() {
 
       <div className="inv-panel absolute top-[58px] bottom-0 left-0 flex w-[min(880px,66vw)] flex-col gap-4 overflow-y-auto py-[clamp(14px,3vh,30px)] pr-3 pl-[clamp(18px,3vw,48px)]">
         <header className="flex items-end gap-6 border-rule border-b pb-3">
-          <Title en="Kit" ru="Снаряжение" big />
+          <Title en="Equipamento" ru="Снаряжение" big />
           <button
             type="button"
             onClick={close}
             className="ml-auto flex cursor-pointer items-center gap-2 font-display text-frost-soft text-sm uppercase tracking-[0.14em] outline-none hover:text-frost focus-visible:text-frost"
           >
-            <Kbd>I</Kbd> Close
+            <Plate k="I" /> Fechar
           </button>
         </header>
 
         <div className="flex flex-wrap items-start gap-x-7 gap-y-5">
           {/* what's worn, laid out as a body */}
-          <section aria-label="Worn" className="flex flex-col gap-2.5">
-            <Title en="Worn" ru="На себе" />
+          <section aria-label="No corpo" className="flex flex-col gap-2.5">
+            <Title en="No corpo" ru="На себе" />
             <div
               className="inv-doll grid gap-2"
               style={{
@@ -628,7 +625,7 @@ export function Inventory() {
                     type="button"
                     data-drop="pocket"
                     data-pocket={i}
-                    aria-label={it ? `Pocket ${i + 1}: ${kindOf(it).name}` : `Pocket ${i + 1}, empty`}
+                    aria-label={it ? `Bolso ${i + 1}: ${kindOf(it).name}` : `Bolso ${i + 1}, vazio`}
                     onPointerDown={(e) => onDown(e, () => dropInPocket(i), it ?? undefined, from)}
                     onContextMenu={(e) => {
                       if (held || !it) return;
@@ -653,7 +650,7 @@ export function Inventory() {
                       <Glyph slot="pocket" />
                     )}
                     <span className="pointer-events-none absolute -bottom-0.5 left-1 font-display text-[8px] text-frost-muted/70 uppercase tracking-[0.14em]">
-                      Pocket
+                      Bolso
                     </span>
                   </button>
                 );
@@ -662,9 +659,9 @@ export function Inventory() {
           </section>
 
           {/* the pack, and what the kit adds up to */}
-          <section aria-label="Pack" className="flex min-w-0 flex-col gap-2.5">
+          <section aria-label="Mochila" className="flex min-w-0 flex-col gap-2.5">
             <div className="flex items-end gap-3">
-              <Title en={pack ? pack.name : "No pack"} ru={pack ? pack.ru : "Без рюкзака"} />
+              <Title en={pack ? pack.name : "Sem mochila"} ru={pack ? pack.ru : "Без рюкзака"} />
               {pack && (
                 <>
                   <span className="pb-0.5 font-display text-frost-muted text-xs tabular-nums tracking-[0.12em]">
@@ -675,7 +672,7 @@ export function Inventory() {
                     onClick={sortPack}
                     className="press ml-auto cursor-pointer rounded-sm border border-rule px-2 py-0.5 font-display text-[11px] text-frost-soft uppercase tracking-[0.16em] outline-none hover:border-frost/40 hover:text-frost focus-visible:border-frost"
                   >
-                    Sort
+                    Arrumar
                   </button>
                 </>
               )}
@@ -772,19 +769,19 @@ export function Inventory() {
         <footer className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-1.5 border-rule border-t pt-3 font-display text-[11px] text-frost-soft uppercase tracking-[0.14em]">
           {held ? (
             <>
-              <Prompt k="Click">Put down</Prompt>
-              <Prompt k="R">Turn</Prompt>
-              <Prompt k="↑↓←→">Move</Prompt>
-              <Prompt k="Enter">Place</Prompt>
-              <Prompt k="Esc">Put back</Prompt>
+              <Prompt k="Clique">Largar</Prompt>
+              <Prompt k="R">Girar</Prompt>
+              <Prompt k="↑↓←→">Mover</Prompt>
+              <Prompt k="Enter">Colocar</Prompt>
+              <Prompt k="Esc">Devolver</Prompt>
             </>
           ) : (
             <>
-              <Prompt k="Click">Pick up</Prompt>
-              <Prompt k="Double-click">Wear · take off</Prompt>
-              <Prompt k="Shift+click">Quick move</Prompt>
-              <Prompt k="Right-click">Options</Prompt>
-              <Prompt k="Esc">Back</Prompt>
+              <Prompt k="Clique">Pegar</Prompt>
+              <Prompt k="Clique duplo">Vestir · tirar</Prompt>
+              <Prompt k="Shift+clique">Mover rápido</Prompt>
+              <Prompt k="Botão direito">Opções</Prompt>
+              <Prompt k="Esc">Voltar</Prompt>
             </>
           )}
           {bad && (
@@ -847,7 +844,7 @@ export function Inventory() {
                   ...next,
                   pack: [...next.pack, { item: menu.item, x: f.x, y: f.y, turned: !f.turned }],
                 });
-              else refuseWith("No room to turn it there");
+              else refuseWith("Sem espaço para girar aí");
             },
           })}
         />
@@ -876,15 +873,15 @@ function actionsFor(
   const out: { label: string; hint?: string; run: () => void; off?: string | null }[] = [];
   // what's eaten, drunk or put on a wound comes first
   if (k.food || k.drink || k.heal)
-    out.push({ label: k.heal ? "Dress a wound" : k.food ? "Eat" : "Drink", run: run.use });
-  if (from.at === "slot") out.push({ label: "Take off", hint: "Double-click", run: run.pack });
+    out.push({ label: k.heal ? "Fazer curativo" : k.food ? "Comer" : "Beber", run: run.use });
+  if (from.at === "slot") out.push({ label: "Tirar", hint: "Clique duplo", run: run.pack });
   else {
     if (k.slot === "hand") {
       for (const slot of ["primary", "secondary"] as Slot[]) {
         const there = kit.worn[slot];
         out.push({
-          label: `Hold in the ${slot === "primary" ? "right" : "left"} hand`,
-          hint: there ? `for the ${kindOf(there).name.toLowerCase()}` : undefined,
+          label: `Segurar na mão ${slot === "primary" ? "direita" : "esquerda"}`,
+          hint: there ? `no lugar de: ${kindOf(there).name}` : undefined,
           run: () => run.wear(slot),
           off: refuse(kit, it, slot),
         });
@@ -893,21 +890,21 @@ function actionsFor(
       const slot = k.slot as Slot;
       const there = kit.worn[slot];
       out.push({
-        label: there ? `Wear for the ${kindOf(there).name.toLowerCase()}` : "Wear",
-        hint: "Double-click",
+        label: there ? `Vestir no lugar de: ${kindOf(there).name}` : "Vestir",
+        hint: "Clique duplo",
         run: () => run.wear(slot),
         off: refuse(kit, it, slot),
       });
     }
     if (from.at === "pack" && small(k))
       out.push({
-        label: "To a pocket",
+        label: "Para um bolso",
         run: run.pocket,
-        off: kit.pockets.includes(null) ? null : "The pockets are full",
+        off: kit.pockets.includes(null) ? null : "Os bolsos estão cheios",
       });
     if (from.at === "pocket")
-      out.push({ label: "Into the pack", run: run.pack, off: gridOf(kit)[0] ? null : "No pack" });
-    if (from.at === "pack" && k.w !== k.h) out.push({ label: "Turn", hint: "R", run: run.turn });
+      out.push({ label: "Para a mochila", run: run.pack, off: gridOf(kit)[0] ? null : "Sem mochila" });
+    if (from.at === "pack" && k.w !== k.h) out.push({ label: "Girar", hint: "R", run: run.turn });
   }
   return out;
 }
@@ -973,7 +970,7 @@ function Menu({
           </button>
         ))
       ) : (
-        <span className="px-2.5 py-1.5 text-frost-muted text-sm">Nothing to do with it yet</span>
+        <span className="px-2.5 py-1.5 text-frost-muted text-sm">Nada a fazer com isso ainda</span>
       )}
     </div>
   );
@@ -1009,11 +1006,11 @@ function Tip({
   const w = worn && kindOf(worn);
   const rows: [string, number, number | undefined, (v: number) => string, boolean][] = [];
   if (k.warmth || w?.warmth)
-    rows.push(["Warmth", k.warmth ?? 0, w?.warmth, (v) => `${Math.round(v * 100)}`, true]);
+    rows.push(["Calor", k.warmth ?? 0, w?.warmth, (v) => `${Math.round(v * 100)}`, true]);
   if (k.wind || w?.wind)
-    rows.push(["Windproof", k.wind ?? 0, w?.wind, (v) => `${Math.round(v * 100)}`, true]);
-  if (k.carry) rows.push(["Carries more", k.carry, w?.carry, (v) => `${v} kg`, true]);
-  rows.push(["Weight", k.kg ?? 0, w?.kg, (v) => `${v.toFixed(v < 1 ? 2 : 1)} kg`, false]);
+    rows.push(["Corta-vento", k.wind ?? 0, w?.wind, (v) => `${Math.round(v * 100)}`, true]);
+  if (k.carry) rows.push(["Carrega mais", k.carry, w?.carry, (v) => `${v} kg`, true]);
+  rows.push(["Peso", k.kg ?? 0, w?.kg, (v) => `${v.toFixed(v < 1 ? 2 : 1)} kg`, false]);
   return (
     <div
       ref={place}
@@ -1035,7 +1032,7 @@ function Tip({
             {k.ru}
           </p>
           <p className="m-0 font-display text-[10px] text-frost-muted uppercase tracking-[0.16em]">
-            {k.slot ? (k.slot === "hand" ? "Either hand" : slotName(k.slot as Slot)) : "Pocket"} · {k.w}×{k.h}
+            {k.slot ? (k.slot === "hand" ? "Qualquer mão" : slotName(k.slot as Slot)) : "Bolso"} · {k.w}×{k.h}
             {k.grid ? ` · holds ${k.grid[0]}×${k.grid[1]}` : ""}
           </p>
         </div>
@@ -1148,7 +1145,7 @@ function Title({ en, ru, big }: { en: string; ru: string; big?: boolean }) {
 function Prompt({ k, children }: { k: string; children: ReactNode }) {
   return (
     <span className="flex items-center gap-1.5">
-      <Kbd>{k}</Kbd>
+      <Plate k={k} />
       {children}
     </span>
   );
@@ -1203,17 +1200,17 @@ function Meter({
 /** How the body is: the HUD's meters, all of them, each number shown with the pointer on its row. */
 function Condition({ v }: { v: Vitals }) {
   const rows: [keyof Vitals, string, string, string][] = [
-    ["health", "Health", "Здоровье", "bg-health"],
-    ["stamina", "Breath", "Дыхание", "bg-stamina"],
-    ["warmth", "Body heat", "Тепло тела", "bg-warmth"],
-    ["food", "Food", "Еда", "bg-food"],
-    ["water", "Water", "Вода", "bg-water"],
-    ["rad", "Radiation", "Радиация", "bg-rad"],
+    ["health", "Vida", "Здоровье", "bg-health"],
+    ["stamina", "Fôlego", "Дыхание", "bg-stamina"],
+    ["warmth", "Calor do corpo", "Тепло тела", "bg-warmth"],
+    ["food", "Comida", "Еда", "bg-food"],
+    ["water", "Água", "Вода", "bg-water"],
+    ["rad", "Radiação", "Радиация", "bg-rad"],
   ];
   return (
-    <section aria-label="How you are" className="mt-1 flex flex-col gap-2 border-rule border-t pt-3">
+    <section aria-label="Como você está" className="mt-1 flex flex-col gap-2 border-rule border-t pt-3">
       <p className="m-0 flex items-baseline gap-2 font-display text-[11px] text-frost uppercase tracking-[0.16em]">
-        How you are
+        Como você está
         <span className="text-[8px] text-frost-muted/70 tracking-[0.2em]" lang="ru">
           Состояние
         </span>
@@ -1239,19 +1236,19 @@ function Stats({ kit, kg, max }: { kit: Loadout; kg: number; max: number }) {
     wind = windproof(kit);
   return (
     <section
-      aria-label="What the kit adds up to"
+      aria-label="O que o equipamento soma"
       className="mt-1 flex flex-col gap-2 border-rule border-t pt-3"
     >
-      <Meter label="Warmth" ru="Тепло" value={warm} text={`${Math.round(warm * 100)}%`} tone="bg-warmth" />
+      <Meter label="Calor" ru="Тепло" value={warm} text={`${Math.round(warm * 100)}%`} tone="bg-warmth" />
       <Meter
-        label="Windproof"
+        label="Corta-vento"
         ru="Ветер"
         value={wind}
         text={`${Math.round(wind * 100)}%`}
         tone="bg-frost-soft"
       />
       <Meter
-        label="Load"
+        label="Carga"
         ru="Груз"
         value={kg / max}
         text={`${kg.toFixed(1)} / ${max} kg`}
@@ -1260,7 +1257,7 @@ function Stats({ kit, kg, max }: { kit: Loadout; kg: number; max: number }) {
       />
       {kg > max && (
         <p className="m-0 font-display text-[10px] text-health uppercase tracking-[0.14em]">
-          Overloaded: running tires you fast
+          Carga demais: correr cansa rápido
         </p>
       )}
     </section>
@@ -1421,6 +1418,8 @@ function Picture({
   turned?: boolean;
   settle?: number;
 }) {
+  // the small things have their own rendered pictures (ui/items.tsx); the worn gear its portrait
+  src = itemSrc(k.id) ?? src;
   // the picture is drawn at the thing's own w:h; fit it inside the box (turned: inside the box on its side)
   const [bw, bh] = turned ? [box[1], box[0]] : box;
   const s = Math.min(bw / k.w, bh / k.h) * 0.9;

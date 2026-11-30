@@ -237,40 +237,40 @@ export function say(s: State, who: Who, pid: string): string[] {
     if (s.ilya === "well")
       return brought?.pid === pid
         ? [
-            "You went down that mine for him. Sit by the fire. Eat something.",
-            "I won't forget it. Not while I live.",
+            "Você desceu naquela mina por ele. Senta perto do fogo. Come alguma coisa.",
+            "Eu não vou esquecer. Não enquanto eu viver.",
           ]
         : [
-            `${brought?.name ?? "Someone"} brought it. He's sleeping. Really sleeping, the first time in days.`,
+            `${brought?.name ?? "Alguém"} trouxe o remédio. Ele está dormindo. Dormindo de verdade, pela primeira vez em dias.`,
           ];
     if (s.ilya === "dead")
       return knows(s, pid, "asked")
-        ? ["I asked you. You had legs, and you had three days."]
-        : ["He's gone. Leave me be."];
+        ? ["Eu pedi a você. Você tinha pernas, e tinha três dias."]
+        : ["Ele se foi. Me deixa em paz."];
     if (!knows(s, pid, "asked"))
       return [
-        "Ilya's burning up. Two nights now he's been talking to people who aren't there.",
-        "Pyotr says the miners kept medicine at Shaft No. 9. I can't walk that far. You can.",
+        "O Ilya está ardendo em febre. Faz duas noites que ele conversa com gente que não está aqui.",
+        "O Pyotr diz que os mineiros guardavam remédio na Mina nº 9. Eu não aguento andar até lá. Você aguenta.",
       ];
-    if (day >= 3) return ["Tonight, Pyotr says. If nothing comes by tonight..."];
-    if (day === 2) return ["He's worse. He called me by his mother's name this morning."];
-    return ["Go while it's light. Pyotr knows the way."];
+    if (day >= 3) return ["Esta noite, diz o Pyotr. Se nada chegar até esta noite..."];
+    if (day === 2) return ["Ele piorou. Hoje de manhã me chamou pelo nome da mãe."];
+    return ["Vai enquanto está claro. O Pyotr sabe o caminho."];
   }
   if (who === "pyotr") {
-    if (night) return ["Stay by the fire. Nobody walks out there in the dark. Not anymore."];
-    if (s.ilya === "well") return ["The boy will live. Now we need meat, or none of us will."];
-    if (s.ilya === "dead") return ["Nina hasn't said a word since. Leave her be a while."];
+    if (night) return ["Fica perto do fogo. Ninguém anda lá fora no escuro. Não mais."];
+    if (s.ilya === "well") return ["O menino vai viver. Agora precisamos de carne, ou nenhum de nós vai."];
+    if (s.ilya === "dead") return ["A Nina não disse uma palavra desde então. Deixa ela quieta um tempo."];
     return [
-      "The miners kept a first-aid room down in Shaft No. 9. Down the road to the crossroads, then the road that ends under the mountain. You'll see the mountain from the crossroads.",
-      "Take a light. It's black as a cellar in there, and colder than out here.",
+      "Os mineiros tinham uma enfermaria lá embaixo, na Mina nº 9. Pega a estrada até a encruzilhada, depois a estrada que acaba no pé da montanha. Da encruzilhada você vê a montanha.",
+      "Leva luz. Lá dentro é escuro feito porão, e mais frio que aqui fora.",
     ];
   }
-  if (s.ilya === "dead") return ["Three of us now. I wrote his name last night, and then I crossed it out."];
-  if (brought?.pid === pid) return ["Nina told me what you did. It's in the book now."];
-  if (s.ilya === "well") return ["Still four of us. I wrote that down too, and underlined it."];
+  if (s.ilya === "dead") return ["Agora somos três. Escrevi o nome dele ontem à noite, e depois risquei."];
+  if (brought?.pid === pid) return ["A Nina me contou o que você fez. Já está no caderno."];
+  if (s.ilya === "well") return ["Ainda somos quatro. Escrevi isso também, e sublinhei."];
   return [
-    "Four of us left in Zarechye, counting Ilya. And you. I write it down every evening.",
-    "Search the houses. Their people won't be needing any of it.",
+    "Sobramos quatro em Zarechye, contando o Ilya. E você. Eu anoto isso toda noite.",
+    "Revista as casas. O povo delas não vai mais precisar de nada.",
   ];
 }
 
@@ -281,33 +281,33 @@ export type Topic = { label: string; lines: string[] };
 export function topics(s: State, who: Who, pid: string): Topic[] {
   const out: Topic[] = [];
   if (who === "nina")
-    out.push({ label: s.ilya === "dead" ? "Nina…" : "How is Ilya?", lines: say(s, who, pid) });
+    out.push({ label: s.ilya === "dead" ? "Nina…" : "Como está o Ilya?", lines: say(s, who, pid) });
   if (who === "pyotr") {
     if (s.ilya === "sick")
       out.push({
-        label: "Where would there be medicine?",
+        label: "Onde teria remédio?",
         lines: say({ ...s, time: DAY / 2 }, who, pid),
       });
-    out.push({ label: "How are things?", lines: say(s, who, pid).slice(0, 1) });
+    out.push({ label: "Como andam as coisas?", lines: say(s, who, pid).slice(0, 1) });
     out.push({
-      label: "What's out there?",
+      label: "O que tem lá fora?",
       lines: [
-        "Wolves, at night, in packs, and bolder every week.",
-        "And something bigger. Tracks by the ostrog like a bear's, but wider than any bear's.",
+        "Lobos, à noite, em bando, e mais ousados a cada semana.",
+        "E uma coisa maior. Rastros perto do ostrog como os de um urso, mas mais largos que os de qualquer urso.",
       ],
     });
   }
   if (who === "vera") {
-    out.push({ label: "How many are left?", lines: say(s, who, pid) });
+    out.push({ label: "Quantos sobraram?", lines: say(s, who, pid) });
     out.push({
-      label: "What do you write in that book?",
+      label: "O que você escreve nesse caderno?",
       lines: [
-        "Who's left, and who's gone. Somebody has to remember who lived here.",
-        "The district's people, all of them. Not just the ones the radio counted.",
+        "Quem ficou, e quem se foi. Alguém tem que lembrar de quem morava aqui.",
+        "O povo do distrito, todo ele. Não só os que o rádio contou.",
       ],
     });
   }
-  out.push({ label: "Goodbye", lines: [] });
+  out.push({ label: "Até logo", lines: [] });
   return out;
 }
 
@@ -330,20 +330,20 @@ export function paper(seed: number, i: number, kind: "letter" | "photo") {
   if (kind === "photo")
     return pick(
       [
-        `${name(1)} and ${name(2)} by a lake in summer. On the back: "Before the shift, the last good day."`,
-        `A class photograph outside the school. One face is circled in pencil: ${name(3)}.`,
-        `Miners at the head of Shaft No. 9, squinting into the sun. Someone has written the date: the week before.`,
-        `A wedding: ${name(4)}, laughing, snow in her hair. "We'll come back for you," on the back.`,
+        `${name(1)} e ${name(2)} à beira de um lago, no verão. No verso: "Antes do turno, o último dia bom."`,
+        `Uma foto de turma em frente à escola. Um rosto está circulado a lápis: ${name(3)}.`,
+        `Mineiros na boca da Mina nº 9, apertando os olhos contra o sol. Alguém escreveu a data: a semana anterior.`,
+        `Um casamento: ${name(4)}, rindo, com neve no cabelo. "Vamos voltar para buscar você", no verso.`,
       ],
       5,
     );
   return pick(
     [
-      `${name(1)}, they're taking the families from the other side of the river first. They say ours come tomorrow. — ${name(2)}`,
-      `To whoever finds this: the evacuation order came the day BEFORE the flash. Ask why. — ${name(3)}`,
-      `Mama, the soldiers turned the buses round at the checkpoint. We are walking back to Zarechye. — ${name(4)}`,
-      `${name(1)}, the clocks in the closed city stopped at 4:12. Ours stopped at 4:40. Think about that. — ${name(2)}`,
-      `List of families for the second convoy: ${name(1)}, ${name(3)}, ${name(4)}... (the rest is burnt)`,
+      `${name(1)}, estão levando primeiro as famílias do outro lado do rio. Dizem que as nossas vão amanhã. — ${name(2)}`,
+      `A quem encontrar isto: a ordem de evacuação chegou um dia ANTES do clarão. Pergunte por quê. — ${name(3)}`,
+      `Mamãe, os soldados mandaram os ônibus voltarem no posto de controle. Estamos voltando a pé para Zarechye. — ${name(4)}`,
+      `${name(1)}, os relógios da cidade fechada pararam às 4:12. Os nossos pararam às 4:40. Pense nisso. — ${name(2)}`,
+      `Lista de famílias para o segundo comboio: ${name(1)}, ${name(3)}, ${name(4)}... (o resto está queimado)`,
     ],
     6,
   );
@@ -351,14 +351,14 @@ export function paper(seed: number, i: number, kind: "letter" | "photo") {
 
 /** What Ilya's door says. */
 export function ilyaSays(s: State) {
-  if (s.ilya === "well") return "Ilya sleeps. The fever's broken.";
-  if (s.ilya === "dead") return "The bed is empty. Nina has folded the blanket.";
+  if (s.ilya === "well") return "O Ilya dorme. A febre passou.";
+  if (s.ilya === "dead") return "A cama está vazia. A Nina dobrou o cobertor.";
   const day = dayOf(s.time);
   return day >= 3
-    ? "Ilya doesn't wake when you come in. His breath rattles."
+    ? "O Ilya não acorda quando você entra. A respiração dele chia."
     : day === 2
-      ? "Ilya's lips are cracked. He doesn't know you."
-      : "Ilya lies under three blankets, shivering, burning to the touch.";
+      ? "Os lábios do Ilya estão rachados. Ele não reconhece você."
+      : "O Ilya está debaixo de três cobertores, tremendo, ardendo ao toque.";
 }
 
 // --- kept and sent --------------------------------------------------------------------------------------

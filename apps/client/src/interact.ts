@@ -62,27 +62,27 @@ const RING = 2.3;
 
 // what each kind of place is called, and what E does there
 const BOXES: Record<string, [title: string, ru: string, verb: string]> = {
-  izba: ["House", "Изба", "Search"],
-  burnt: ["Burnt house", "Пепелище", "Search the ashes"],
-  shed: ["Shed", "Сарай", "Search"],
-  car: ["Car", "Машина", "Search"],
-  aid: ["First-aid cabinet", "Медпункт", "Search"],
+  izba: ["Casa", "Изба", "Revistar"],
+  burnt: ["Casa queimada", "Пепелище", "Revirar as cinzas"],
+  shed: ["Galpão", "Сарай", "Revistar"],
+  car: ["Carro", "Машина", "Revistar"],
+  aid: ["Armário de primeiros socorros", "Медпункт", "Revistar"],
 };
 
 // the tip the first time each kind of place is in reach (ui/store.ts `hint`)
 const HINTS: Record<Place["t"], string> = {
-  box: "Hold [E] to search. What you take is gone for everyone.",
-  loot: "Press [E] to pick it up. Roubles, cartridges and papers go in your pockets.",
-  talk: "Press [E] to talk. Scroll or use [↑] [↓] to choose what to ask, [Q] to leave.",
-  ilya: "Press [E] to look in on Ilya.",
-  fire: "Press [E] for tea by the fire. Standing near it warms and dries you.",
+  box: "Segure [E] para revistar. O que você leva some para todo mundo.",
+  loot: "Aperte [E] para pegar. Rublos, cartuchos e papéis vão para os bolsos.",
+  talk: "Aperte [E] para conversar. Use a rodinha ou [↑] [↓] para escolher o que perguntar, [Q] para sair.",
+  ilya: "Aperte [E] para ver como o Ilya está.",
+  fire: "Aperte [E] para tomar chá junto ao fogo. Ficar perto dele aquece e seca você.",
 };
 
 // what the kettle gives, said as it's poured (one after another)
 const TEA = [
-  "Vera pours from the kettle on the coals: birch leaves and snow-water, scalding.",
-  "Pyotr hands you the mug without a word. It burns your fingers through the mittens.",
-  'Nina fills the mug to the brim. "Drink it all. You\'re grey."',
+  "Vera serve da chaleira nas brasas: folhas de bétula e água de neve, pelando.",
+  "Pyotr passa a caneca sem dizer nada. Ela queima os dedos através das luvas.",
+  'Nina enche a caneca até a boca. "Bebe tudo. Você está cinza."',
 ];
 
 export function makeInteract(
@@ -224,17 +224,17 @@ export function makeInteract(
   /** What E does at a spot, and what the spot is called on the right-hand list. */
   function verb(s: Spot): { verb: string; name: string; off?: boolean } {
     if (s.t === "box")
-      return gone(s) ? { verb: "Nothing left", name: s.title, off: true } : { verb: s.verb, name: s.title };
-    if (s.t === "talk") return { verb: "Talk", name: VILLAGERS[s.who].name };
-    if (s.t === "loot") return { verb: "Pick up", name: s.kind };
+      return gone(s) ? { verb: "Nada sobrou", name: s.title, off: true } : { verb: s.verb, name: s.title };
+    if (s.t === "talk") return { verb: "Conversar", name: VILLAGERS[s.who].name };
+    if (s.t === "loot") return { verb: "Pegar", name: s.kind };
     if (s.t === "ilya")
       return {
-        verb: antibiotics() && session.state.ilya === "sick" ? "Give the antibiotics" : "Look in",
-        name: "Ilya's house",
+        verb: antibiotics() && session.state.ilya === "sick" ? "Dar os antibióticos" : "Ver como está",
+        name: "Casa do Ilya",
       };
     return teaT > 0
-      ? { verb: "The kettle's on the coals", name: "The fire", off: true }
-      : { verb: "Drink tea", name: "The fire" };
+      ? { verb: "A chaleira está nas brasas", name: "A fogueira", off: true }
+      : { verb: "Tomar chá", name: "A fogueira" };
   }
 
   function showBox() {
@@ -275,11 +275,11 @@ export function makeInteract(
       }
       k = next;
       if (!session.ask({ t: "take", box: open.box, i: f.i })) {
-        ui.note("Nobody's holding the world yet: wait a moment", "cold");
+        ui.note("Ninguém está segurando o mundo ainda: espere um pouco", "cold");
         return;
       }
     }
-    if (full) ui.note("No room for the rest", "cold");
+    if (full) ui.note("Sem espaço para o resto", "cold");
   }
 
   /** The conversation, as the HUD shows it. */
@@ -316,14 +316,14 @@ export function makeInteract(
     } else if (s.t === "loot") {
       if (session.ask({ t: "take", box: `loot:${s.i}`, i: 0 })) {
         if (s.kind === "letter" || s.kind === "photo") asked.push(s.i);
-      } else ui.note("Nobody's holding the world yet: wait a moment", "cold");
+      } else ui.note("Ninguém está segurando o mundo ainda: espere um pouco", "cold");
     } else if (s.t === "ilya") {
       const a = antibiotics();
       if (a && session.state.ilya === "sick") {
         kit.set(without(kit.get(), a));
         session.ask({ t: "give", kind: a.kind });
         speak("", "", [
-          "You break an ampoule into a spoon of water and get it past his teeth. Nina holds his head.",
+          "Você quebra uma ampola numa colher d'água e a faz passar pelos dentes dele. Nina segura a cabeça do menino.",
         ]);
       } else speak("", "", [ilyaSays(session.state)]);
     } else if (s.t === "fire" && teaT <= 0) {
@@ -367,8 +367,8 @@ export function makeInteract(
     if (talk)
       return {
         list: [
-          { label: "Ask", key: "E" },
-          { label: "Leave", key: "Q" },
+          { label: "Perguntar", key: "E" },
+          { label: "Sair", key: "Q" },
         ],
         name: VILLAGERS[talk.spot.who].name,
         voice: talk.spot.who,
@@ -376,8 +376,8 @@ export function makeInteract(
     if (open)
       return {
         list: [
-          { label: "Take everything", key: "E" },
-          { label: "Leave", key: "Q" },
+          { label: "Pegar tudo", key: "E" },
+          { label: "Sair", key: "Q" },
         ],
         name: open.title,
       };
@@ -419,7 +419,7 @@ export function makeInteract(
           sound.found(1);
           gain(r.kind, 1);
         }
-      } else ui.note(`No room: the ${KIND.get(r.kind)?.name.toLowerCase()} is left behind`, "cold");
+      } else ui.note(`Sem espaço: ${KIND.get(r.kind)?.name ?? r.kind} ficou para trás`, "cold");
     },
     /** Each frame: what's in reach, the held search, the place open, the villagers turned to whoever talks. */
     update(dt: number, x: number, z: number, yaw: number, playing: boolean) {
@@ -457,7 +457,7 @@ export function makeInteract(
           open = target;
           sound.open();
           showBox();
-          if (!left(session.state, open.box).length) ui.note("Nothing here worth taking", "cold");
+          if (!left(session.state, open.box).length) ui.note("Nada aqui que valha a pena levar", "cold");
         }
       } else held = 0;
       showBox();

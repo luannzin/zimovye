@@ -1,7 +1,8 @@
 # Zimovye
 
 Co-op survival in a Soviet backwater the winter after the flash, for up to eight players in the
-browser. No account, no install for players, no game server: a link is the lobby.
+browser. No account, no install for players, no game server: a link is the lobby. The game speaks
+Brazilian Portuguese; the labels quoted below are the game's own.
 
 ## Start in two minutes
 
@@ -13,11 +14,11 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:5190, wait for the title, and choose **New world**.
+Open http://localhost:5190, wait for the title, and choose **Novo mundo** (new world).
 
 ### Play with friends
 
-1. In the menu (`Esc`), choose **Copy invite link** and send it.
+1. In the menu (`Esc`), choose **Copiar link de convite** (copy invite link) and send it.
 2. Your friends open it in one of two ways:
    - **Each runs the game too** (same commit: `bun install`, `bun run dev`). The link points at
      `localhost:5190`, so it opens on their own machine and joins your world.
@@ -29,16 +30,16 @@ Open http://localhost:5190, wait for the title, and choose **New world**.
 3. Up to eight per link. Whoever is in the room first hosts; if they leave, the next player carries
    on.
 
-Every world is a new map: the district is laid out from the world's link, so **New world** gives
+Every world is a new map: the district is laid out from the world's link, so **Novo mundo** gives
 you new land, a new river and the places in new spots, and everyone with the link gets the same one.
-Every world saves itself in each player's browser. Anyone who played it can choose **Load world**
-later, and its link works again for everyone.
+Every world saves itself in each player's browser. Anyone who played it can choose **Carregar
+mundo** (load world) later, and its link works again for everyone.
 
 ## How to play
 
 **The goal.** Morning, the first day, Zarechye. Three villagers keep a fire by the well: Nina
 Petrovna, Pyotr and Vera Ivanovna. Nina's grandson Ilya has a fever. Bring the antibiotics from the
-miners' first-aid cabinet in Shaft No. 9 to Nina's house (the one nearest the fire) before dusk on
+miners' first-aid cabinet in Mina nº 9 (Shaft No. 9) to Nina's house (the one nearest the fire) before dusk on
 the third day, or he dies. A day lasts 48 minutes.
 
 1. Talk to Nina (`E`), then Pyotr: he tells you the way to the mine.
@@ -50,7 +51,7 @@ the third day, or he dies. A day lasts 48 minutes.
 **Staying alive.** Six meters: health, stamina, warmth, radiation, food, water.
 
 - The fire warms you, dries you and melts the snow off your coat. Its kettle gives tea.
-- Eat and drink from the kit: right click a thing, then **Eat** or **Drink**.
+- Eat and drink from the kit: right click a thing, then **Comer** (eat) or **Beber** (drink).
 - Night is dark and much colder. Walls and roofs keep the wind off.
 - Ice: white is thick, black is thin. Keep moving on thin ice, and don't jump.
 - If your body gives out, you wake by the fire.
@@ -69,7 +70,7 @@ the third day, or he dies. A day lasts 48 minutes.
 | `Tab` or `I` | Kit: what you wear and carry, and how you are |
 | `V` | Over the shoulder or first person |
 | `M` | Map and journal (`Q` `E` switch tabs; drag, right drag to turn, `R` flat or 2.5D, double-click a marker) |
-| `Esc` | Menu (**Settings**: video presets, **Detect best settings**) |
+| `Esc` | Menu (**Configurações**: video presets, **Detectar as melhores configurações**) |
 | `1` to `9` | Viewpoints |
 | `H` | Frame rate and render scale |
 

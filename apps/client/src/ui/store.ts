@@ -18,11 +18,12 @@ export type Vitals = {
   food: number;
   water: number;
 };
-export type Note = { id: number; text: string; tone?: "warm" | "cold" };
+/** A line in the feed: how many times it was said while showing, and whether it's leaving. */
+export type Note = { id: number; text: string; tone?: "warm" | "cold"; n: number; out?: boolean };
 /** Something the keys do now, on the right-hand list: what, which key, how far a held key has got. */
 export type Action = { label: string; key: string; hold?: number; off?: boolean };
 /** A thing just picked up, on its way up the right side: its kind (gear or loot), how many. */
-export type Pickup = { id: number; kind: string; n: number };
+export type Pickup = { id: number; kind: string; n: number; out?: boolean };
 /** A paper found: what it is, what's written on it, the day it was found. */
 export type Paper = { kind: "letter" | "photo"; text: string; day: number };
 /** A thing lying about, on the map and the radar: where (map 0..1), its kind, its place in world.loot. */
@@ -96,7 +97,7 @@ export type UIState = {
 
 let state: UIState = {
   phase: "loading",
-  stage: "Waking up…",
+  stage: "Acordando…",
   progress: 0,
   // (the game sets the saved settings before anything shows them)
   video: withPreset({ dynamic: true, fps: 0 } as Video, 2),
@@ -149,6 +150,22 @@ const seen = new Set<string>(
     }
   })(),
 );
+/** The feed's and the pickups' lines leave on their own: blurred out over the last 0.4 s of 4 s. */
+const leaving = new Map<number, number[]>();
+function expire(key: "notes" | "pickups", id: number) {
+  for (const t of leaving.get(id) ?? []) clearTimeout(t);
+  const list = () => state[key] as { id: number; out?: boolean }[];
+  leaving.set(id, [
+    window.setTimeout(
+      () => ui.set({ [key]: list().map((x) => (x.id === id ? { ...x, out: true } : x)) }),
+      3600,
+    ),
+    window.setTimeout(() => {
+      leaving.delete(id);
+      ui.set({ [key]: list().filter((x) => x.id !== id) });
+    }, 4000),
+  ]);
+}
 function nextHint() {
   const text = hints.shift();
   ui.set({ hint: text ? { id: ++noteId, text } : null });
@@ -165,11 +182,12 @@ export const ui = {
     listeners.add(l);
     return () => listeners.delete(l);
   },
-  /** Adds a line to the feed; it leaves on its own after 4 s. */
+  /** Adds a line to the feed; one already showing is renewed with a count instead. Leaves after 4 s. */
   note(text: string, tone?: Note["tone"]) {
-    const n = { id: ++noteId, text, tone };
-    ui.set({ notes: [...state.notes.slice(-3), n] });
-    setTimeout(() => ui.set({ notes: state.notes.filter((x) => x !== n) }), 4000);
+    const same = state.notes.find((x) => x.text === text && !x.out);
+    const n: Note = same ? { ...same, n: same.n + 1 } : { id: ++noteId, text, tone, n: 1 };
+    ui.set({ notes: [...state.notes.filter((x) => x !== same).slice(-3), n] });
+    expire("notes", n.id);
   },
   /** Shows a tip on the left (keys as `[E]`), once ever for `key`, after any tip already showing. */
   hint(key: string, text: string) {
@@ -185,7 +203,7 @@ export const ui = {
   pickup(kind: string, n: number) {
     const p = { id: ++noteId, kind, n };
     ui.set({ pickups: [...state.pickups.slice(-3), p] });
-    setTimeout(() => ui.set({ pickups: state.pickups.filter((x) => x !== p) }), 4000);
+    expire("pickups", p.id);
   },
   /**
    * Written by the game every frame and read by the HUD in its own animation frame, so the minimap

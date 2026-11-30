@@ -20,7 +20,7 @@ export async function buildWorld(
   const results: (Ground | Float32Array)[] = new Array(list.length);
   let next = 0,
     done = 0;
-  say("Raising the land…", 0.05);
+  say("Erguendo a terra…", 0.05);
   pool[0].postMessage({ type: "survey", seed, n: SURVEY_N });
   await new Promise<void>((resolve, reject) => {
     const feed = (w: Worker) => {
@@ -37,7 +37,7 @@ export async function buildWorld(
         }
         results[e.data.id] = e.data.result;
         say(
-          done < list.length / 2 ? "Raising the land…" : "Digging the mine…",
+          done < list.length / 2 ? "Erguendo a terra…" : "Cavando a mina…",
           0.05 + (++done / list.length) * 0.6,
         );
         if (done === list.length) resolve();

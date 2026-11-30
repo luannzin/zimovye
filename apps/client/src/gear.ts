@@ -66,7 +66,7 @@ export const KINDS: Kind[] = [
     id: "hat_ushanka",
     name: "Ushanka",
     ru: "Ушанка",
-    about: "Fur, with flaps that tie up in the warm and come down when the cold bites.",
+    about: "Pele, com abas que se amarram no calor e descem quando o frio aperta.",
     slot: "head",
     w: 2,
     h: 2,
@@ -75,9 +75,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "hat_hood",
-    name: "Quilted hood",
+    name: "Capuz acolchoado",
     ru: "Капюшон",
-    about: "Cut from an old coat. Keeps the snow out of the collar.",
+    about: "Cortado de um casaco velho. Não deixa a neve entrar pela gola.",
     slot: "head",
     w: 2,
     h: 2,
@@ -85,9 +85,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "hat_tankist",
-    name: "Tankist's helmet",
+    name: "Capacete de tanquista",
     ru: "Танкошлем",
-    about: "Padded leather ribs, the earphone cups long dead.",
+    about: "Nervuras de couro acolchoado, os fones mortos há muito tempo.",
     slot: "head",
     w: 2,
     h: 2,
@@ -95,9 +95,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "hat_knit",
-    name: "Knit cap",
+    name: "Gorro de lã",
     ru: "Вязаная шапка",
-    about: "Wool, with a bobble. Rolls up small enough for a pocket.",
+    about: "Lã, com pompom. Enrola pequeno o bastante para caber num bolso.",
     slot: "head",
     w: 1,
     h: 1,
@@ -106,9 +106,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "hat_helmet",
-    name: "Steel helmet",
+    name: "Capacete de aço",
     ru: "Каска",
-    about: "Army steel over a wool liner. Cold on the head, but it turns a falling branch.",
+    about: "Aço do exército sobre um forro de lã. Frio na cabeça, mas aguenta um galho caindo.",
     slot: "head",
     w: 2,
     h: 2,
@@ -117,9 +117,9 @@ export const KINDS: Kind[] = [
   // face and eyes
   {
     id: "face_scarf",
-    name: "Scarf",
+    name: "Cachecol",
     ru: "Шарф",
-    about: "Wound up to the eyes. The breath freezes in it.",
+    about: "Enrolado até os olhos. O hálito congela nele.",
     slot: "face",
     w: 1,
     h: 2,
@@ -128,9 +128,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "face_mask",
-    name: "Gas mask",
+    name: "Máscara de gás",
     ru: "Противогаз",
-    about: "Rubber and a filter can. Breathing through it is slow work.",
+    about: "Borracha e um filtro. Respirar por ela é trabalho lento.",
     slot: "face",
     w: 2,
     h: 2,
@@ -138,9 +138,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "eyes_goggles",
-    name: "Goggles",
+    name: "Óculos de proteção",
     ru: "Очки",
-    about: "Pushed up on a hat with a brim, for the white-out.",
+    about: "Erguidos sobre um chapéu de aba, para quando a nevasca deixa tudo branco.",
     slot: "eyes",
     w: 2,
     h: 1,
@@ -151,7 +151,7 @@ export const KINDS: Kind[] = [
     id: "coat_telogreika",
     name: "Telogreika",
     ru: "Телогрейка",
-    about: "Quilted cotton in channels. Every worker in the district had one.",
+    about: "Algodão acolchoado em gomos. Todo trabalhador do distrito tinha uma.",
     slot: "coat",
     w: 3,
     h: 3,
@@ -160,9 +160,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "coat_tulup",
-    name: "Sheepskin coat",
+    name: "Casaco de pele de carneiro",
     ru: "Полушубок",
-    about: "Hide outside, fleece in. The warmest thing in the district, and the bulkiest.",
+    about: "Couro por fora, lã por dentro. A coisa mais quente do distrito, e a mais volumosa.",
     slot: "coat",
     w: 3,
     h: 4,
@@ -171,9 +171,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "coat_anorak",
-    name: "Wind smock",
+    name: "Anoraque",
     ru: "Анорак",
-    about: "Tight canvas pulled over everything. Thin, but the wind doesn't get through it.",
+    about: "Lona justa puxada por cima de tudo. Fino, mas o vento não passa.",
     slot: "coat",
     w: 2,
     h: 3,
@@ -183,9 +183,9 @@ export const KINDS: Kind[] = [
   // hands, legs, feet
   {
     id: "hands_mittens",
-    name: "Mittens",
+    name: "Luvas de lã",
     ru: "Варежки",
-    about: "Knitted backs, leather palms worn shiny.",
+    about: "Costas de tricô, palmas de couro gastas de tanto uso.",
     slot: "hands",
     w: 1,
     h: 2,
@@ -193,9 +193,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "hands_gauntlets",
-    name: "Fur gauntlets",
+    name: "Manoplas de pele",
     ru: "Краги",
-    about: "Leather mitts with long cuffs over the sleeves, fur at the wrist.",
+    about: "Luvas de couro com punhos longos sobre as mangas, pele no pulso.",
     slot: "hands",
     w: 2,
     h: 2,
@@ -204,9 +204,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "legs_quilted",
-    name: "Quilted trousers",
+    name: "Calça acolchoada",
     ru: "Ватные штаны",
-    about: "Cotton wadding in rings, tucked into the boots.",
+    about: "Enchimento de algodão em anéis, enfiada nas botas.",
     slot: "legs",
     w: 2,
     h: 3,
@@ -215,9 +215,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "legs_breeches",
-    name: "Riding breeches",
+    name: "Culote de montaria",
     ru: "Галифе",
-    about: "Wool, flared at the thigh, tight at the knee. An officer's, once.",
+    about: "Lã, larga na coxa, justa no joelho. Já foi de um oficial.",
     slot: "legs",
     w: 2,
     h: 3,
@@ -226,9 +226,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "legs_canvas",
-    name: "Work trousers",
+    name: "Calça de trabalho",
     ru: "Рабочие брюки",
-    about: "Canvas, patched at the knees. They dry fast.",
+    about: "Lona, remendada nos joelhos. Seca rápido.",
     slot: "legs",
     w: 2,
     h: 2,
@@ -237,9 +237,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "feet_kirza",
-    name: "Kirza boots",
+    name: "Botas de kirza",
     ru: "Кирзачи",
-    about: "Leatherette shafts to below the knee, rubber soles.",
+    about: "Canos de couro sintético até abaixo do joelho, solas de borracha.",
     slot: "feet",
     w: 2,
     h: 3,
@@ -249,7 +249,7 @@ export const KINDS: Kind[] = [
     id: "feet_valenki",
     name: "Valenki",
     ru: "Валенки",
-    about: "Felt to the knee, rubber at the toe. Warm while they're dry.",
+    about: "Feltro até o joelho, borracha na ponta. Quentes enquanto estão secas.",
     slot: "feet",
     w: 2,
     h: 3,
@@ -257,9 +257,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "feet_unty",
-    name: "Fur boots",
+    name: "Botas de pele",
     ru: "Унты",
-    about: "Hide boots trimmed with fur, the way the hunters up north make them.",
+    about: "Botas de couro forradas de pele, do jeito que os caçadores do norte fazem.",
     slot: "feet",
     w: 2,
     h: 3,
@@ -269,9 +269,9 @@ export const KINDS: Kind[] = [
   // what's carried on the back
   {
     id: "back_sack",
-    name: "Sack",
+    name: "Saco de lona",
     ru: "Вещмешок",
-    about: "A canvas sack on a rope. Folds flat.",
+    about: "Um saco de lona numa corda. Dobra achatado.",
     slot: "back",
     w: 2,
     h: 2,
@@ -280,9 +280,9 @@ export const KINDS: Kind[] = [
   },
   {
     id: "back_pack",
-    name: "Rucksack",
+    name: "Mochila",
     ru: "Рюкзак",
-    about: "Canvas with side pockets and a bedroll strapped over it.",
+    about: "Lona com bolsos laterais e um colchonete amarrado por cima.",
     slot: "back",
     w: 3,
     h: 3,
@@ -291,9 +291,10 @@ export const KINDS: Kind[] = [
   },
   {
     id: "back_frame",
-    name: "Frame pack",
+    name: "Mochila de armação",
     ru: "Станковый рюкзак",
-    about: "An alder frame lashed with rope, a tent roll and a kettle on it. Holds a winter.",
+    about:
+      "Uma armação de amieiro amarrada com corda, um rolo de barraca e uma chaleira. Aguenta um inverno.",
     slot: "back",
     w: 3,
     h: 5,
@@ -302,18 +303,18 @@ export const KINDS: Kind[] = [
   },
   {
     id: "slung_rifle",
-    name: "Rifle",
+    name: "Fuzil",
     ru: "Винтовка",
-    about: "Bolt action, on its sling. No rounds.",
+    about: "De ferrolho, na bandoleira. Sem munição.",
     slot: "slung",
     w: 1,
     h: 6,
   },
   {
     id: "slung_axe",
-    name: "Axe",
+    name: "Machado",
     ru: "Топор",
-    about: "A felling axe through the pack's straps.",
+    about: "Um machado de lenhador preso nas alças da mochila.",
     slot: "slung",
     w: 1,
     h: 3,
@@ -321,9 +322,9 @@ export const KINDS: Kind[] = [
   // in the hands
   {
     id: "hand_lantern",
-    name: "Hurricane lantern",
+    name: "Lampião",
     ru: "«Летучая мышь»",
-    about: "Kerosene behind glass. Light it with F; it warms the hands, slowly.",
+    about: "Querosene atrás do vidro. Acenda com F; aquece as mãos, devagar.",
     slot: "hand",
     w: 2,
     h: 2,
@@ -331,25 +332,25 @@ export const KINDS: Kind[] = [
   // small things for a pocket
   {
     id: "item_matches",
-    name: "Matches",
+    name: "Fósforos",
     ru: "Спички",
-    about: "A box, half full. Keep them dry.",
+    about: "Uma caixa, pela metade. Mantenha secos.",
     w: 1,
     h: 1,
   },
   {
     id: "item_compass",
-    name: "Compass",
+    name: "Bússola",
     ru: "Компас",
-    about: "The needle still finds north. The Column is easier.",
+    about: "A agulha ainda acha o norte. A Coluna é mais fácil.",
     w: 1,
     h: 1,
   },
   {
     id: "item_tin",
-    name: "Tinned meat",
+    name: "Carne enlatada",
     ru: "Тушёнка",
-    about: "Beef in its own fat. Frozen solid.",
+    about: "Carne na própria gordura. Congelada feito pedra.",
     w: 1,
     h: 1,
     food: 0.35,
@@ -357,18 +358,18 @@ export const KINDS: Kind[] = [
   // what the houses still hold (sim.ts rolls it)
   {
     id: "item_bread",
-    name: "Bread",
+    name: "Pão",
     ru: "Хлеб",
-    about: "A loaf gone hard as wood. It softens in the mouth, slowly.",
+    about: "Um pão duro feito madeira. Amolece na boca, devagar.",
     w: 1,
     h: 2,
     food: 0.3,
   },
   {
     id: "item_pickles",
-    name: "Pickles",
+    name: "Pepinos em conserva",
     ru: "Соленья",
-    about: "A jar of cucumbers that didn't burst when it froze. Salty, and the brine is something to drink.",
+    about: "Um pote de pepinos que não estourou ao congelar. Salgados, e a salmoura dá para beber.",
     w: 1,
     h: 2,
     food: 0.15,
@@ -376,27 +377,27 @@ export const KINDS: Kind[] = [
   },
   {
     id: "item_potato",
-    name: "Potatoes",
+    name: "Batatas",
     ru: "Картошка",
-    about: "Frozen through. Better cooked, but it fills you.",
+    about: "Congeladas por dentro. Melhor cozidas, mas enchem a barriga.",
     w: 1,
     h: 1,
     food: 0.12,
   },
   {
     id: "item_bandage",
-    name: "Bandage",
+    name: "Atadura",
     ru: "Бинт",
-    about: "A roll of gauze, still sealed in its paper.",
+    about: "Um rolo de gaze, ainda lacrado no papel.",
     w: 1,
     h: 1,
     heal: 0.25,
   },
   {
     id: "item_antibiotics",
-    name: "Antibiotics",
+    name: "Antibióticos",
     ru: "Антибиотики",
-    about: "A box of ampoules from the miners' first-aid room. On the lid, in a nurse's hand: for fever.",
+    about: "Uma caixa de ampolas da enfermaria dos mineiros. Na tampa, com letra de enfermeira: para febre.",
     w: 1,
     h: 1,
   },
@@ -463,17 +464,17 @@ for (const k of KINDS) {
 
 export const KIND = new Map(KINDS.map((k) => [k.id, k]));
 export const SLOTS: { slot: Slot; name: string }[] = [
-  { slot: "head", name: "Head" },
-  { slot: "face", name: "Face" },
-  { slot: "eyes", name: "Eyes" },
-  { slot: "coat", name: "Coat" },
-  { slot: "hands", name: "Hands" },
-  { slot: "legs", name: "Legs" },
-  { slot: "feet", name: "Feet" },
-  { slot: "back", name: "Back" },
-  { slot: "slung", name: "Slung" },
-  { slot: "primary", name: "Right hand" },
-  { slot: "secondary", name: "Left hand" },
+  { slot: "head", name: "Cabeça" },
+  { slot: "face", name: "Rosto" },
+  { slot: "eyes", name: "Olhos" },
+  { slot: "coat", name: "Casaco" },
+  { slot: "hands", name: "Mãos" },
+  { slot: "legs", name: "Pernas" },
+  { slot: "feet", name: "Pés" },
+  { slot: "back", name: "Costas" },
+  { slot: "slung", name: "A tiracolo" },
+  { slot: "primary", name: "Mão direita" },
+  { slot: "secondary", name: "Mão esquerda" },
 ];
 export const POCKETS = 4;
 
@@ -583,9 +584,10 @@ export function stow(k: Loadout, kind: string, tone: number): Loadout | null {
 export function refuse(l: Loadout, item: Item, slot: Slot): string | null {
   const k = KIND.get(item.kind)!;
   const want = slot === "primary" || slot === "secondary" ? "hand" : slot;
-  if (k.slot !== want) return `${k.name} doesn't go there`;
-  if (slot === "eyes" && !BRIMS.has(l.worn.head?.kind ?? "")) return "Goggles sit on a hat with a brim";
-  if (slot === "head" && l.worn.eyes && !BRIMS.has(item.kind)) return "Take the goggles off first";
+  if (k.slot !== want) return `${k.name}: não vai aí`;
+  if (slot === "eyes" && !BRIMS.has(l.worn.head?.kind ?? ""))
+    return "Os óculos ficam sobre um chapéu com aba";
+  if (slot === "head" && l.worn.eyes && !BRIMS.has(item.kind)) return "Tire os óculos primeiro";
   return null;
 }
 const BRIMS = new Set(["hat_ushanka", "hat_tankist", "hat_knit", "hat_helmet"]);

@@ -1,29 +1,31 @@
 // The HUD's pieces round the edges (DESIGN.md, HUD), after GTA VI's: what the keys do now on the right
 // with who or what it's about under it; a conversation's options to scroll through; the tooltip over
-// a thing to pick up; what's in your hand and your roubles top right; what you just picked up sliding
+// a thing to pick up; what's in your hand and your roubles top right; what you just picked up coming
 // in on the right; a tip on the left the first time something can be done; the item wheel on a held
-// R. They read the store (store.ts) and never touch the world.
-import {
-  Backpack,
-  Banknote,
-  Crosshair,
-  Flame,
-  Hand,
-  Image,
-  Lamp,
-  type LucideIcon,
-  Mail,
-  Soup,
-  Wallet,
-} from "lucide-react";
+// R. Nothing over the world is framed: text, our glyphs and the things' pictures with a shadow under
+// them. They read the store (store.ts) and never touch the world.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { Kbd } from "@/components/ui/kbd";
 import { carried, type Item, KIND, type Kind } from "../gear";
+import { Glyph, Plate } from "./glyphs";
+import { itemSrc, Item as Picture } from "./items";
 import { sound } from "./sound";
 import { ui, useUI } from "./store";
 
 /** Text over the world without a panel: a soft dark shadow under it. */
-export const shadow = "[text-shadow:0_1px_8px_rgb(0_0_0/0.85)]";
+export const shadow = "[text-shadow:0_1px_2px_rgb(0_0_0/0.9),0_1px_8px_rgb(0_0_0/0.6)]";
+/** A picture over the world: the same shadow under it. */
+const lifted = "drop-shadow-[0_2px_5px_rgb(0_0_0/0.65)]";
+
+/** A thing as the HUD shows it: money as its glyph, like the meters'; anything else as its picture. */
+function Pic({ kind, size }: { kind: string; size: number }) {
+  if (kind === "rubles")
+    return (
+      <span className="text-[#8fd18a]">
+        <Glyph name="rubles" size={Math.round(size * 0.62)} />
+      </span>
+    );
+  return <Picture kind={kind} size={size} />;
+}
 
 /** Re-renders every `ms`, for views of `ui.live` that don't need the display's full rate. */
 export function useTick(ms: number) {
@@ -52,82 +54,29 @@ export function useFrame(f: () => void) {
 /** The villagers' voices: their names on the subtitles and the right-hand list, each its own colour. */
 export const VOICES: Record<string, string> = { nina: "#ffb347", pyotr: "#7fd1b9", vera: "#c4a7ff" };
 
-/** Things found: an icon and a colour each (world: loot.ts), the name gear.ts's where it's kit. */
-const FOUND: Record<string, { name?: string; ru?: string; icon: LucideIcon; color: string }> = {
-  rubles: { name: "Roubles", ru: "Рубли", icon: Banknote, color: "#8fd18a" },
-  cartridges: { name: "Cartridges", ru: "Патроны", icon: Crosshair, color: "#e3b55c" },
-  item_tin: { icon: Soup, color: "#c9a46a" },
-  item_matches: { icon: Flame, color: "#ff9a3c" },
-  letter: { name: "Letter", ru: "Письмо", icon: Mail, color: "#9ec5ff" },
-  photo: { name: "Photograph", ru: "Фотография", icon: Image, color: "#f2a7c3" },
-  hand_lantern: { icon: Lamp, color: "#ffb347" },
+/** Things found that aren't kit (world: loot.ts): their names; kit is named by gear.ts. */
+const FOUND: Record<string, { name: string; ru: string }> = {
+  rubles: { name: "Rublos", ru: "Рубли" },
+  cartridges: { name: "Cartuchos", ru: "Патроны" },
+  letter: { name: "Carta", ru: "Письмо" },
+  photo: { name: "Fotografia", ru: "Фотография" },
 };
 export function found(kind: string) {
   const f = FOUND[kind],
     k = KIND.get(kind);
-  return {
-    name: f?.name ?? k?.name ?? kind,
-    ru: f?.ru ?? k?.ru ?? "",
-    icon: f?.icon ?? Backpack,
-    color: f?.color ?? "#aeb6bd",
-  };
-}
-
-/** A thing's badge: its icon on a disc of its colour. */
-export function Badge({ kind, size = 24 }: { kind: string; size?: number }) {
-  const f = found(kind);
-  const Icon = f.icon;
-  return (
-    <span
-      className="grid shrink-0 place-items-center rounded-full ring-1 ring-black/30"
-      style={{ width: size, height: size, background: `${f.color}33`, color: f.color }}
-    >
-      <Icon style={{ width: size * 0.55, height: size * 0.55 }} strokeWidth={2.2} />
-    </span>
-  );
+  return { name: f?.name ?? k?.name ?? kind, ru: f?.ru ?? k?.ru ?? "" };
 }
 
 /** Text with its keys drawn as keys: `[E]` becomes the E key. */
-function Keys({ text }: { text: string }) {
+export function Keys({ text }: { text: string }) {
   return text.split(/(\[[^\]]+\])/).map((p, i) =>
     p.startsWith("[") ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
-      <Kbd key={i} className="mx-0.5 align-[1px]">
-        {p.slice(1, -1)}
-      </Kbd>
+      <Plate key={i} k={p.slice(1, -1)} />
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
       <Fragment key={i}>{p}</Fragment>
     ),
-  );
-}
-
-/** A key, and a ring filling round it while it's held. */
-function Key({ k, hold }: { k: string; hold?: number }) {
-  return (
-    <span className="relative grid place-items-center">
-      <Kbd>{k}</Kbd>
-      {hold !== undefined && hold > 0 && (
-        <svg
-          className="-inset-1.5 pointer-events-none absolute size-[calc(100%+12px)]"
-          viewBox="0 0 36 36"
-          aria-hidden
-        >
-          <circle cx="18" cy="18" r="16" fill="none" stroke="rgb(233 238 242 / 0.2)" strokeWidth="2" />
-          <circle
-            cx="18"
-            cy="18"
-            r="16"
-            fill="none"
-            stroke="var(--color-frost)"
-            strokeWidth="2"
-            strokeDasharray={`${hold * 100.5} 100.5`}
-            transform="rotate(-90 18 18)"
-            strokeLinecap="round"
-          />
-        </svg>
-      )}
-    </span>
   );
 }
 
@@ -138,56 +87,54 @@ export function Actions() {
   const color = a.voice ? VOICES[a.voice] : undefined;
   return (
     <section
-      aria-label="What you can do"
-      className="hud-actions absolute right-7 bottom-7 flex flex-col items-end gap-2.5"
+      aria-label="O que dá para fazer"
+      className={`hud-actions absolute right-7 bottom-7 flex flex-col items-end gap-2.5 font-display uppercase ${shadow}`}
     >
       {a.list.map((x) => (
         <p
           key={x.label}
-          className={`m-0 flex items-center gap-3 font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${x.off ? "opacity-45" : ""}`}
+          className={`m-0 flex items-center gap-3 font-semibold text-[15px] text-frost tracking-[0.06em] ${x.off ? "opacity-45" : ""}`}
         >
           {x.label}
-          {!x.off && <Key k={x.key} hold={x.hold} />}
+          {!x.off && <Plate k={x.key} hold={x.hold} />}
         </p>
       ))}
       <i className="my-0.5 block h-px w-48 bg-[linear-gradient(90deg,transparent,rgb(233_238_242/0.4))]" />
       <p
-        className={`m-0 flex items-center gap-2.5 font-display font-semibold text-sm text-frost uppercase tracking-[0.1em] ${shadow}`}
+        className="m-0 flex items-center gap-2.5 font-semibold text-sm text-frost tracking-[0.1em]"
         style={{ color }}
       >
         {a.name}
-        <i className="block size-2 rounded-full" style={{ background: color ?? "var(--color-frost)" }} />
+        <i className="block size-[7px] rotate-45" style={{ background: color ?? "var(--color-frost)" }} />
       </p>
     </section>
   );
 }
 
-/** A conversation: what can be asked, a line threading the choices, the chosen one on its key. */
+/** A conversation: what can be asked, one column for the bullets and the chosen one's key. */
 export function Talk() {
   const { talk } = useUI();
   if (!talk) return null;
   return (
     <section
-      aria-label={`Talking to ${talk.name}`}
-      className="hud-talk absolute top-[44%] left-[max(24px,22%)] max-w-[min(520px,70vw)]"
+      aria-label={`Conversando com ${talk.name}`}
+      className={`hud-talk absolute top-[44%] left-[max(24px,22%)] max-w-[min(520px,70vw)] font-display uppercase ${shadow}`}
     >
-      <ol className="relative m-0 flex list-none flex-col gap-3.5 p-0 before:absolute before:top-3 before:bottom-3 before:left-[13px] before:w-px before:bg-frost/25">
+      <ol className="m-0 grid list-none grid-cols-[26px_1fr] items-center gap-x-2.5 gap-y-3 p-0 text-[16px] tracking-[0.05em]">
         {talk.options.map((o, i) => {
           const on = i === talk.sel;
           return (
-            <li
-              key={o}
-              aria-current={on}
-              className={`relative flex items-center gap-3.5 transition-[color,translate] duration-150 ease-out ${shadow} ${on ? "translate-x-1 text-frost" : "text-frost-soft/70"}`}
-            >
-              <span className="grid w-7 place-items-center">
-                {on ? (
-                  <Kbd>E</Kbd>
-                ) : (
-                  <i className="block size-3 rounded-full border-2 border-frost/60 bg-soot/70" />
-                )}
+            <li key={o} aria-current={on} className="contents">
+              {on ? (
+                <Plate k="E" />
+              ) : (
+                <i className="mx-auto block size-[7px] rotate-45 border border-frost/70" />
+              )}
+              <span
+                className={`transition-[color,translate] duration-150 ease-out ${on ? "translate-x-1 font-semibold text-frost" : "text-frost-soft"}`}
+              >
+                {o}
               </span>
-              <span className="font-display font-semibold text-[16px] uppercase tracking-[0.05em]">{o}</span>
             </li>
           );
         })}
@@ -196,7 +143,7 @@ export function Talk() {
   );
 }
 
-/** Over a thing lying in reach: its key, its badge, its name (placed each frame from `live.tip`). */
+/** Over a thing lying in reach: its key, its picture, its name (placed each frame from `live.tip`). */
 export function Tip() {
   const { tip } = useUI();
   const el = useRef<HTMLDivElement>(null);
@@ -210,10 +157,12 @@ export function Tip() {
   return (
     <div ref={el} className="absolute top-0 left-0 transition-opacity duration-150" aria-live="polite">
       <p
-        className={`hud-tip m-0 flex -translate-x-1/2 -translate-y-full items-center gap-2 whitespace-nowrap font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow}`}
+        className={`hud-tip m-0 flex -translate-x-1/2 -translate-y-full items-center gap-2.5 whitespace-nowrap font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow}`}
       >
-        <Kbd>E</Kbd>
-        <Badge kind={tip} size={22} />
+        <Plate k="E" />
+        <span className={lifted}>
+          <Pic kind={tip} size={30} />
+        </span>
         {found(tip).name}
       </p>
     </div>
@@ -224,7 +173,7 @@ export function Tip() {
 export function Gear() {
   const { hand, ammo, money, pictures, kit } = useUI();
   const it = kit && hand ? carried(kit).find((x) => x.kind === hand.kind) : null;
-  const pic = it ? pictures[`${it.kind}.${it.tone}`] : null;
+  const pic = it ? (itemSrc(it.kind) ?? pictures[`${it.kind}.${it.tone}`]) : null;
   const rifle = kit?.worn.slung?.kind === "slung_rifle";
   // the roubles speak up only when they change, counting up to the new sum, then go quiet
   const shown = useCountUp(money);
@@ -240,27 +189,27 @@ export function Gear() {
     const t = setTimeout(() => setRecent(false), 4000);
     return () => clearTimeout(t);
   }, [money]);
-  // one right edge, the text right-aligned against a column the pictures and icons centre in
+  // one right edge, the text right-aligned against a column the pictures centre in
   const row = `col-span-2 grid grid-cols-subgrid items-center font-display font-semibold text-frost tabular-nums ${shadow}`;
   return (
-    <div className="grid grid-cols-[auto_44px] justify-items-end gap-x-3 gap-y-1.5">
+    <div className="grid grid-cols-[auto_48px] justify-items-end gap-x-3 gap-y-1">
       {hand && (
         <div className={row}>
           <span className="flex flex-col items-end leading-tight">
             <span className="text-[15px] uppercase tracking-[0.06em]">{found(hand.kind).name}</span>
             {hand.kind === "hand_lantern" && (
               <span
-                className={`font-normal text-[11px] uppercase tracking-[0.2em] ${hand.lit ? "text-amber" : "text-frost-muted"}`}
+                className={`font-normal text-[11px] uppercase tracking-[0.22em] ${hand.lit ? "text-amber" : "text-frost-muted"}`}
               >
-                {hand.lit ? "Lit" : "Out"}
+                {hand.lit ? "Aceso" : "Apagado"}
               </span>
             )}
           </span>
-          <span className="grid size-11 place-items-center justify-self-center">
+          <span className={`grid size-12 place-items-center justify-self-center ${lifted}`}>
             {pic ? (
-              <img src={pic} alt="" className="max-h-11 max-w-11 drop-shadow-[0_2px_6px_rgb(0_0_0/0.7)]" />
+              <img src={pic} alt="" className="max-h-12 max-w-12" />
             ) : (
-              <Badge kind={hand.kind} size={30} />
+              <Picture kind={hand.kind} size={44} />
             )}
           </span>
         </div>
@@ -268,18 +217,18 @@ export function Gear() {
       {(rifle || ammo > 0) && (
         <p className={`${row} m-0 text-lg`}>
           {ammo}
-          <span className="justify-self-center">
-            <Badge kind="cartridges" size={22} />
+          <span className={`justify-self-center ${lifted}`}>
+            <Picture kind="cartridges" size={32} />
           </span>
         </p>
       )}
       <p
-        className={`${row} m-0 text-xl transition-[opacity,translate] duration-500 ease-out ${recent ? "translate-x-0 opacity-100" : "invisible translate-x-2 opacity-0"}`}
+        className={`${row} m-0 text-xl transition-[opacity,translate,filter] duration-500 ease-out ${recent ? "translate-x-0 opacity-100 blur-none" : "invisible translate-x-2 opacity-0 blur-sm"}`}
         aria-live="polite"
       >
         {shown.toLocaleString("ru-RU")} ₽
-        <span className="grid size-[22px] place-items-center justify-self-center rounded-full bg-[#8fd18a33] text-[#8fd18a] ring-1 ring-black/30">
-          <Wallet className="size-3" strokeWidth={2.2} />
+        <span className={`justify-self-center ${lifted}`}>
+          <Pic kind="rubles" size={34} />
         </span>
       </p>
     </div>
@@ -307,28 +256,30 @@ function useCountUp(to: number) {
   return now;
 }
 
-/** What was just picked up, sliding in on the right a little above the middle. */
+/** What was just picked up, coming in out of a blur on the right, a little above the middle. */
 export function Pickups() {
   const { pickups } = useUI();
   return (
     <ul
-      className="absolute top-[30%] right-7 m-0 flex list-none flex-col items-end gap-2 p-0"
+      className="absolute top-[30%] right-7 m-0 flex list-none flex-col items-end gap-1 p-0"
       aria-live="polite"
     >
       {pickups.map((p) => (
         <li
           key={p.id}
-          className={`hud-pickup flex items-center gap-2.5 font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow}`}
+          className={`hud-pickup flex items-center gap-2.5 font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${p.out ? "is-out" : ""}`}
         >
           {p.kind === "rubles" ? `+ ${p.n} ₽` : `+ ${p.n > 1 ? `${p.n} ` : ""}${found(p.kind).name}`}
-          <Badge kind={p.kind} size={24} />
+          <span className={lifted}>
+            <Pic kind={p.kind} size={32} />
+          </span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** A tip on the left, the first time something can be done: how, with its keys. */
+/** A tip on the left, the first time something can be done: how, with its keys (GTA VI's help box). */
 export function Hint() {
   const { hint } = useUI();
   if (!hint) return null;
@@ -336,14 +287,14 @@ export function Hint() {
     <p
       key={hint.id}
       role="status"
-      className="hud-hint absolute top-[40%] left-7 m-0 max-w-[330px] rounded-md bg-soot/85 px-4 py-3 text-[15px] text-frost leading-relaxed shadow-[0_8px_30px_rgb(0_0_0/0.45)]"
+      className="hud-hint tip-box absolute top-[40%] left-7 m-0 max-w-[380px] px-5 py-4 text-[16px] text-frost leading-[1.65]"
     >
       <Keys text={hint.text} />
     </p>
   );
 }
 
-// --- the item wheel ---------------------------------------------------------------------------------
+// --- the item wheel (the belt replaces it: docs/PLAN.md, the interface pass) -------------------------
 
 type Slot = { key: string; item: Item | null; k: Kind | null; count: number };
 const PLACES = 8;
@@ -352,15 +303,15 @@ function traits(k: Kind | null): [string, number][] {
   if (!k) return [];
   if (k.id === "hand_lantern")
     return [
-      ["Light", 0.8],
-      ["Warmth", 0.35],
-      ["Weight", Math.min(1, (k.kg ?? 0) / 4)],
+      ["Luz", 0.8],
+      ["Calor", 0.35],
+      ["Peso", Math.min(1, (k.kg ?? 0) / 4)],
     ];
   const out: [string, number][] = [];
-  if (k.food) out.push(["Food", k.food]);
-  if (k.drink) out.push(["Water", k.drink]);
-  if (k.heal) out.push(["Healing", k.heal]);
-  out.push(["Weight", Math.min(1, (k.kg ?? 0) / 4)]);
+  if (k.food) out.push(["Comida", k.food]);
+  if (k.drink) out.push(["Água", k.drink]);
+  if (k.heal) out.push(["Cura", k.heal]);
+  out.push(["Peso", Math.min(1, (k.kg ?? 0) / 4)]);
   return out;
 }
 
@@ -370,7 +321,7 @@ function traits(k: Kind | null): [string, number][] {
  * A card on the right says what the chosen thing does.
  */
 export function Wheel() {
-  const { kit, pictures } = useUI();
+  const { kit } = useUI();
   const [side, setSide] = useState(0);
   const [sel, setSel] = useState(0);
   const lean = useRef({ x: 0, y: 0 });
@@ -442,56 +393,45 @@ export function Wheel() {
     };
   }, []);
 
-  const name = (s: Slot | null) => (s?.k ? s.k.name : "Empty hands");
+  const name = (s: Slot | null) => (s?.k ? s.k.name : "Mãos vazias");
   const R = 170;
   return (
     <section
-      aria-label="Item wheel"
+      aria-label="Roda de itens"
       className="hud-wheel fixed inset-0 grid place-items-center bg-soot/40 backdrop-blur-[6px]"
     >
       <header className="absolute top-[12%] flex items-center gap-3 font-display text-sm uppercase tracking-[0.12em]">
-        <Kbd>Q</Kbd>
-        {["In hand", "Items"].map((t, i) => (
+        <Plate k="Q" />
+        {["Na mão", "Itens"].map((t, i) => (
           <span
             key={t}
-            className={`rounded-sm px-2.5 py-1 ${i === side ? "bg-frost font-semibold text-soot" : "text-frost-soft"}`}
+            className={`border-b-2 px-1 py-1 ${i === side ? "border-frost font-semibold text-frost" : "border-transparent text-frost-soft"}`}
           >
             {t}
           </span>
         ))}
-        <Kbd>E</Kbd>
+        <Plate k="E" />
       </header>
       <div className="relative size-[460px] max-w-[92vw]">
         {Array.from({ length: PLACES }, (_, i) => {
           const s = slots[i];
           const a = (i / PLACES) * Math.PI * 2;
           const on = i === sel && !!s;
-          const pic = s?.item ? pictures[`${s.item.kind}.${s.item.tone}`] : null;
           return (
             <div
               // biome-ignore lint/suspicious/noArrayIndexKey: the wheel's fixed places
               key={i}
-              className={`absolute flex h-[78px] w-[118px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center overflow-hidden rounded-[3px] border backdrop-blur-sm transition-[scale,border-color,background-color] duration-150 ease-out ${on ? "scale-110 border-frost bg-soot/70" : "border-rule bg-soot/45"}`}
+              className={`absolute flex h-[78px] w-[118px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center overflow-hidden rounded-[2px] border backdrop-blur-sm transition-[scale,border-color,background-color] duration-150 ease-out ${on ? "scale-110 border-frost bg-soot/70" : "border-rule bg-soot/45"}`}
               style={{ left: `calc(50% + ${Math.sin(a) * R}px)`, top: `calc(50% - ${Math.cos(a) * R}px)` }}
             >
               {s ? (
                 <>
-                  {pic ? (
-                    <img src={pic} alt="" className="max-h-10 max-w-16" />
-                  ) : s.item ? (
-                    <Badge kind={s.item.kind} size={30} />
-                  ) : (
-                    <Hand className="size-7 text-frost-soft" />
-                  )}
+                  <Picture kind={s.item ? s.item.kind : "hand"} size={52} />
                   {s.count > 1 && (
                     <span className="absolute right-2 bottom-1 font-display font-semibold text-frost text-xs tabular-nums">
                       ×{s.count}
                     </span>
                   )}
-                  <i
-                    className="absolute inset-x-6 bottom-0 h-1 rounded-t-full"
-                    style={{ background: s.item ? found(s.item.kind).color : "var(--color-frost-muted)" }}
-                  />
                 </>
               ) : (
                 <span className="text-frost-muted/60 text-xl">+</span>
@@ -505,7 +445,7 @@ export function Wheel() {
               {name(chosen)}
             </span>
             <span className="font-display text-frost-soft text-xs uppercase tracking-[0.2em]">
-              {side === 0 ? "In hand" : chosen ? `Use · ${chosen.count} carried` : "Nothing to use"}
+              {side === 0 ? "Na mão" : chosen ? `Usar · ${chosen.count} consigo` : "Nada para usar"}
             </span>
           </p>
         </div>
@@ -514,7 +454,7 @@ export function Wheel() {
       <p
         className={`absolute right-7 bottom-7 m-0 flex items-center gap-2 font-display text-frost text-sm uppercase tracking-[0.08em] ${shadow}`}
       >
-        Let go of <Kbd>R</Kbd> to {side === 0 ? "hold it" : "use it"}
+        Solte <Plate k="R" /> para {side === 0 ? "segurar" : "usar"}
       </p>
     </section>
   );
@@ -523,9 +463,9 @@ export function Wheel() {
 /** The wheel's card: what the chosen thing is and does, as bars. */
 function Traits({ k }: { k: Kind }): ReactNode {
   return (
-    <aside className="absolute top-1/2 right-7 w-[280px] -translate-y-1/2 rounded-[3px] border border-rule bg-soot/75 p-4 backdrop-blur-md">
+    <aside className="tip-box absolute top-1/2 right-7 w-[280px] -translate-y-1/2 p-4">
       <h2 className="m-0 flex items-center gap-2 font-display font-semibold text-amber text-base uppercase tracking-[0.06em]">
-        <Badge kind={k.id} size={22} />
+        <Picture kind={k.id} size={30} />
         {k.name}
       </h2>
       <p className="m-0 mt-1 text-frost-soft text-xs leading-relaxed">{k.about}</p>
@@ -536,11 +476,8 @@ function Traits({ k }: { k: Kind }): ReactNode {
               {label}
               <span className="tabular-nums">{(v * 10).toFixed(1)}</span>
             </span>
-            <span className="relative block h-1 rounded-full bg-frost/15">
-              <i
-                className="absolute inset-y-0 left-0 block rounded-full bg-frost"
-                style={{ width: `${v * 100}%` }}
-              />
+            <span className="inv-meter relative block h-1 bg-frost/15">
+              <i className="absolute inset-y-0 left-0 block bg-frost" style={{ width: `${v * 100}%` }} />
             </span>
           </li>
         ))}

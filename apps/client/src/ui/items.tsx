@@ -35,17 +35,15 @@ export const TINT: Record<string, string> = {
   rubles: "#8fd18a",
 };
 
+/** A thing's rendered picture, if it has one. */
+export const itemSrc = (kind: string) =>
+  HAS.has(kind) ? `${import.meta.env.BASE_URL}items/${kind}.png` : null;
+
 /** A thing's picture: its render, else its glyph. */
 export function Item({ kind, size = 48 }: { kind: string; size?: number }) {
-  if (!HAS.has(kind)) return <Glyph name={kind} size={size * 0.6} className="text-frost" />;
+  const src = itemSrc(kind);
+  if (!src) return <Glyph name={kind} size={size * 0.6} className="text-frost" />;
   return (
-    <img
-      src={`${import.meta.env.BASE_URL}items/${kind}.png`}
-      alt=""
-      width={size}
-      height={size}
-      draggable={false}
-      className="shrink-0 object-contain"
-    />
+    <img src={src} alt="" width={size} height={size} draggable={false} className="shrink-0 object-contain" />
   );
 }

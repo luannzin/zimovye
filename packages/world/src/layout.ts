@@ -21,9 +21,9 @@ export type Region = { id: RegionId; name: string; ru: string; x: number; z: num
 /** The five places, in the order the moods are (gfx/mood.ts), each with its size before the seed's. */
 const PLACES = [
   { id: "gloamwood", name: "Chernolesye", ru: "Чернолесье", r: 430 },
-  { id: "mire", name: "Gniloye Marsh", ru: "Гнилое болото", r: 340 },
-  { id: "keep", name: "The Old Ostrog", ru: "Старый острог", r: 260 },
-  { id: "hollow", name: "Shaft No. 9", ru: "Шахта № 9", r: 270 },
+  { id: "mire", name: "Pântano Gniloye", ru: "Гнилое болото", r: 340 },
+  { id: "keep", name: "O Velho Ostrog", ru: "Старый острог", r: 260 },
+  { id: "hollow", name: "Mina nº 9", ru: "Шахта № 9", r: 270 },
   { id: "highlands", name: "Kolkhoz Zarya", ru: "Колхоз «Заря»", r: 500 },
 ] as const;
 

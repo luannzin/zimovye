@@ -14,9 +14,13 @@ colors:
   rad: "#b7e34a"
   glass: "rgba(12, 15, 18, 0.46)"
   rule: "rgba(255, 255, 255, 0.10)"
+  paper: "#e2dfd4"
+  ink: "#23262c"
+  stamp: "#b3262c"
 typography:
   display: "Oswald Variable 600, uppercase, +0.04em: area names, labels, numbers on the HUD"
-  body: "Inter Variable 16px / 1.5: menu copy"
+  body: "Inter Variable 16px / 1.5: menu copy, tips"
+  typed: "Courier Prime 400/700: what's written on paper"
   cyrillic: "Oswald Variable 400, under every place name, the way signs are lettered here"
 references: docs/REFERENCES.md
 ---
@@ -64,11 +68,12 @@ paths and the name live in `apps/client/src/ui/mark.tsx`, shared by the title, t
   left of your survivor, the lantern lit, looking out at what they face, so they stand in the right
   third. The camera breathes and leans toward the pointer; the first time, it arrives from high and
   further back as the title fades. The words sit bottom-left in the HUD's type over the world, with
-  only the cold pooling under them: Continue, Copy invite link, New world, Load world, Settings. The
+  only the cold pooling under them: Continuar, Copiar link de convite, Novo mundo, Carregar mundo,
+  Configurações. The
   page opens on the world of its link, else the last one played, else a new one. Every world is a
   district of its own, laid out from its link (`packages/world/src/layout.ts`): New world and loading
   another world go back through the loading screen into it, straight to the title (the studio card
-  once a session). Load world lists every world kept in this browser, each with Forget.
+  once a session). Carregar mundo lists every world kept in this browser, each with Esquecer.
 - Starting is one camera move, never a cut (God of War's): the chosen line flicks, the words go, and
   the camera swings in to your shoulder as the lens widens (2.4 s). The controls are yours when it
   lands. `Esc` plays it backwards.
@@ -173,33 +178,39 @@ every tell is play.
 
 The rule from GTA VI: say nothing until it matters, then say it at a glance. Everything lives at an
 edge and fades out when it has nothing to say; no buttons explain the basics (the tips do, once).
-The pieces are `apps/client/src/ui/hud.tsx`; the map screen `ui/worldmap.tsx`. The layout below is
-built; its look is still too close to a website's and to GTA VI's own, and is being made ours
-(docs/PLAN.md, *The interface pass*: frost on the glass, paper, enamel).
+The pieces are `apps/client/src/ui/hud.tsx`; the map screen `ui/worldmap.tsx`; our icons
+`ui/glyphs.tsx`; the things' pictures `ui/items.tsx` (rendered by `tools/blender/items.py`). What's
+still to come is in docs/PLAN.md, *The interface pass*.
 
 | Where | What | When |
 |---|---|---|
-| Top left | Status (GTA VI's bars): health, stamina, warmth, radiation, food, water, each an icon on a disc of its colour and a full bar of it with a notch where it turns dangerous; a loss leaves a pale trail for a moment | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
-| Top right | What's in your hand (its picture, LIT or OUT for the lantern), cartridges if you carry a rifle or have any, your roubles on a green wallet, counting up to a new sum; all on one right edge | The hand while something's held; the roubles for 4 s after they change |
-| Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Letter`, with its badge | Slides in with an overshoot, holds 4 s, leaves |
-| Bottom right | What the keys do now (GTA VI's): each action and its key (a ring fills round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
-| Over a thing to pick up | Its key, its badge (each kind its icon and colour) and its name | In reach of it |
-| Left, a little below the top third | A conversation's options, threaded on a line, the chosen one on its `E` (the wheel or the arrows move it) | While talking |
-| Left, 40% down | A tip, once ever each: how to do what's at hand, the keys drawn as keys | The first time something can be done |
-| Bottom middle | The place being searched (what's in it), and the line being said: the speaker's name in their colour (Nina amber, Pyotr teal, Vera lilac), the words in bold white; what you see, not hear, in italic | While searching; while someone speaks |
-| Bottom left | Radar: frosted glass, the district turning with you, north on the rim; home (pink), where you're headed (amber) and your marker (lilac) as pins held to the rim, the party as their initials, the things lying about near you as their badges; the distance to where you're headed at the top | Always while playing |
-| Above the radar | Notifications: someone joined, someone left, the lantern's on | Slide in, hold 4 s, leave |
+| Top left | Status (GTA VI's bars): health, stamina, warmth, radiation, food, water, each its glyph in its colour and a segmented bar of it with a notch where it turns dangerous; a loss leaves a pale trail for a moment; a meter running low breathes | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
+| Top right | What's in your hand (its picture, ACESO or APAGADO for the lantern), cartridges if you carry a rifle or have any, your roubles with the money glyph, counting up to a new sum; all on one right edge | The hand while something's held; the roubles for 4 s after they change |
+| Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Carta`, with its picture | Comes in out of a blur, holds 4 s, goes back into it |
+| Bottom right | What the keys do now (GTA VI's): each action and its key (a line runs round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
+| Over a thing to pick up | Its key, its picture and its name | In reach of it |
+| Left, a little below the top third | A conversation's options in one column with the bullets, the chosen one on its `E` key (the wheel or the arrows move it) | While talking |
+| Left, 40% down | A tip on GTA VI's help box, once ever each: how to do what's at hand, the keys drawn as keys | The first time something can be done |
+| Bottom middle | The place being searched (its things with their pictures, on the help box), and the line being said: the speaker's name in their colour (Nina amber, Pyotr teal, Vera lilac), the words in bold white; what you see, not hear, in italic | While searching; while someone speaks |
+| Bottom left | Radar: a plain rectangle of dark glass, the district turning with you, north on the edge; home (the fire, ember), where you're headed (a triangle, amber) and your marker (a flag) as rhombus signs held to the edge, the party as their initials on tags of their colour, the things lying about near you as their glyphs; the distance to where you're headed at the top | Always while playing |
+| Above the radar | Notifications: someone came, someone left, the lantern's lit; the same line again counts up (`×4`) instead of stacking | Come in out of a blur, hold 4 s, go back into it |
 | Middle, 40% down | Area reveal: the name in Oswald, the Russian under it, a thin rule | On crossing into a place |
 | Over a blur | The item wheel (GTA VI's): in hand, and items (eaten, drunk, used), round a ring; the mouse leans to one, a card on the right shows what it does as bars | While `R` is held; let go to take it |
-| Full screen | Tabs across the top: Kit, Map, Journal (`Q` and `E` between them). The map: the district as a sheet in perspective, dragged, turned (right drag), tilted flat or 2.5D (`R`), zoomed; what's on it stands up off it facing you, each with a card on hover; double-click sets your marker. The journal: what's to be done, and the papers found | `M` (until maps are paper: docs/GAME.md) |
+| Full screen | Tabs across the top: Equipamento, Mapa, Diário (`Q` and `E` between them). The map: the district as a sheet in perspective, dragged, turned (right drag), tilted flat or 2.5D (`R`), zoomed; what's on it stands up off it facing you, each with its paper tag on hover; double-click sets your marker. The journal, on paper: what's to be done, and the papers found, the newest stamped NOVO | `M` (until maps are paper: docs/GAME.md) |
 | Top right, under the party | Frame rate, render scale, position | `H` |
 
-- **Glass, not boxes.** Panels are `glass` with a 1px `rule` border and 10px radius; text sits on
-  them in `frost`, numbers tabular. Over the world without a panel, text gets a soft dark shadow.
-- **One hot colour per meaning.** Ember is the Column and everything that leads to it; each meter
-  has its own; nothing else on screen is saturated.
-- **Words are signs.** Labels are short, uppercase Oswald, the Russian under place names in Oswald 400
-  at 70%. Buttons say what happens ("New world", "Copy invite link", "Forget").
+- **Nothing over the world is framed.** Text, glyphs and pictures carry a dark shadow under them;
+  only a tip and the place being searched sit on the help box (soot at 82% under a blur, a 2 px
+  corner, no border). No pills, no discs, no cut corners.
+- **Keys are quiet keycaps** (`Plate`): a dark cap with a frost edge and the key's letter, the same
+  square everywhere.
+- **Knowledge is paper:** the journal, the papers and a place's tag on the map. Off-white with its
+  fibre, typed in Courier Prime, the Russian in Oswald, a red stamp for what's new.
+- **One hot colour per meaning.** Ember is the Column, fire and everything that leads to it; each
+  meter has its own; nothing else on screen is saturated.
+- **Words are signs.** The game speaks Brazilian Portuguese (PRODUCT.md). Labels are short,
+  uppercase Oswald, the Russian under place names in Oswald 400 at 70%. Buttons say what happens
+  ("Novo mundo", "Copiar link de convite", "Esquecer").
 - Keyboard focus gets everything hover gets; the menu answers the arrows and Enter. Reduced motion
   turns slides into fades and the camera's moves into cuts.
 - Remote players carry their name over the head (Oswald 14px, `frost`), fading out from 120 to 160 m.

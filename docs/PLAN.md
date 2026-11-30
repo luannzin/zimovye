@@ -147,8 +147,7 @@ VI's, with our own drawing in it:
 - **Colours are only the palette's:** frost for most; ember for fire, the Column and danger; each
   meter's own on the meters.
 
-Before building, the user agrees it on the board (`bun run dev`, then `/board.html`), and DESIGN.md
-gains it once built.
+Agreed on the board (`bun run dev`, then `/board.html`) and built: DESIGN.md, *HUD*, says what is.
 
 The game speaks Brazilian Portuguese (PRODUCT.md), with the Russian under names as now, so every
 face used must carry Portuguese accents and Cyrillic.
@@ -161,26 +160,24 @@ face used must carry Portuguese accents and Cyrillic.
      slope;
    - top right shows the hand only while something is held, and the roubles only for 4 s after they
      change, counting up to the new sum, all on one right edge.
-2. **The look, on the HUD:**
-   - `Plate` replaces `Kbd`, our glyphs replace lucide's, `ui/items.tsx` pictures the small things;
-   - the discs go: the meters, the pickups, the tooltip over loot and the hand show glyphs and
-     pictures with a shadow;
-   - the tip sits on the help box; the search box and the feed lose their panels;
-   - the feed: lines come in out of a blur and go back into it, and a line already showing isn't
-     added again, it's renewed with a count (`×4`);
-   - the radar: a plain rectangle over the topographic sheet, the pins as rhombus places, the party's
-     initials on a frost tag.
+2. **The look, on the HUD.** Done (checkpoint on main, with step 3):
+   - `Plate` for every key, our glyphs for every icon, the things' rendered pictures, in the HUD,
+     the map screen, the journal and the kit;
+   - no discs: the meters, the pickups, the tooltip over loot and the hand show glyphs and pictures
+     with a shadow; the roubles their money glyph;
+   - the tip and the search box on the help box; the feed without panels, in and out of a blur,
+     repeats counted (`store.ts` `note`);
+   - the radar a plain rectangle, its pins rhombus signs, the party's initials on tags; the map's
+     places on paper tags; the journal on paper.
 
-   Done when no rounded pill, card or disc is left over the world.
-3. **The game in Portuguese:**
-   - every word the player reads in Brazilian Portuguese: the menu, settings, the HUD, tips, notes,
-     the kit (`gear.ts` names and what each is for), the map, the journal, the villagers' lines and
-     the papers (`interact.ts`, `sim.ts`);
-   - the Russian stays under names, on signs and on paper; one language, written in place, no
-     translation system;
-   - layouts checked against the longer words (Portuguese runs about a quarter longer);
-   - README's player half and DESIGN.md's quoted labels follow; code, comments and docs stay in
-     English.
+   Left for later steps: the radar and the map keep the game's own map image until step 8 brings
+   the topographic sheet; the kit's panels until step 9.
+3. **The game in Portuguese.** Done: every word the player reads (the menu, settings, the HUD, tips,
+   notes, the kit and `gear.ts`, the map, the journal, the villagers' lines and the papers in
+   `interact.ts` and `sim.ts`, the loading stages, the places in `packages/world/src/layout.ts`).
+   The Russian stays under names, on signs and on paper; one language, written in place. Sentences
+   that name a thing put the name first or after a colon, so no article has to agree with it.
+   README quotes the Portuguese labels; code, comments and docs stay in English.
 4. **The conversation:**
    - the options stand close beside the speaker, on their right (on their left only when the right
      has no room), placed each frame from their chest and gliding on a spring as the camera moves;

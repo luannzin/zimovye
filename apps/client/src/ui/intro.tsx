@@ -118,17 +118,17 @@ export function Intro({
             className="intro-stage absolute inset-x-6 bottom-5 m-0 flex items-baseline justify-between font-display text-[11px] text-frost-soft uppercase tracking-[0.24em]"
             aria-hidden="true"
           >
-            <span>{ready ? "The zone is ready" : stage}</span>
+            <span>{ready ? "A zona está pronta" : stage}</span>
             <span className="tabular-nums">{pct}%</span>
           </p>
           <div
             className="intro-bar absolute inset-x-0 bottom-0 h-0.5 bg-white/10"
             role="progressbar"
-            aria-label="Building the world"
+            aria-label="Construindo o mundo"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pct}
-            aria-valuetext={`${ready ? "The zone is ready" : stage} ${pct}%`}
+            aria-valuetext={`${ready ? "A zona está pronta" : stage} ${pct}%`}
           >
             <i style={{ transform: `translateX(${(progress - 1) * 100}%)` }} />
           </div>
