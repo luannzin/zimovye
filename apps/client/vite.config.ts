@@ -6,7 +6,8 @@ import { defineConfig, type Plugin } from "vite";
 
 /**
  * Dev only: `POST /__shot?name=x` with a PNG body writes `shots/x.png` at the repository's root
- * (gitignored), so frames at the fixed viewpoints can be compared at full resolution (`__game.shot`).
+ * (gitignored), so frames at the fixed viewpoints can be compared at full resolution (`__game.shot`);
+ * `&ext=md` writes the bench's table as `shots/x.md` instead (main.ts `bench`).
  */
 const shots = (): Plugin => ({
   name: "shots",
@@ -14,8 +15,10 @@ const shots = (): Plugin => ({
   configureServer(server) {
     const dir = fileURLToPath(new URL("../../shots/", import.meta.url));
     server.middlewares.use("/__shot", (req, res) => {
-      const name = new URL(req.url ?? "", "http://x").searchParams.get("name") ?? "";
-      if (req.method !== "POST" || !/^[\w-]{1,64}$/.test(name)) {
+      const q = new URL(req.url ?? "", "http://x").searchParams;
+      const name = q.get("name") ?? "",
+        ext = q.get("ext") ?? "png";
+      if (req.method !== "POST" || !/^[\w-]{1,64}$/.test(name) || (ext !== "png" && ext !== "md")) {
         res.statusCode = 400;
         res.end();
         return;
@@ -24,7 +27,7 @@ const shots = (): Plugin => ({
       req.on("data", (c: Buffer) => parts.push(c));
       req.on("end", () => {
         mkdirSync(dir, { recursive: true });
-        writeFileSync(`${dir}${name}.png`, Buffer.concat(parts));
+        writeFileSync(`${dir}${name}.${ext}`, Buffer.concat(parts));
         res.end("ok");
       });
     });

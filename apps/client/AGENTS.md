@@ -50,8 +50,9 @@ Dev tools, for the user's manual tests (in the browser console while `bun run de
   `gfx/profile.ts`).
 - `__game.post.pin(r)` holds the render scale, `__game.shot(name)` saves a full-size frame to
   `shots/`, `__game.look = { on, ang, dist, h, at }` holds the camera on the body.
-- `__game.bench(scale = 1)` visits the nine viewpoints at that render scale (about a minute, the tab
-  kept in front) and logs a Markdown table of each one's costs, for docs/PLAN.md's *Frame budget*.
+- `B` while `H` shows the costs (or `__game.bench(scale = 1)`) visits the nine viewpoints at that
+  render scale (about a minute, the tab kept in front) and makes a Markdown table of each one's
+  costs, for docs/PLAN.md's *Frame budget*: logged, copied to the clipboard, and saved to `shots/`.
 
 ## Verification
 

@@ -1176,7 +1176,10 @@ async function boot() {
     if (e.code === "KeyH" && !benchRun) {
       showStats = !showStats;
       profile.measure(showStats);
+      benchNote = "";
     }
+    // with the costs shown, B runs the bench over the viewpoints
+    if (e.code === "KeyB" && showStats && playing && !e.repeat) void bench();
     if (e.code === "KeyF" && playing) {
       if (!carrying()) ui.note("Sem lampião no cinto nem na mão");
       else if (wick > 0 && !lanternOn) ui.note("O pavio está molhado: ainda não pega");
@@ -1617,8 +1620,9 @@ async function boot() {
     sendT = 0,
     marksT = 0,
     showStats = false,
-    // the bench owns the profile's window while it runs (__game.bench)
-    benchRun = false;
+    // the bench owns the profile's window while it runs (`bench`), and says how far it is under H
+    benchRun = false,
+    benchNote = "";
   /** the world's frames drawn so far behind the loading screen */
   let warm = 0;
   renderer.setAnimationLoop(() => {
@@ -1795,14 +1799,65 @@ async function boot() {
     if (statT > 0.5) {
       const p = camera.position;
       ui.set({
-        stats:
-          showStats && !benchRun
-            ? `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}`
-            : null,
+        stats: !showStats
+          ? null
+          : benchRun
+            ? benchNote
+            : `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}${benchNote ? `\n${benchNote}` : "\n[B] bench"}`,
       });
       statT = frames = 0;
     }
   }
+  /**
+   * Visits the nine viewpoints with the render scale held at `scale`, lets each settle 3 s and
+   * measures 3 s, then hands back a Markdown table of what a frame costs at each (docs/PLAN.md,
+   * *The performance and fidelity pass*, A0): logged, copied, and in dev saved to shots/. `B` while
+   * `H` shows the costs, or `__game.bench()`. Keep the tab in front meanwhile.
+   */
+  async function bench(scale = 1) {
+    if (phase() !== "playing" || benchRun) return "Enter the world first, and run one bench at a time.";
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const rows: Costs[] = [];
+    benchRun = true;
+    profile.measure(true);
+    post.pin(scale);
+    try {
+      for (const [i, p] of VIEWS.entries()) {
+        benchNote = `Bench: viewpoint ${i + 1} of ${VIEWS.length}…`;
+        player.teleport(p[0], p[1], p[2], p[3], p[4], p[5]);
+        await wait(3000);
+        profile.take();
+        await wait(3000);
+        rows.push(profile.take());
+      }
+    } finally {
+      post.pin(null);
+      post.setScale(want.scale, want.dynamic);
+      benchRun = false;
+      profile.measure(showStats);
+    }
+    const preset = PRESET_NAMES[presetOf(want)] ?? "custom";
+    const md = `${backend}, ${preset}, ${canvas.width}x${canvas.height} at ${Math.round(scale * 100)}%\n\n${costTable(rows)}\n`;
+    console.log(md);
+    const done: string[] = [];
+    try {
+      await navigator.clipboard.writeText(md);
+      done.push("copied");
+    } catch {
+      // (the browser may refuse without a click: the console and the file still have it)
+    }
+    if (import.meta.env.DEV) {
+      const name = `bench-${backend}-${preset}-${Date.now()}`.replace(/[^\w-]/g, "");
+      const ok = await fetch(`/__shot?name=${name}&ext=md`, { method: "POST", body: md }).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (ok) done.push(`saved to shots/${name}.md`);
+    }
+    benchNote = `Bench done: ${done.length ? done.join(", ") : "in the console"}`;
+    return md;
+  }
+
   // a handle for poking at the running game from the dev tools (fixed poses, timings)
   if (import.meta.env.DEV)
     Object.assign(window, {
@@ -1847,37 +1902,7 @@ async function boot() {
           if (png) await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: "POST", body: png });
           return png?.size ?? 0;
         },
-        /**
-         * Visits the nine viewpoints with the render scale held at `scale`, lets each settle 3 s and
-         * measures 3 s, then logs (and returns) a Markdown table of what a frame costs at each
-         * (docs/PLAN.md, *The performance and fidelity pass*, A0). Keep the tab in front meanwhile.
-         */
-        async bench(scale = 1) {
-          if (phase() !== "playing" || benchRun) return "Enter the world first, and run one bench at a time.";
-          const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-          const rows: Costs[] = [];
-          benchRun = true;
-          profile.measure(true);
-          post.pin(scale);
-          try {
-            for (const p of VIEWS) {
-              player.teleport(p[0], p[1], p[2], p[3], p[4], p[5]);
-              await wait(3000);
-              profile.take();
-              await wait(3000);
-              rows.push(profile.take());
-            }
-          } finally {
-            post.pin(null);
-            post.setScale(want.scale, want.dynamic);
-            benchRun = false;
-            profile.measure(showStats);
-          }
-          const preset = PRESET_NAMES[presetOf(want)] ?? "custom";
-          const md = `${backend}, ${preset}, ${canvas.width}x${canvas.height} at ${Math.round(scale * 100)}%\n\n${costTable(rows)}`;
-          console.log(md);
-          return md;
-        },
+        bench,
       },
     });
 }
