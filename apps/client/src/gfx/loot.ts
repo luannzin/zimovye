@@ -85,9 +85,8 @@ export function makeLoot(world: World, models: Models, puffs: Puffs) {
   const base = new Float32Array(n * 3),
     turn = new Float32Array(n * 4),
     mid = new Float32Array(n);
-  /** whether it's still lying there; seconds into its drop (-1: not seen yet); into going (-1: there) */
-  const there = new Uint8Array(n).fill(1),
-    drop = new Float32Array(n).fill(-1),
+  /** seconds into its drop (-1: not seen yet); into going (-1: still lying there) */
+  const drop = new Float32Array(n).fill(-1),
     gone = new Float32Array(n).fill(-1);
   const m = new THREE.Matrix4(),
     q = new THREE.Quaternion(),
@@ -161,9 +160,8 @@ export function makeLoot(world: World, models: Models, puffs: Puffs) {
     /** Shows the ones still lying there (`isThere(i)`); the ones taken lift and go. */
     show(isThere: (i: number) => boolean) {
       for (let i = 0; i < n; i++) {
-        const t = isThere(i) ? 1 : 0;
-        if (t === there[i]) continue;
-        there[i] = t;
+        const t = isThere(i);
+        if (t === gone[i] < 0) continue;
         if (t) gone[i] = drop[i] = -1;
         else gone[i] = 0;
         write(i);
@@ -178,7 +176,7 @@ export function makeLoot(world: World, models: Models, puffs: Puffs) {
       let dirty = 0;
       for (let i = 0; i < n; i++) {
         if (drop[i] < 0) {
-          if (!there[i]) continue;
+          if (gone[i] >= 0) continue;
           seen.set(base[i * 3], mid[i], base[i * 3 + 2]);
           if (seen.distanceToSquared(camera.position) > SEEN * SEEN || !frustum.containsPoint(seen)) continue;
           drop[i] = 0;
