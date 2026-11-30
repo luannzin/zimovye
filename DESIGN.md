@@ -184,11 +184,11 @@ still to come is in docs/PLAN.md, *The interface pass*.
 | Where | What | When |
 |---|---|---|
 | Top left | Status (GTA VI's bars): health, stamina, warmth, radiation, food, water, each its glyph in its colour and a segmented bar of it with a notch where it turns dangerous; a loss leaves a pale trail for a moment; a meter running low breathes | A bar shows while it isn't full (or isn't empty, for radiation; food and water once half gone); all show for 4 s after entering |
-| Top right | What's in your hand (its picture, ACESO or APAGADO for the lantern), cartridges if you carry a rifle or have any, your roubles with the money glyph, counting up to a new sum; all on one right edge | The hand while something's held; the roubles for 4 s after they change |
+| Top right | What's in your hand (its picture, ACESO or APAGADO for the lantern), your roubles with the money glyph, counting up to a new sum; all on one right edge (cartridges show only as a pickup, until they're a gun's ammunition) | The hand while something's held; the roubles for 4 s after they change |
 | Right, a little above the middle | What you just picked up: `+ 150 ₽`, `+ Carta`, with its picture | Comes in out of a blur, holds 4 s, goes back into it |
 | Bottom right | What the keys do now (GTA VI's): each action and its key (a line runs round a held one), a rule, then who or what it's about, a villager's name in their own colour | In reach of something; while searching; while talking |
 | Over a thing to pick up | Its key, its picture and its name | In reach of it |
-| Beside the one talked to, past their right shoulder (their left when there's no room) | Their name in their colour, then what can be asked in one column with the bullets, the chosen one on its `E` key (the wheel or the arrows move it); a question already asked is dimmed with a tick, and comes back new when Ilya's fate changes; it follows them on a spring as the camera moves | While talking; walking out of earshot ends it, and the line being said with it |
+| Beside the one talked to, past their right shoulder (their left when there's no room) | Their name in their colour, then what can be asked in one column with the bullets, the chosen one on its `E` key (the wheel or the arrows move it); a question is dimmed with a tick the moment it's asked, and the choice moves on to the next one not yet asked; it comes back new when Ilya's fate changes; it follows them on a spring as the camera moves | While talking; walking out of earshot ends it, and the line being said with it |
 | Left, 40% down | A tip on GTA VI's help box, once ever each: how to do what's at hand, the keys drawn as keys | The first time something can be done |
 | Bottom middle | The place being searched (its things with their pictures, on the help box), and the line being said: the speaker's name in their colour (Nina amber, Pyotr teal, Vera lilac), the words in bold white; what you see, not hear, in italic | While searching; while someone speaks |
 | Bottom left | Radar: a plain rectangle of dark glass, the district turning with you, north on the edge; home (the fire, ember), where you're headed (a triangle, amber) and your marker (a flag) as rhombus signs held to the edge, the party as their initials on tags of their colour, the things lying about near you as their glyphs; the distance to where you're headed at the top | Always while playing |
@@ -201,6 +201,10 @@ still to come is in docs/PLAN.md, *The interface pass*.
 - **Nothing over the world is framed.** Text, glyphs and pictures carry a dark shadow under them;
   only a tip and the place being searched sit on the help box (soot at 82% under a blur, a 2 px
   corner, no border). No pills, no discs, no cut corners.
+- **Every piece arrives the same way** (`.hud-in` in `style.css`): out of a light blur, from a touch
+  smaller and lower, on a strong ease-out in 280 ms, and leaves the same way in 180 ms. They're
+  transitions, so a piece called back mid-exit turns round where it is; reduced motion keeps the
+  fade alone.
 - **Keys are quiet keycaps** (`Plate`): a dark cap with a frost edge and the key's letter, the same
   square everywhere.
 - **Knowledge is paper:** the journal, the papers and a place's tag on the map. Off-white with its

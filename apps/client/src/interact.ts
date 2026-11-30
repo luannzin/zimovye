@@ -205,13 +205,20 @@ export function makeInteract(
    */
   const heardKey = () => `asked:${session.slot?.id ?? ""}`;
   const heardOf = (who: string, o: Topic) => `${who}|${o.label}|${session.state.ilya}`;
+  /** this world's, read once (and kept here even where the browser won't store it) */
+  let heardIn = "",
+    heardSet = new Set<string>();
   function heard(): Set<string> {
+    const key = heardKey();
+    if (key === heardIn) return heardSet;
+    heardIn = key;
     try {
-      const v: unknown = JSON.parse(localStorage.getItem(heardKey()) ?? "[]");
-      return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+      const v: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+      heardSet = new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
     } catch {
-      return new Set();
+      heardSet = new Set();
     }
+    return heardSet;
   }
   const timers: number[] = [];
   let shown = "",
@@ -333,7 +340,15 @@ export function makeInteract(
     // the first time Nina tells someone about Ilya, she has asked them (sim.ts `act`)
     session.ask({ t: "talk", who: spot.who });
     talk.options = topics(session.state, spot.who, pid);
-    talk.sel = Math.min(sel, talk.options.length - 1);
+    // asked, it's dimmed at once, and the choice moves on to the next question not yet asked (or
+    // goodbye, which is never marked)
+    const at = Math.max(
+      0,
+      talk.options.findIndex((t) => t.label === o.label),
+    );
+    const next = talk.options.findIndex((t, i) => i > at && !known.has(heardOf(spot.who, t)));
+    talk.sel = next < 0 ? talk.options.length - 1 : next;
+    sound.hover();
     showTalk();
   }
 

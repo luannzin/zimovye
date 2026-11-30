@@ -451,23 +451,42 @@ body.playing #veil {
   }
 }
 
-/* a line in the feed (and a thing picked up) comes in out of a blur and goes back into it; a meter
-   running out breathes */
-.hud-note {
-  animation: fade 220ms ease-out both;
+/* Every piece of the HUD arrives the same way: out of a light blur, from a touch smaller and lower, on
+   a strong ease-out (280 ms), and leaves the same way, faster (180 ms). Transitions, not keyframes,
+   so a piece that comes back while it's leaving turns round where it is. A piece arriving starts
+   from `@starting-style`; one leaving gets `is-out` (`useLinger` in ui/hud.tsx keeps it a moment).
+   Reduced motion keeps the fade alone. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
-.hud-note.is-out,
-.hud-pickup.is-out {
-  animation: fade 400ms ease-in reverse forwards;
+.hud-in {
+  transition:
+    opacity 280ms var(--ease-out),
+    filter 280ms var(--ease-out),
+    translate 280ms var(--ease-out),
+    scale 280ms var(--ease-out);
 }
+@starting-style {
+  .hud-in {
+    opacity: 0;
+    filter: blur(6px);
+    translate: 0 6px;
+    scale: 0.96;
+  }
+}
+.hud-in.is-out {
+  opacity: 0;
+  filter: blur(6px);
+  scale: 0.98;
+  transition-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-in {
+    transition-property: opacity;
+  }
+}
+/* a meter running out breathes */
 @media (prefers-reduced-motion: no-preference) {
-  .hud-note {
-    animation: blur-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-  .hud-note.is-out,
-  .hud-pickup.is-out {
-    animation: blur-out 400ms cubic-bezier(0.4, 0, 1, 1) forwards;
-  }
   .hud-low {
     animation: low 1.1s ease-in-out infinite;
   }
@@ -477,96 +496,41 @@ body.playing #veil {
     opacity: 0.35;
   }
 }
-@keyframes blur-out {
-  to {
-    opacity: 0;
-    filter: blur(8px);
-    translate: 8px 0;
-  }
-}
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    translate: -14px 0;
-  }
-}
-/* a line spoken rises a little into place; the place searched opens from below */
-.hud-line,
-.hud-box {
-  animation: fade 220ms ease-out both;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .hud-line,
-  .hud-box {
-    animation: rise-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-}
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    translate: 0 8px;
-  }
-}
 @keyframes alarm {
   50% {
     box-shadow: 0 0 0 4px rgb(255 255 255 / 0.18);
   }
 }
 
-/* The HUD's edges (ui/hud.tsx): what the keys do slides in from the right, a conversation's options
-   from the left one after another, the tooltip over a thing pops up off it, a thing picked up slides
-   in from the right with a little overshoot and a tip from the left; the item wheel and the map
-   screen open with a short zoom. Reduced motion keeps the fades. */
-.hud-actions,
-.hud-talk,
-.hud-tip,
-.hud-pickup,
-.hud-hint,
+/* A conversation's questions follow its name one after another (30 to 80 ms apart); the item wheel
+   and the map screen open with a short zoom. */
 .hud-wheel,
 .map-screen {
   animation: fade 200ms ease-out both;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hud-actions {
-    animation: in-right 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
   /* (each option's bullet and words; the row itself is `display: contents`) */
   .hud-talk li > * {
-    animation: slide-in 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: slide-in 260ms var(--ease-out) both;
   }
   .hud-talk li:nth-child(2) > * {
-    animation-delay: 50ms;
+    animation-delay: 45ms;
   }
   .hud-talk li:nth-child(3) > * {
-    animation-delay: 100ms;
+    animation-delay: 90ms;
   }
   .hud-talk li:nth-child(4) > * {
-    animation-delay: 150ms;
-  }
-  .hud-tip {
-    animation: pop 240ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
-  }
-  .hud-pickup {
-    animation: blur-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-  .hud-hint {
-    animation: blur-in 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: 135ms;
   }
   .hud-wheel,
   .map-screen {
-    animation: zoom-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: zoom-in 220ms var(--ease-out) both;
   }
 }
-@keyframes in-right {
+@keyframes slide-in {
   from {
     opacity: 0;
-    translate: 18px 0;
-  }
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    scale: 0.85;
+    translate: -10px 0;
   }
 }
 @keyframes zoom-in {
@@ -753,13 +717,6 @@ body.playing #veil {
 :root {
   /* grey grain: the fibre in the paper */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
-}
-@keyframes blur-in {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-    translate: -12px 0;
-  }
 }
 /* A tip (GTA VI's help box): soot nearly opaque under a blur, corners barely rounded, no border. */
 .tip-box {

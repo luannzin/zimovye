@@ -70,9 +70,8 @@ export type UIState = {
   box: { title: string; ru: string; items: { kind: string; tone: number }[] } | null;
   /** someone speaking: who (and whose voice: a villager's id, for the colour), the line (a counter so the same line can be said twice) */
   line: { who: string; ru: string; voice: string; text: string; key: number } | null;
-  /** roubles and cartridges in your pockets */
+  /** roubles in your pockets */
   money: number;
-  ammo: number;
   /** what's in your hand (a gear kind), and the lantern lit or not */
   hand: { kind: string; lit: boolean } | null;
   /** what was just picked up, newest last */
@@ -125,7 +124,6 @@ let state: UIState = {
   box: null,
   line: null,
   money: 0,
-  ammo: 0,
   hand: null,
   pickups: [],
   journal: [],

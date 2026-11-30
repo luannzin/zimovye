@@ -51,6 +51,23 @@ export function useFrame(f: () => void) {
   }, []);
 }
 
+/**
+ * Keeps the last value the 180 ms of its exit after it goes, and says it's leaving, so a piece of
+ * the HUD can blur out (`.hud-in.is-out`) instead of vanishing.
+ */
+export function useLinger<T>(v: T | null): [T | null, boolean] {
+  const [last, setLast] = useState(v);
+  useEffect(() => {
+    if (v !== null) {
+      setLast(v);
+      return;
+    }
+    const t = setTimeout(() => setLast(null), 180);
+    return () => clearTimeout(t);
+  }, [v]);
+  return [v ?? last, v === null && last !== null];
+}
+
 /** The villagers' voices: their names on the subtitles and the right-hand list, each its own colour. */
 export const VOICES: Record<string, string> = { nina: "#ffb347", pyotr: "#7fd1b9", vera: "#c4a7ff" };
 
@@ -82,13 +99,13 @@ export function Keys({ text }: { text: string }) {
 
 /** What the keys do now, bottom right, and who or what it's about under a rule (GTA VI's). */
 export function Actions() {
-  const { actions: a } = useUI();
+  const [a, out] = useLinger(useUI().actions);
   if (!a) return null;
   const color = a.voice ? VOICES[a.voice] : undefined;
   return (
     <section
       aria-label="O que dá para fazer"
-      className={`hud-actions absolute right-7 bottom-7 flex flex-col items-end gap-2.5 font-display uppercase ${shadow}`}
+      className={`hud-in absolute right-7 bottom-7 flex flex-col items-end gap-2.5 font-display uppercase ${shadow} ${out ? "is-out" : ""}`}
     >
       {a.list.map((x) => (
         <p
@@ -118,17 +135,14 @@ export function Actions() {
  * already asked is dimmed with a tick, and can be asked again.
  */
 export function Talk() {
-  const { talk } = useUI();
+  const [talk, out] = useLinger(useUI().talk);
   const el = useRef<HTMLElement>(null);
   const at = useRef({ x: 0, y: 0, t: 0, right: true });
   useFrame(() => {
     const e = el.current,
       t = ui.live.talk;
-    if (!e) return;
-    if (!t.on) {
-      e.style.opacity = "0";
-      return;
-    }
+    // (gone: it blurs out where it last stood)
+    if (!e || !t.on) return;
     const p = at.current,
       now = performance.now(),
       w = e.offsetWidth;
@@ -142,15 +156,13 @@ export function Talk() {
     p.y += (ty - p.y) * k;
     p.t = now;
     e.style.transform = `translate(${p.x}px, ${p.y}px)`;
-    e.style.opacity = "1";
   });
   if (!talk) return null;
   return (
     <section
       ref={el}
       aria-label={`Conversando com ${talk.name}`}
-      className={`hud-talk absolute top-0 left-0 flex max-w-[360px] flex-col gap-2 font-display uppercase transition-opacity duration-150 ${shadow}`}
-      style={{ opacity: 0 }}
+      className={`hud-talk hud-in absolute top-0 left-0 flex max-w-[360px] flex-col gap-2 font-display uppercase ${shadow} ${out ? "is-out" : ""}`}
     >
       <span className="font-semibold text-[13px] tracking-[0.14em]" style={{ color: VOICES[talk.who] }}>
         {talk.name}
@@ -186,36 +198,40 @@ export function Talk() {
 
 /** Over a thing lying in reach: its key, its picture, its name (placed each frame from `live.tip`). */
 export function Tip() {
-  const { tip } = useUI();
+  const [tip, out] = useLinger(useUI().tip);
   const el = useRef<HTMLDivElement>(null);
   useFrame(() => {
     const t = ui.live.tip;
-    if (!el.current) return;
+    // (gone: it blurs out where it last stood)
+    if (!el.current || !ui.get().tip) return;
     el.current.style.transform = `translate(${t.x}px, ${t.y}px)`;
     el.current.style.opacity = t.on ? "1" : "0";
   });
   if (!tip) return null;
   return (
     <div ref={el} className="absolute top-0 left-0 transition-opacity duration-150" aria-live="polite">
-      <p
-        className={`hud-tip m-0 flex -translate-x-1/2 -translate-y-full items-center gap-2.5 whitespace-nowrap font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow}`}
-      >
-        <Plate k="E" />
-        <span className={lifted}>
-          <Pic kind={tip} size={30} />
-        </span>
-        {found(tip).name}
-      </p>
+      {/* (centred over the thing by its own wrapper: the entrance moves `translate` on the line) */}
+      <div className="-translate-x-1/2 -translate-y-full">
+        <p
+          className={`hud-in m-0 flex items-center gap-2.5 whitespace-nowrap font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${out ? "is-out" : ""}`}
+        >
+          <Plate k="E" />
+          <span className={lifted}>
+            <Pic kind={tip} size={30} />
+          </span>
+          {found(tip).name}
+        </p>
+      </div>
     </div>
   );
 }
 
-/** Top right: what's in your hand (and how it is), your cartridges, your roubles. */
+/** Top right: what's in your hand (and how it is), and your roubles. */
 export function Gear() {
-  const { hand, ammo, money, pictures, kit } = useUI();
+  const { money, pictures, kit, hand: now } = useUI();
+  const [hand, handOut] = useLinger(now);
   const it = kit && hand ? carried(kit).find((x) => x.kind === hand.kind) : null;
   const pic = it ? (itemSrc(it.kind) ?? pictures[`${it.kind}.${it.tone}`]) : null;
-  const rifle = kit?.worn.slung?.kind === "slung_rifle";
   // the roubles speak up only when they change, counting up to the new sum, then go quiet
   const shown = useCountUp(money);
   const [recent, setRecent] = useState(false);
@@ -235,7 +251,7 @@ export function Gear() {
   return (
     <div className="grid grid-cols-[auto_48px] justify-items-end gap-x-3 gap-y-1">
       {hand && (
-        <div className={row}>
+        <div className={`${row} hud-in ${handOut ? "is-out" : ""}`}>
           <span className="flex flex-col items-end leading-tight">
             <span className="text-[15px] uppercase tracking-[0.06em]">{found(hand.kind).name}</span>
             {hand.kind === "hand_lantern" && (
@@ -255,17 +271,10 @@ export function Gear() {
           </span>
         </div>
       )}
-      {(rifle || ammo > 0) && (
-        <p className={`${row} m-0 text-lg`}>
-          {ammo}
-          <span className={`justify-self-center ${lifted}`}>
-            <Picture kind="cartridges" size={32} />
-          </span>
-        </p>
-      )}
       <p
-        className={`${row} m-0 text-xl transition-[opacity,translate,filter] duration-500 ease-out ${recent ? "translate-x-0 opacity-100 blur-none" : "invisible translate-x-2 opacity-0 blur-sm"}`}
+        className={`${row} hud-in m-0 text-xl ${recent ? "" : "is-out"}`}
         aria-live="polite"
+        aria-hidden={!recent}
       >
         {shown.toLocaleString("ru-RU")} ₽
         <span className={`justify-self-center ${lifted}`}>
@@ -308,7 +317,7 @@ export function Pickups() {
       {pickups.map((p) => (
         <li
           key={p.id}
-          className={`hud-pickup flex items-center gap-2.5 font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${p.out ? "is-out" : ""}`}
+          className={`hud-in flex items-center gap-2.5 font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${p.out ? "is-out" : ""}`}
         >
           {p.kind === "rubles" ? `+ ${p.n} ₽` : `+ ${p.n > 1 ? `${p.n} ` : ""}${found(p.kind).name}`}
           <span className={lifted}>
@@ -322,13 +331,13 @@ export function Pickups() {
 
 /** A tip on the left, the first time something can be done: how, with its keys (GTA VI's help box). */
 export function Hint() {
-  const { hint } = useUI();
+  const [hint, out] = useLinger(useUI().hint);
   if (!hint) return null;
   return (
     <p
       key={hint.id}
       role="status"
-      className="hud-hint tip-box absolute top-[40%] left-7 m-0 max-w-[380px] px-5 py-4 text-[16px] text-frost leading-[1.65]"
+      className={`hud-in tip-box absolute top-[40%] left-7 m-0 max-w-[380px] px-5 py-4 text-[16px] text-frost leading-[1.65] ${out ? "is-out" : ""}`}
     >
       <Keys text={hint.text} />
     </p>

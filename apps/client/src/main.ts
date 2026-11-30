@@ -870,10 +870,10 @@ async function boot() {
     changed,
     (r) => interact.reply(r),
   );
-  // what's in your pockets besides the kit: roubles and cartridges (yours, kept here), and the papers
-  // found in this world (kept with it, here)
+  // what's in your pockets besides the kit: roubles and cartridges (yours, kept here; the cartridges
+  // aren't shown until they're a gun's ammunition), and the papers found in this world (kept with it)
   const count = (key: string) => Number(localStorage.getItem(key)) || 0;
-  ui.set({ money: count("money"), ammo: count("ammo") });
+  ui.set({ money: count("money") });
   const papersKey = () => `papers:${session.slot?.id ?? ""}`;
   const loadPapers = () => {
     try {
@@ -887,10 +887,12 @@ async function boot() {
     ui.pickup(kind, n);
     if (kind === "rubles" || kind === "cartridges") {
       const key = kind === "rubles" ? "money" : "ammo";
-      const next = ui.get()[key] + n;
-      ui.set({ [key]: next });
+      const next = count(key) + n;
       localStorage.setItem(key, String(next));
-      if (kind === "rubles") sound.coins();
+      if (kind === "rubles") {
+        ui.set({ money: next });
+        sound.coins();
+      }
     }
     if ((kind === "letter" || kind === "photo") && text) {
       const journal = [

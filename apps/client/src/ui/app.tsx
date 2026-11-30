@@ -21,7 +21,20 @@ import {
   withPreset,
 } from "../video";
 import { Glyph, Place, Plate } from "./glyphs";
-import { Actions, Gear, Hint, Pickups, shadow, Talk, Tip, useFrame, useTick, VOICES, Wheel } from "./hud";
+import {
+  Actions,
+  Gear,
+  Hint,
+  Pickups,
+  shadow,
+  Talk,
+  Tip,
+  useFrame,
+  useLinger,
+  useTick,
+  VOICES,
+  Wheel,
+} from "./hud";
 import { Intro } from "./intro";
 import { Inventory } from "./inventory";
 import { itemSrc } from "./items";
@@ -536,6 +549,8 @@ function Party({ people, align = "start" }: { people: Person[]; align?: "start" 
 
 function Hud() {
   const s = useUI();
+  const [box, boxOut] = useLinger(s.box),
+    [line, lineOut] = useLinger(s.line);
   // everything speaks up for a few seconds on entering, then only what has something to say
   const [peek, setPeek] = useState(true);
   const [quiet, setQuiet] = useState(false);
@@ -574,8 +589,8 @@ function Hud() {
       </p>
       {s.area && <AreaName key={s.area.key} name={s.area.name} ru={s.area.ru} />}
       <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-9 lg:px-[300px]">
-        {s.box && <Box box={s.box} pictures={s.pictures} />}
-        {s.line && <Line key={s.line.key} who={s.line.who} voice={s.line.voice} text={s.line.text} />}
+        {box && <Box box={box} pictures={s.pictures} out={boxOut} />}
+        {line && <Line key={line.key} who={line.who} voice={line.voice} text={line.text} out={lineOut} />}
       </div>
       <div className="absolute bottom-6 left-6 flex flex-col items-start gap-2.5">
         <Feed />
@@ -613,7 +628,11 @@ const METERS: {
  */
 function Status({ v, peek }: { v: Vitals; peek: boolean }) {
   return (
-    <ul className="absolute top-5 left-6 m-0 flex list-none flex-col gap-2 p-0" aria-label="Estado">
+    // (the shadow on the list, so it doesn't fight the rows' blurred entrance over `filter`)
+    <ul
+      className="absolute top-5 left-6 m-0 flex list-none flex-col gap-2 p-0 drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]"
+      aria-label="Estado"
+    >
       {METERS.map((m) => {
         const x = v[m.key];
         const on = peek || m.shows(x);
@@ -624,7 +643,7 @@ function Status({ v, peek }: { v: Vitals; peek: boolean }) {
         return (
           <li
             key={m.key}
-            className={`flex items-center gap-2.5 drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] transition-opacity duration-500 ${on ? "opacity-100" : "opacity-0"}`}
+            className={`hud-in flex items-center gap-2.5 ${on ? "" : "is-out"}`}
             style={{ color }}
             aria-hidden={!on}
           >
@@ -667,7 +686,7 @@ function Feed() {
       {notes.map((n) => (
         <li
           key={n.id}
-          className={`hud-note flex items-center gap-2.5 font-display text-[15px] tracking-[0.04em] ${shadow} ${n.out ? "is-out" : ""} ${n.tone === "warm" ? "text-amber" : n.tone === "cold" ? "text-frost-soft" : "text-frost"}`}
+          className={`hud-in flex items-center gap-2.5 font-display text-[15px] tracking-[0.04em] ${shadow} ${n.out ? "is-out" : ""} ${n.tone === "warm" ? "text-amber" : n.tone === "cold" ? "text-frost-soft" : "text-frost"}`}
         >
           {n.text}
           {n.n > 1 && <span className="font-semibold text-frost-soft tabular-nums">×{n.n}</span>}
@@ -842,12 +861,17 @@ function Minimap() {
 function Box({
   box,
   pictures,
+  out,
 }: {
   box: NonNullable<ReturnType<typeof ui.get>["box"]>;
   pictures: Record<string, string>;
+  out: boolean;
 }) {
   return (
-    <section className="hud-box tip-box w-[min(460px,100%)] p-4 text-frost" aria-label={box.title}>
+    <section
+      className={`hud-in tip-box w-[min(460px,100%)] p-4 text-frost ${out ? "is-out" : ""}`}
+      aria-label={box.title}
+    >
       <header className="mb-3 flex items-baseline justify-between gap-3 border-rule border-b pb-2">
         <h2 className="m-0 font-display font-semibold text-base uppercase tracking-[0.08em]">{box.title}</h2>
         <span className="font-display text-frost-soft text-xs uppercase tracking-[0.2em]" lang="ru">
@@ -889,10 +913,10 @@ function Box({
 }
 
 /** A line said (GTA VI's subtitles): who says it in their own colour (nobody, for what you see), and the words. */
-function Line({ who, voice, text }: { who: string; voice: string; text: string }) {
+function Line({ who, voice, text, out }: { who: string; voice: string; text: string; out: boolean }) {
   return (
     <p
-      className={`hud-line m-0 max-w-[min(760px,100%)] text-balance text-center font-medium text-[19px] leading-snug [text-shadow:0_1px_3px_rgb(0_0_0/0.95),0_0_14px_rgb(0_0_0/0.7)] ${who ? "text-frost" : "text-frost-soft italic"}`}
+      className={`hud-in m-0 max-w-[min(760px,100%)] text-balance text-center font-medium text-[19px] leading-snug [text-shadow:0_1px_3px_rgb(0_0_0/0.95),0_0_14px_rgb(0_0_0/0.7)] ${who ? "text-frost" : "text-frost-soft italic"} ${out ? "is-out" : ""}`}
     >
       {who && (
         <span className="mr-1.5 font-semibold" style={{ color: VOICES[voice] ?? "var(--color-amber)" }}>

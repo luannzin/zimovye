@@ -167,6 +167,9 @@ face used must carry Portuguese accents and Cyrillic.
    - the radar a plain rectangle, its pins rhombus signs, the party's initials on tags; the map's
      places on paper tags; the journal on paper.
 
+   Since: every HUD piece shares one entrance and exit (`.hud-in`, `useLinger`: out of a light
+   blur on a strong ease-out, 280 ms in, 180 ms out), and cartridges show only as a pickup.
+
    Left for later steps: the radar and the map keep the game's own map image until step 8 brings
    the topographic sheet; the kit's panels until step 9.
 3. **The game in Portuguese.** Done: every word the player reads (the menu, settings, the HUD, tips,
@@ -181,8 +184,9 @@ face used must carry Portuguese accents and Cyrillic.
      (`ui.live.talk`) and following on a spring as the camera moves; their name above in their
      colour;
    - the bullets, the ticks and the `E` key share one column; the chosen line slides out a little;
-   - a question already asked is dimmed with a tick, still askable; what was asked is kept per
-     world in this browser (`asked:<world>`), keyed by who, the question and Ilya's state, so his
+   - a question is dimmed with a tick the moment it's asked, and the choice moves on to the next
+     one not yet asked (goodbye last); still askable; what was asked is kept per world in this
+     browser (`asked:<world>`), keyed by who, the question and Ilya's state, so his
      fever breaking or his death makes every question new again (the answers can't be the key:
      asking Nina changes hers);
    - walking out of earshot (the spot's reach plus 0.6 m) closes it, and the line being said stops
