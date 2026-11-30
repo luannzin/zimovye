@@ -248,6 +248,169 @@ face used must carry Portuguese accents and Cyrillic.
 Each step ends with the user's play test (AGENTS.md), and these checks pass: `bun run check`,
 `typecheck`, `lint`, and `sim.check.ts` and `gear.check.ts`.
 
+## The performance and fidelity pass
+
+Planned December 2026, before the game's next phase (docs/GAME.md), its lore, the creatures and the
+systems that come with them. Two goals, held together:
+
+- **Frame rate.** Ultra at 100% resolution holds 60 fps or more at 1440p on the dev machine (RX
+  7600). Medium holds 60 fps on a laptop with a Ryzen 7 and its Vega 8 integrated GPU, on Linux.
+- **Fidelity.** The frame reaches toward the bar the references set (Red Dead Redemption 2, Crimson
+  Desert; docs/REFERENCES.md). Today it falls well short of it, even on Ultra.
+
+Neither goal is met by trading against the other: each step either frees frame time without
+changing the image, or spends frame time measured in advance on something the eye sees.
+
+### Where it stands
+
+Play test, Ultra at 100% with dynamic resolution on: about 40 fps, the render scale held at 52%.
+The scale is the symptom. Dynamic resolution aims for the display's own rate (165 Hz) and can't
+reach it, so it settles at its floor and the image is rebuilt from about a quarter of the pixels.
+Saved frames (`shots/mvp-fire-day.png`, `shots/review-river.png`, `refs/ui-now/hud-play.webp`) show
+the cost, worst first:
+
+1. **Blocky, stair-stepped edges** on the survivor, the crags, the log walls, the oak's leaves and the
+   far spruces: the temporal upscaler rebuilding from too few pixels. Grass, leaves and cloth also
+   tear at their edges, because the wind moves them in the vertex shader and the motion vectors the
+   upscaler reads only see whole objects move.
+2. **A pepper of dark dots on the snow**: noise from ambient occlusion, contact shadows or the
+   dither, left unsettled at the low scale.
+3. **Flat light.** The snow has no sparkle and no blue in its shade; nothing bounces light into the
+   shadows; shadows are soft blobs, since one map covers 240 m; the fog is one veil, where the
+   references stack lit layers.
+4. **Thin ground.** Hills are smooth domes where the references have scree, ledges and snow-capped
+   stones everywhere; the crags read as smears, without strata or fine detail; spruces in the
+   middle distance read as sticks where the references load them with heavy clumps of snow.
+5. **The figures:** blocky silhouettes and flat cloth (step 7 of *The AAA pass*).
+6. **The lens:** no eye adaptation, a flat tone curve.
+
+What the code shows as likely costs, before measuring:
+
+- **Lights.** The renderer evaluates every light in the scene for every lit pixel, lights at zero
+  intensity included. Every figure carries its own lantern light (`gfx/wanderers.ts` `figure`):
+  with the player's lantern, the fire and the kit's key light, about 9 lights alone and about 15
+  with eight players. A change in their number recompiles every material, which stalls the frame.
+- **The shadow map.** One map over a 240 m box (`gfx/mood.ts` `configure`), 4096 px on Ultra,
+  redrawn whole each time the box moves 3 m: a spike every few steps while walking, and coarse texels
+  at the body. Figures cast into it, but it isn't redrawn while they move; their shadows may lag.
+- **The lens at full resolution.** Temporal upscaling, ambient occlusion at 16 samples, sun shafts at
+  60 steps plus a bilateral blur, bloom, a depth-of-field blur, sharpening, and a separate pass for
+  the overlay (`gfx/post.ts`).
+- **The CPU.** `gfx/flora.ts` `update` walks every prop in the world each frame and uploads every
+  instance buffer whole, whether anything moved or not.
+- **Overdraw.** Double-sided, alpha-tested leaf cards: already measured as the largest single cost on
+  an integrated GPU (*Frame budget*).
+- **Not yet timed since they changed:** the water's screen-space reflection and the wave
+  simulation's compute (65k cells, 60 times a second).
+
+### What the references teach about cost
+
+- **Fog is a budget.** In Crimson Desert's cliff and RDR2's spruce valley, full detail stops within
+  about 40 m; past that the world is three or four flat, pale planes. Fidelity is spent near and on
+  silhouettes, and the fog hides the rest. Nothing past what the fog hides needs drawing in detail.
+- **Crisp near, cheap far.** Shadows, occlusion and contact detail matter at the body and the next few
+  metres; the far land needs only its silhouette and its colour.
+- **Every pass has a budget.** Frame time is shared out between the passes in advance and measured
+  against at every step.
+- **A sharp image first.** The best materials read as mush when the image is rebuilt from a quarter of
+  the pixels; resolution and a clean temporal resolve come before any new effect.
+
+### Targets
+
+| Machine | Preset | Goal | Budget for one frame |
+|---|---|---|---|
+| RX 7600, 1440p | Ultra, 100% | 60 fps or more | shadows 1.5 ms, the scene 8, water 1, the lens 3, about 3 spare |
+| Ryzen 7 with Vega 8, Linux, 720p to 1080p | Medium | 60 fps | set from A0's numbers |
+
+### The order of work
+
+As every planned pass: one step built, reviewed for feel and for over-engineering, committed to main
+as a checkpoint and pushed; then the user's play test before the next (AGENTS.md). After each step
+the bench (A0) runs on both machines and its table goes into *Frame budget*, and the user compares
+frames at the nine viewpoints with the references.
+
+**A. Foundations.** They make the frame fast and sharp, and change nothing on purpose in how the world
+looks.
+
+- **A0. Measure.** The `H` overlay shows the GPU time of each pass (three's timestamp queries, read
+  through its `RendererInspector`), the CPU time of the update and of submitting the frame, the draw
+  calls and the triangles. `__game.bench()` visits the nine viewpoints at a pinned render scale,
+  waits for each to settle, and prints one table: frame rate and milliseconds per pass at each.
+  The user runs it on both machines; the steps below are re-ranked by what it finds.
+- **A1. A sharp image.**
+  - Dynamic resolution off by default (a play-test preference); saves from before take the new
+    default once. When on, it aims for 60 fps or the cap, never the display's own rate.
+  - Real motion vectors for what moves in the vertex shader (grass, leaves, boughs, cloth): each
+    computes its previous position too, so the upscaler stops tearing their edges.
+  - The temporal resolve: a tighter colour clamp and better handling where hidden surfaces come into
+    view.
+  - The pepper on the snow found and removed at its source.
+- **A2. A pool of lights.** A fixed number of real point lights (4 on Ultra, 2 on Medium) given each
+  frame to the nearest lit lanterns and the fire; the rest drawn as a glow and a bloom sprite. Their
+  number never changes, so nothing recompiles. If later work needs many more (window light, step 4 of
+  *The AAA pass*), three's `ClusteredLighting` (forward+) is the way, on WebGPU only.
+- **A3. Cascaded shadows** (three's `CSMShadowNode`).
+  - A near cascade over about 25 m, redrawn every frame: sharp at the body, figures' shadows live.
+  - Penumbras that widen with distance from the caster, as real ones do.
+  - Far cascades cached and redrawn in turn, one a frame.
+- **A4. Reach and the CPU.**
+  - The mood's visibility sets how far things are drawn, where impostors begin and the shadows'
+    far end: in a white-out the far forest goes to impostors, then to nothing; on a clear day the
+    full reach stays.
+  - Props in a spatial grid; the lists rebuilt only when the camera moves or turns past a
+    threshold; only the part of each instance buffer in use uploaded.
+- **A5. The lens.**
+  - Ambient occlusion and sun shafts with fewer samples a frame and temporal noise, so the upscaler
+    averages them over frames; the shafts at a quarter resolution.
+  - The depth-of-field blur and the overlay merged into existing passes where they can be; bloom
+    with only the levels it needs.
+  - The whole chain held to 3 ms at 1440p.
+- **A6. Overdraw.** Leaf cards cut to their alpha's outline in `tools/blender/trees.py` instead of
+  whole quads (fewer wasted pixels, typically a third to a half fewer). A depth prepass for foliage
+  only if A0 shows its shading, not its coverage, is the cost.
+
+**B. Fidelity.** Spends what A frees, each item with its cost in milliseconds from the bench.
+
+- **B1. Snow.** Glints that sparkle as the view moves; light scattered blue into its shade and through
+  thin edges; a fine grain in its normal; crisp blue-grey shadows; snow kept the brightest surface
+  (docs/REFERENCES.md, *Deep snow*).
+- **B2. The air.**
+  - Volumetric fog at a low resolution (a froxel grid filled by compute), lit by the sun and the
+    lanterns.
+  - Height fog in layers, so the ridges stand as flats one behind another.
+  - Halos round lanterns in falling snow.
+- **B3. Indirect light.**
+  - Occlusion of the land baked once from the heightmap: valleys darker, ridges open to the sky.
+  - The sky's light held back where it can't reach.
+  - A cheap bounce of light from the snow into the shade.
+- **B4. Ground and rock.** Scree and snow-capped stones scattered near the camera (instanced and
+  generated); strata and fine detail on the crags, projected from three sides (with step 6 of *The
+  AAA pass*).
+- **B5. Trees.** Heavier clumps of snow on the spruces' boughs; a better middle distance between the
+  near meshes and the impostors.
+- **B6. The lens.** Eye adaptation; a better tone curve (AgX, or ACES tuned); a subtle film grain
+  (with step 8 of *The AAA pass*).
+- **B7. The figures.** Step 7 of *The AAA pass*: normal and occlusion maps baked in Cycles, real
+  mittens and hands, wet clothes darker.
+
+**C. Lock it in.**
+
+- **C1. The presets.** Medium tuned on the Vega 8 itself: which backend its browser gives (WebGPU, or
+  WebGL 2 where Linux lacks it; `H` shows it) and what fits in its budget. Ultra checked at 60 fps on
+  the RX 7600.
+- **C2. A Quality mode, optional.** Ultra's features at a 75% render scale under the temporal
+  upscaler, as DLSS and FSR's Quality modes work: for weaker GPUs, off unless the user wants it.
+- **C3. The budget written down.** The bench's tables for both machines and each pass's budget in
+  *Frame budget*, replacing the old timings there.
+
+Left out until the bench asks for them: GPU-driven occlusion culling, and baking the terrain's
+shading into textures (a virtual texture). Either comes in only if A0 shows draw calls or the ground's
+shader dominating the frame.
+
+What can't be had in a browser today: hardware ray tracing, mesh shaders, async compute. The look
+comes from art direction and the techniques above, not from the raw asset density of a studio
+release; the references themselves hide most of their distance in fog.
+
 ## Frame budget
 
 Target: the display's own rate (165 Hz on the dev machine: RX 7600, 1440p), held by dynamic

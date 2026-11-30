@@ -10,7 +10,7 @@ it's for, its promises, its language) and `DESIGN.md` (the look) sit beside thes
 | File | Answers | Read these sections |
 |---|---|---|
 | `GAME.md` | The game: loop, story, village, creatures, how it's built, the phases | *The first playable* for what exists; *Order of work: the phases* for what's next; *How it's built* for architecture; *Decisions* for settled questions |
-| `PLAN.md` | Why this stack; the visual AAA pass, step by step; the interface pass (the HUD, kit and map made our own); the frame budget | *Decisions*, *The AAA pass*, *The interface pass*, *Frame budget* |
+| `PLAN.md` | Why this stack; the visual AAA pass, step by step; the interface pass (the HUD, kit and map made our own); the performance and fidelity pass; the frame budget | *Decisions*, *The AAA pass*, *The interface pass*, *The performance and fidelity pass*, *Frame budget* |
 | `CHARACTERS.md` | The survivor, the gear and its colours, the Shatun | the part on the thing changed |
 | `REFERENCES.md` | Each reference game and what it teaches | the one for the feature at hand |
 | `refs.sh` | Fetches the reference images into `refs/` (gitignored) | |
