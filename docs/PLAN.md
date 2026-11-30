@@ -453,6 +453,9 @@ looks.
 - **A6. Overdraw.** Leaf cards cut to their alpha's outline in `tools/blender/trees.py` instead of
   whole quads (fewer wasted pixels, typically a third to a half fewer). A depth prepass for foliage
   only if A0 shows its shading, not its coverage, is the cost.
+- **A7. Latency.** At most one frame waiting on the GPU while the next is built, so the screen trails
+  the hands by about two frames, not four (*The third bench*): the same frame rate, the look and the
+  walk answering sooner.
 
 **What A0's first bench found, and the order now** (the table: *Frame budget*, *The first bench*).
 The RX 7600 isn't the limit: at 1440p and 100% the GPU's passes add up to 4 to 17 ms, while
@@ -596,6 +599,33 @@ What it says:
   comes to about 3.5 ms, inside its 3 ms budget but for the sun shafts (up to 1.6 ms) and occlusion
   (up to 1.3).
 
-So the order: the third bench, with the empty meshes hidden and the *done* column, confirms where
-the GPU's time goes. Then A1 as planned, and on the GPU side the scene pass is the target: A4's
-reach (fewer far trees drawn in full) and A6's overdraw before anything in the lens.
+### The third bench
+
+The same machine and settings, with empty flora meshes hidden. *Done* is the time from the submit's
+start until the GPU finishes the frame.
+
+| view | fps | GPU ms | done ms | update ms | submit ms | draws | M tris | scene |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 50 | 3.65 | 74.88 | 1.97 | 7.33 | 180 | 11.29 | 0.05 / 5.11 |
+| 2 | 51 | 7.17 | 75.25 | 1.74 | 5.94 | 122 | 9.37 | 2.97 / 3.68 |
+| 3 | 63 | 3.68 | 60.00 | 1.67 | 6.62 | 142 | 9.55 | 0.05 / 4.42 |
+| 4 | 82 | 9.43 | 45.29 | 1.48 | 5.28 | 114 | 9.19 | 6.09 / 3.10 |
+| 5 | 53 | 4.19 | 70.59 | 1.79 | 6.81 | 149 | 9.88 | 0.35 / 4.59 |
+| 6 | 50 | 16.71 | 75.32 | 1.80 | 6.53 | 146 | 10.20 | 13.39 / 4.28 |
+| 7 | 59 | 13.67 | 64.10 | 1.82 | 7.05 | 162 | 11.00 | 9.83 / 4.74 |
+| 8 | 57 | 3.75 | 66.45 | 1.70 | 6.45 | 133 | 9.27 | 0.02 / 4.24 |
+| 9 | 53 | 3.42 | 70.59 | 2.06 | 7.19 | 150 | 10.02 | 0.01 / 4.91 |
+
+(The lens's passes read as in the second bench, within a few hundredths.)
+
+- **The CPU is out of the way.** The submit fell again, to 5.3 to 7.3 ms, the scene's share to 3.1
+  to 5.1; the frame rate barely moved, so the GPU holds every viewpoint.
+- **Frames queue up behind the GPU.** *Done* is about 3.7 frames long at every viewpoint (75 ms at
+  50 fps, 45 ms at 82): the game runs three to four frames ahead of the screen, so what the hands do
+  shows up 45 to 75 ms late. A limit on the frames in flight cuts that (A7).
+- **The scene pass is the target:** 10 to 16 ms of a 20 ms frame. Where it goes inside comes from
+  the bench by part (`N`), the last bench before the work: each part of the world hidden in turn,
+  with the water hidden throughout so the scene's timestamps hold whole.
+
+So the order: A1 now (it doesn't wait on numbers), then what the bench by part puts first on the
+scene pass, A4's reach and A6's overdraw by its findings.

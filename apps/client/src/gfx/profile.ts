@@ -161,6 +161,26 @@ export function costLines(c: Costs) {
   return lines.join("\n");
 }
 
+/** The bench by part (one row per viewpoint, the water hidden) as a Markdown table: the frame's GPU
+ * time and fps, then the GPU milliseconds each part saves when hidden, the costliest overall first. */
+export function partTable(rows: Costs[], saved: Map<string, number>[]) {
+  const total = new Map<string, number>();
+  for (const r of saved) for (const [k, v] of r) total.set(k, (total.get(k) ?? 0) + v);
+  const names = [...total].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  const head = ["view", "fps", "GPU ms", ...names];
+  const body = rows.map(
+    (r, i) =>
+      `| ${[String(i + 1), r.fps.toFixed(0), ms(r.gpu), ...names.map((k) => ms(saved[i].get(k) ?? 0))].join(" | ")} |`,
+  );
+  return [
+    "The water hidden throughout. Each part: the GPU milliseconds the frame saves without it.",
+    "",
+    `| ${head.join(" | ")} |`,
+    `|${head.map(() => "---").join("|")}|`,
+    ...body,
+  ].join("\n");
+}
+
 /** The bench's rows (one per viewpoint) as a Markdown table: a column for every pass seen, the
  * costliest on the GPU over the whole run first, each cell its GPU / CPU milliseconds. */
 export function costTable(rows: Costs[]) {

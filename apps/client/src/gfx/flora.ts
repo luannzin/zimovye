@@ -611,6 +611,7 @@ export function makeFlora(
     },
   ];
   const bakes: Bake[] = [];
+  const parts: THREE.Group[] = [];
   const quad = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
   const fields = specs.map((spec) => {
     const data = world.props[spec.kind],
@@ -635,6 +636,17 @@ export function makeFlora(
         )
       : null;
     if (bake) bakes.push(bake);
+    // a group a kind, the trees' each detail its own, for the bench to hide one at a time
+    const part = (name: string) => {
+      const g = new THREE.Group();
+      g.name = name;
+      group.add(g);
+      parts.push(g);
+      return g;
+    };
+    const nearPart = part(bake ? `${spec.kind} near` : spec.kind),
+      farPart = bake ? part(`${spec.kind} far`) : nearPart,
+      flatPart = bake ? part(`${spec.kind} impostors`) : nearPart;
     const lists = spec.variants.map((v, vi) => {
       const near = slot(n),
         far = v.far ? slot(n) : null,
@@ -649,7 +661,7 @@ export function makeFlora(
           // (the cover map's 24 m reach sits inside every near range)
           if (spec.roof && near) mesh.layers.enable(COVER);
           mesh.count = 0;
-          group.add(mesh);
+          (near ? nearPart : farPart).add(mesh);
           return mesh;
         });
       const flatMesh =
@@ -660,7 +672,7 @@ export function makeFlora(
         flatMesh.frustumCulled = false;
         flatMesh.receiveShadow = true;
         flatMesh.count = 0;
-        group.add(flatMesh);
+        flatPart.add(flatMesh);
       }
       return {
         near,
@@ -734,6 +746,8 @@ export function makeFlora(
   }
   return {
     group,
+    /** one group a kind (a tree's near, far and impostors apart), named as the bench shows them */
+    parts,
     update,
     /** The impostors' atlases (the meshes and materials go with the group). */
     dispose() {

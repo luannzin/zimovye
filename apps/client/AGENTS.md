@@ -53,6 +53,8 @@ Dev tools, for the user's manual tests (in the browser console while `bun run de
 - `B` while `H` shows the costs (or `__game.bench(scale = 1)`) visits the nine viewpoints at that
   render scale (about a minute, the tab kept in front) and makes a Markdown table of each one's
   costs, for docs/PLAN.md's *Frame budget*: logged, copied to the clipboard, and saved to `shots/`.
+  `N` (or `__game.bench(1, true)`) instead hides each part of the world in turn at each viewpoint
+  (the parts: `dress`'s `parts`, the buildings, the figures) and tables the GPU time each saves.
 
 ## Verification
 

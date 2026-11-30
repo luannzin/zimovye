@@ -56,7 +56,7 @@ import { makeMood } from "./gfx/mood";
 import { overlay } from "./gfx/overlay";
 import { makeParticles } from "./gfx/particles";
 import { makePost } from "./gfx/post";
-import { type Costs, costLines, costTable, makeProfile } from "./gfx/profile";
+import { type Costs, costLines, costTable, makeProfile, partTable } from "./gfx/profile";
 import { makePuffs } from "./gfx/puffs";
 import { makeRelief } from "./gfx/relief";
 import { makeRipples } from "./gfx/ripples";
@@ -289,14 +289,16 @@ async function boot() {
   );
   const village = makeVillage(world, models, detail, mood);
   // (what roofs the ground keeps the snow off what's under it: gfx/cover.ts)
-  scene.add(
+  const built = new THREE.Group().add(
     roofs(makeRuins(world, detail)),
     roofs(makeCave(world, detail)),
     makeColumn(world, detail, mood),
     roofs(makeTowers(world, models, detail)),
     roofs(village.group),
-    wanderers.group,
   );
+  built.name = "buildings";
+  wanderers.group.name = "figures";
+  scene.add(built, wanderers.group);
   // the village's fire, and the miners' first-aid cabinet down in Shaft No. 9, its door to the way in
   // (docs/GAME.md, The first playable)
   const fire = makeFire(world, detail, puffs);
@@ -372,6 +374,8 @@ async function boot() {
     const steam = makeSteam(world, mood, wind, v.effects);
     const group = new THREE.Group().add(terrain.group, flora.group, water.group);
     if (grass) group.add(grass.mesh);
+    terrain.group.name = "terrain";
+    if (grass) grass.mesh.name = "grass";
     const fx = new THREE.Group().add(particles.group, steam.mesh);
     // image-based light from the sky itself, redrawn when the sky has changed enough (mood.ts)
     const pmrem = v.sky > 0 ? new THREE.PMREMGenerator(renderer) : null;
@@ -383,6 +387,8 @@ async function boot() {
       particles,
       water,
       steam,
+      /** what the bench hides one at a time to time it */
+      parts: [terrain.group, ...(grass ? [grass.mesh] : []), ...flora.parts],
       sky() {
         if (pmrem && mood.envDue()) {
           envRT = pmrem.fromScene(mood.skyScene, 0, 1, 3000, { size: 256, renderTarget: envRT as never });
@@ -1178,8 +1184,9 @@ async function boot() {
       profile.measure(showStats);
       benchNote = "";
     }
-    // with the costs shown, B runs the bench over the viewpoints
+    // with the costs shown, B runs the bench over the viewpoints, N what each part of the world costs
     if (e.code === "KeyB" && showStats && playing && !e.repeat) void bench();
+    if (e.code === "KeyN" && showStats && playing && !e.repeat) void bench(1, true);
     if (e.code === "KeyF" && playing) {
       if (!carrying()) ui.note("Sem lampião no cinto nem na mão");
       else if (wick > 0 && !lanternOn) ui.note("O pavio está molhado: ainda não pega");
@@ -1803,7 +1810,7 @@ async function boot() {
           ? null
           : benchRun
             ? benchNote
-            : `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}${benchNote ? `\n${benchNote}` : "\n[B] bench"}`,
+            : `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}${benchNote ? `\n${benchNote}` : "\n[B] bench  [N] by part"}`,
       });
       statT = frames = 0;
     }
@@ -1813,11 +1820,17 @@ async function boot() {
    * measures 3 s, then hands back a Markdown table of what a frame costs at each (docs/PLAN.md,
    * *The performance and fidelity pass*, A0): logged, copied, and in dev saved to shots/. `B` while
    * `H` shows the costs, or `__game.bench()`. Keep the tab in front meanwhile.
+   *
+   * `byPart` (`N`): at each viewpoint, with the water hidden (it splits the scene's pass, which hides
+   * the scene's GPU time from the timestamps), the GPU time each part of the world costs: hidden one
+   * at a time, the milliseconds the frame saves. About three and a half minutes.
    */
-  async function bench(scale = 1) {
+  async function bench(scale = 1, byPart = false) {
     if (phase() !== "playing" || benchRun) return "Enter the world first, and run one bench at a time.";
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const rows: Costs[] = [];
+    const saved: Map<string, number>[] = [];
+    const water = d.water.group;
     benchRun = true;
     profile.measure(true);
     post.pin(scale);
@@ -1825,19 +1838,34 @@ async function boot() {
       for (const [i, p] of VIEWS.entries()) {
         benchNote = `Bench: viewpoint ${i + 1} of ${VIEWS.length}…`;
         player.teleport(p[0], p[1], p[2], p[3], p[4], p[5]);
-        await wait(3000);
+        water.visible = !byPart;
+        await wait(byPart ? 2000 : 3000);
         profile.take();
-        await wait(3000);
-        rows.push(profile.take());
+        await wait(byPart ? 1000 : 3000);
+        const base = profile.take();
+        rows.push(base);
+        if (!byPart) continue;
+        const row = new Map<string, number>();
+        for (const part of [...d.parts, built, wanderers.group]) {
+          benchNote = `Bench: viewpoint ${i + 1} of ${VIEWS.length}, without ${part.name}…`;
+          part.visible = false;
+          await wait(300);
+          profile.take();
+          await wait(800);
+          row.set(part.name, base.gpu - profile.take().gpu);
+          part.visible = true;
+        }
+        saved.push(row);
       }
     } finally {
+      water.visible = true;
       post.pin(null);
       post.setScale(want.scale, want.dynamic);
       benchRun = false;
       profile.measure(showStats);
     }
     const preset = PRESET_NAMES[presetOf(want)] ?? "custom";
-    const md = `${backend}, ${preset}, ${canvas.width}x${canvas.height} at ${Math.round(scale * 100)}%\n\n${costTable(rows)}\n`;
+    const md = `${backend}, ${preset}, ${canvas.width}x${canvas.height} at ${Math.round(scale * 100)}%\n\n${byPart ? partTable(rows, saved) : costTable(rows)}\n`;
     console.log(md);
     const done: string[] = [];
     try {
