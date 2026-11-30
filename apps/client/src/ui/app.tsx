@@ -815,9 +815,6 @@ function Minimap() {
       <span ref={home} className={pin}>
         <Place kind="fire" size={22} color="var(--color-ember)" />
       </span>
-      <span ref={mark} className={`${pin} opacity-0`}>
-        <Place kind="marker" size={22} />
-      </span>
       {ui.live.others.map((o) => (
         <span
           key={o.id}
@@ -832,6 +829,10 @@ function Minimap() {
       ))}
       <span ref={goal} className={`${pin} ${objective ? "" : "opacity-0"}`}>
         <Place kind="goal" size={22} color="var(--color-amber)" />
+      </span>
+      {/* your marker over everything else: it's where the distance at the top is to */}
+      <span ref={mark} className={`${pin} opacity-0`}>
+        <Place kind="marker" size={22} />
       </span>
       <span
         ref={north}
@@ -851,7 +852,7 @@ function Minimap() {
       <span
         className={`absolute top-2 left-2.5 flex items-center gap-1.5 font-display font-semibold text-[12px] text-frost tabular-nums tracking-wide ${shadow}`}
       >
-        <i className="block size-1.5 rotate-45 bg-amber" />
+        <i className={`block size-1.5 rotate-45 ${ui.live.marker.on ? "bg-frost" : "bg-amber"}`} />
         <span ref={dist} />
       </span>
     </div>

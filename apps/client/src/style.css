@@ -571,12 +571,27 @@ body.playing #veil {
 .map-name {
   position: absolute;
   translate: -50% -50%;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  cursor: pointer;
   white-space: nowrap;
   font: 600 13px / 1 var(--font-display);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--color-frost);
-  transition: opacity 300ms var(--ease-out) 200ms;
+  outline: none;
+  transition:
+    opacity 300ms var(--ease-out) 200ms,
+    color 150ms var(--ease-out);
+}
+.map-name:focus-visible {
+  color: var(--color-amber);
+}
+@media (hover: hover) and (pointer: fine) {
+  .map-name:hover {
+    color: var(--color-amber);
+  }
 }
 .map-me {
   position: absolute;

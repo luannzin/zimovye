@@ -145,7 +145,7 @@ export function MapScreen() {
             u: marker.u,
             v: marker.v,
             title: "Seu marcador",
-            text: "O radar aponta para cá. Clique duas vezes em outro lugar para mudá-lo.",
+            text: "O radar aponta para cá.",
             mark: <Place kind="marker" size={30} />,
             sign: <Place kind="marker" size={24} color="var(--color-ink)" />,
           },
@@ -193,6 +193,19 @@ export function MapScreen() {
     if (el) els.current.set(key, el);
     else els.current.delete(key);
   };
+  /** A click on something marked: the marker goes there, or off if it's the marker itself. */
+  const mark = (p: Poi) => {
+    const m = ui.live.marker;
+    if (p.key === "marker") {
+      m.on = false;
+      sound.turn();
+      setCard(null);
+      return;
+    }
+    Object.assign(m, { u: p.u, v: p.v, on: true });
+    sound.hover();
+    setCard("marker");
+  };
 
   return (
     <section
@@ -205,9 +218,11 @@ export function MapScreen() {
       {tab === 1 ? (
         <div
           role="application"
-          aria-label="O mapa: arraste para mover, clique duas vezes para marcar"
+          aria-label="O mapa: arraste para mover, clique num lugar para marcá-lo"
           className="absolute inset-0 cursor-grab active:cursor-grabbing"
           onPointerDown={(e) => {
+            // (a mark takes its own click)
+            if ((e.target as Element).closest("button")) return;
             drag.current = { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey };
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
@@ -234,7 +249,14 @@ export function MapScreen() {
           {pois.map((p) =>
             p.name ? (
               <div key={p.key} ref={place(p.key)} className="map-pin">
-                <span className={`map-name ${shadow}`}>{p.title}</span>
+                <button
+                  type="button"
+                  className={`map-name ${shadow}`}
+                  aria-label={`Marcar ${p.title}`}
+                  onClick={() => mark(p)}
+                >
+                  {p.title}
+                </button>
               </div>
             ) : (
               <div key={p.key} ref={place(p.key)} className="map-pin">
@@ -242,7 +264,8 @@ export function MapScreen() {
                 <button
                   type="button"
                   className="map-head"
-                  aria-label={p.title}
+                  aria-label={p.key === "marker" ? "Tirar o marcador" : `Marcar ${p.title}`}
+                  onClick={() => mark(p)}
                   onPointerEnter={() => setCard(p.key)}
                   onPointerLeave={() => setCard((c) => (c === p.key ? null : c))}
                   onFocus={() => setCard(p.key)}
@@ -273,6 +296,9 @@ export function MapScreen() {
               <p className="m-0 mt-2">
                 <Keys text={open.text} />
               </p>
+              <p className="m-0 mt-3 font-display text-[11px] text-ink/60 uppercase tracking-[0.14em]">
+                {open.key === "marker" ? "Clique para tirar o marcador" : "Clique para marcar"}
+              </p>
             </aside>
           )}
           <ul
@@ -282,13 +308,16 @@ export function MapScreen() {
               Centralizar <Plate k="C" />
             </li>
             <li className="flex items-center gap-2">
-              {ui.live.map.flat ? "Relevo" : "Folha plana"} <Plate k="R" />
+              {ui.live.map.flat ? "Relevo 3D" : "Vista de cima 2D"} <Plate k="R" />
             </li>
             <li className="flex items-center gap-2">
-              Girar <Plate k="Botão direito" />
+              Girar e inclinar <Plate k="Botão direito" />
             </li>
             <li className="flex items-center gap-2">
-              Marcar <Plate k="Clique duplo" />
+              Marcar um lugar <Plate k="Clique" />
+            </li>
+            <li className="flex items-center gap-2">
+              Marcar no mapa <Plate k="Clique duplo" />
             </li>
             <li className="flex items-center gap-2">
               Fechar <Plate k="M" />

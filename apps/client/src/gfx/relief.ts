@@ -3,9 +3,10 @@
 // at 512 x 512 with the survey sheet draped over it (map.ts), shaded from the north-west, its
 // contours printed in brown every 10 m and bolder every 50 m as the Soviet sheets print them (the
 // loading screen's ink, gfx/survey.ts), the Column a glowing pillar. It's moved by the map screen's
-// gestures and always glides to where it's sent; opened, the land rises out of the sheet; laid flat,
-// it sinks back into the paper seen from straight above. The marks are the interface's: it puts each
-// pin on the screen (`draw`) and finds the land under a point (`pick`).
+// gestures and always glides to where it's sent. The tilt is the relief: seen from straight above
+// the land lies flat as the paper sheet (2D), and tilting it raises the land out of the sheet (2.5D,
+// 3D); opened, it tilts up and rises as the view comes in. The marks are the interface's: it puts
+// each pin on the screen (`draw`) and finds the land under a point (`pick`).
 import { HALF, heightAt, SIZE, type World } from "@zimovye/world";
 import { Fn, mix, normalGeometry, normalize, positionGeometry, texture, uv, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -60,30 +61,36 @@ export function makeRelief(renderer: THREE.WebGPURenderer, world: World, sheet: 
   const column = columnMesh(cx, columnY, cz);
   scene.add(land, column);
 
-  // the view as it's wanted, and as it glides there; `flat` 1 is the paper sheet
-  const want = { x: 0, z: 0, dist: 1100, yaw: 0, tilt: OPEN_TILT, flat: 0 };
+  // the view as it's wanted, and as it glides there
+  const want = { x: 0, z: 0, dist: 1100, yaw: 0, tilt: OPEN_TILT };
   const now = { ...want };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const at = new THREE.Vector3(),
     ndc = new THREE.Vector2(),
     ray = new THREE.Raycaster();
   const clampX = (v: number) => Math.min(HALF, Math.max(-HALF, v));
+  /** How far the land stands out of the sheet at a tilt: flat looking straight down, whole by 0.55. */
+  const raised = (tilt: number) => {
+    const t = Math.min(1, Math.max(0, (tilt - 0.04) / 0.51));
+    return t * t * (3 - 2 * t);
+  };
 
   return {
-    /** Opened over (x, z): the land rises out of the sheet as the camera comes in. */
+    /** Opened over (x, z): the view tilts up out of the flat sheet as it comes in, the land rising. */
     open(x: number, z: number) {
       want.x = x;
       want.z = z;
       Object.assign(now, want);
       if (reduced) return;
       now.dist = want.dist * 1.35;
-      now.flat = 1;
+      now.tilt = 0;
     },
-    /** A drag: the land follows the pointer; `turn` (right drag) turns and tilts it instead. */
+    /** A drag: the land follows the pointer; `turn` (right drag) turns it (across) and tilts it (up
+     * and down), from the flat sheet to the land in relief. */
     move(dx: number, dy: number, turn: boolean) {
       if (turn) {
         want.yaw += dx * 0.005;
-        if (!want.flat) want.tilt = Math.min(TILT, Math.max(0, want.tilt - dy * 0.004));
+        want.tilt = Math.min(TILT, Math.max(0, want.tilt - dy * 0.006));
         return;
       }
       const perPx = (2 * now.dist * Math.tan((FOV * Math.PI) / 360)) / innerHeight,
@@ -102,13 +109,12 @@ export function makeRelief(renderer: THREE.WebGPURenderer, world: World, sheet: 
       want.x = x;
       want.z = z;
     },
-    /** Lays the land flat into the sheet, seen from straight above, or raises it again. */
+    /** Looks straight down at the flat sheet (2D), or tilts back up into the relief. */
     flat() {
-      want.flat = want.flat ? 0 : 1;
-      want.tilt = want.flat ? 0 : OPEN_TILT;
+      want.tilt = want.tilt > 0.05 ? 0 : OPEN_TILT;
     },
     get isFlat() {
-      return want.flat === 1;
+      return want.tilt <= 0.05;
     },
     /** Which way the view faces (rad, clockwise from north). */
     get yaw() {
@@ -122,11 +128,11 @@ export function makeRelief(renderer: THREE.WebGPURenderer, world: World, sheet: 
       now.dist += (want.dist - now.dist) * k;
       now.yaw += (want.yaw - now.yaw) * k;
       now.tilt += (want.tilt - now.tilt) * k;
-      now.flat += (want.flat - now.flat) * (reduced ? 1 : 1 - Math.exp(-dt * 7));
       // (never quite flat, so a ray still finds the land)
-      const s = RAISE * (1 - now.flat) + 0.002;
+      const up = raised(now.tilt),
+        s = RAISE * up + 0.002;
       land.scale.y = s;
-      column.scale.set(0.3, 0.3 * (1 - now.flat) + 0.01, 0.3);
+      column.scale.set(0.3, 0.3 * up + 0.01, 0.3);
       column.position.y = columnY * s;
       const ty = heightAt(H, now.x, now.z) * s,
         st = Math.sin(now.tilt);

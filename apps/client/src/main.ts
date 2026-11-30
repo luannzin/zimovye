@@ -1272,13 +1272,12 @@ async function boot() {
       aimKey = title;
       ui.set({ objective: { title, text } });
     }
+    // the objective stays where it is; the distance is to your marker while there's one
     const g = ui.live.goal,
       mk = ui.live.marker;
-    if (mk.on) {
-      g.u = mk.u;
-      g.v = mk.v;
-    } else [g.u, g.v] = toMap(x, z);
-    g.dist = Math.hypot(player.pos.x - (g.u * SIZE - HALF), player.pos.z - (g.v * SIZE - HALF));
+    [g.u, g.v] = toMap(x, z);
+    const to = mk.on ? mk : g;
+    g.dist = Math.hypot(player.pos.x - (to.u * SIZE - HALF), player.pos.z - (to.v * SIZE - HALF));
   }
   function live() {
     const m = ui.live.me;

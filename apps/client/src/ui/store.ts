@@ -221,7 +221,8 @@ export const ui = {
   live: {
     me: { u: 0.5, v: 0.5, heading: 0 },
     others: [] as Mark[],
-    /** where you're headed on the map (the objective, or your own marker), and how far it is (m) */
+    /** the objective on the map, and how far you are from where you're headed (m): your marker
+     * while there's one, else the objective */
     goal: { u: 0.5, v: 0, dist: 0 },
     /** the fire at home, on the map */
     home: { u: 0.5, v: 0.5 },
