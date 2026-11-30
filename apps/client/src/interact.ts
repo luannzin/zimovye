@@ -4,7 +4,7 @@
 // Ilya and give him what he needs; drink tea at the fire. And the villagers themselves, standing
 // round the fire for the bodies to draw (gfx/wanderers.ts). Knows the world's places, the session and
 // the kit; draws nothing: the HUD shows what you can do on the right, the place searched, the
-// conversation, the lines and the tooltip over a thing to pick up (ui/app.tsx).
+// conversation, the lines and the callout over a thing to pick up (ui/hud.tsx `Tip`).
 import { HOUSE, HOUSES, heightAt, LOOT, LOOT_KINDS, PROP, type World } from "@zimovye/world";
 import { carried, KIND, type Loadout, stow, without } from "./gear";
 import type { Remote } from "./net";
@@ -31,9 +31,12 @@ type Place =
   | { t: "ilya" }
   | { t: "fire" };
 type Spot = Place & { x: number; y: number; z: number; r: number };
+type Loot = Extract<Spot, { t: "loot" }>;
 
 /** How long a search takes, held, seconds. */
 const SEARCH = 1.4;
+/** How near a thing lying about is noticed (m): its callout shows, quiet, until it's in reach. */
+export const NOTICE = 5;
 
 // who stands round the fire, where (the angle round it) and in what (gear.ts `encode`)
 const STANDING: { who: Who | "ilya"; a: number; gear: string }[] = [
@@ -188,6 +191,8 @@ export function makeInteract(
 
   // --- what's in reach, the held search, the place open, the conversation, the lines being said ---
   let target: Spot | null = null,
+    /** the nearest thing lying about within NOTICE, in reach or not */
+    noticed: Loot | null = null,
     held = 0,
     holding = false,
     open: Extract<Spot, { t: "box" }> | null = null,
@@ -443,9 +448,14 @@ export function makeInteract(
     get talking() {
       return talk?.spot ?? null;
     },
-    /** the thing lying about in reach, for its tooltip (main.ts puts it on the screen) */
-    get tip() {
-      return target?.t === "loot" && !gone(target) ? target : null;
+    /**
+     * The thing lying about the callout points at (main.ts puts it on the screen): the one in reach,
+     * else the nearest noticed while nothing else is in reach and no place or conversation is open.
+     */
+    get tip(): { spot: Loot; reach: boolean } | null {
+      if (open || talk) return null;
+      if (target?.t === "loot") return gone(target) ? null : { spot: target, reach: true };
+      return !target && noticed && !gone(noticed) ? { spot: noticed, reach: false } : null;
     },
     /** The host answered: a found thing goes into the kit (or the wallet, the cartridges, the journal), a refused one comes back. */
     reply(r: Reply) {
@@ -476,13 +486,19 @@ export function makeInteract(
         fzd = -Math.cos(yaw);
       // the nearest place in reach, the one faced most
       let best: Spot | null = null,
-        score = Infinity;
+        score = Infinity,
+        near = NOTICE;
+      noticed = null;
       if (playing)
         for (const s of spots) {
           if (s.t === "talk" && !people.has(`v:${s.who}`)) continue;
           const dx = s.x - x,
             dz = s.z - z,
             d = Math.hypot(dx, dz);
+          if (s.t === "loot" && d < near && !gone(s)) {
+            noticed = s;
+            near = d;
+          }
           if (d > s.r || (s.t === "loot" && gone(s))) continue;
           const face = d > 0.01 ? (dx * fxd + dz * fzd) / d : 1;
           const sc = d - 1.5 * face;
@@ -491,7 +507,11 @@ export function makeInteract(
             best = s;
           }
         }
-      if (best !== target) holding = false;
+      if (best !== target) {
+        holding = false;
+        // a thing coming into reach: a faint click as its key arrives
+        if (best?.t === "loot") sound.hover();
+      }
       target = best;
       if (target) ui.hint(`near:${target.t}`, HINTS[target.t]);
       // walked away from the place open, or out of earshot of the one talked to: it closes
@@ -509,9 +529,10 @@ export function makeInteract(
         }
       } else held = 0;
       showBox();
-      // the right-hand list and the tooltip, only when they change
+      // the right-hand list and the callout, only when they change
       const a = playing ? actions() : null;
-      const tip = this.tip?.kind ?? null;
+      const t = this.tip,
+        tip = t && { kind: t.spot.kind, i: t.spot.i, reach: t.reach };
       const key = JSON.stringify([a, tip]);
       if (key !== said) {
         said = key;

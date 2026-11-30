@@ -1,9 +1,10 @@
 // What lies about, drawn (world: loot.ts): a small thing on the snow for each, shaped and coloured by
 // its kind (a bundle of notes, a carton of cartridges, a tin, a matchbox, a folded letter, a
 // photograph), and every few seconds a glint off it, so a thing to pick up catches the eye from a few
-// metres off (GTA's pickups). Taken ones are hidden.
+// metres off (GTA's pickups); the one in reach holds a soft glow instead, answering the callout over
+// it (ui/hud.tsx `Tip`). Taken ones are hidden.
 import { DRIFT, HALF, heightAt, LOOT, LOOT_KINDS, SIZE, type World, wellAt } from "@zimovye/world";
-import { float, instanceIndex, pow, sin, time, vec3 } from "three/tsl";
+import { float, instanceIndex, pow, select, sin, time, uniform, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 /** each kind's size (w, h, d, metres) and colour */
@@ -20,14 +21,16 @@ export function makeLoot(world: World) {
   const L = world.loot,
     n = L.length / LOOT;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.65 });
-  // a glint now and then, each its own beat
+  // a glint now and then, each its own beat; the one aimed at breathes a steady glow
+  const aimed = uniform(-1);
+  const glint = pow(
+    sin(time.mul(1.7).add(float(instanceIndex).mul(2.39)))
+      .mul(0.5)
+      .add(0.5),
+    float(14),
+  ).mul(0.9);
   mat.emissiveNode = vec3(1, 0.92, 0.75).mul(
-    pow(
-      sin(time.mul(1.7).add(float(instanceIndex).mul(2.39)))
-        .mul(0.5)
-        .add(0.5),
-      float(14),
-    ).mul(0.9),
+    select(float(instanceIndex).equal(aimed), sin(time.mul(2.6)).mul(0.08).add(0.3), glint),
   );
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, Math.max(1, n));
   mesh.frustumCulled = false;
@@ -47,14 +50,21 @@ export function makeLoot(world: World) {
   };
   const slope = new THREE.Vector3(),
     tilt = new THREE.Quaternion();
+  /** where the `i`th thing is drawn, its middle: on the snow, settled a little into it */
+  const at = (i: number, out: THREE.Vector3) => {
+    const o = i * LOOT,
+      x = L[o],
+      z = L[o + 2];
+    return out.set(x, top(x, z) + LOOK[LOOT_KINDS[L[o + 3]]][1] / 2 - 0.015, z);
+  };
   const place = (i: number, shown: boolean) => {
     const o = i * LOOT,
       [w, h, d] = LOOK[LOOT_KINDS[L[o + 3]]];
     const x = L[o],
       z = L[o + 2];
-    // lying on it, tilted to its slope, settled a little into it
+    // lying on it, tilted to its slope
     slope.set(top(x - 0.3, z) - top(x + 0.3, z), 0.6, top(x, z - 0.3) - top(x, z + 0.3)).normalize();
-    p.set(x, top(x, z) + h / 2 - 0.015, z);
+    at(i, p);
     q.setFromUnitVectors(up, slope).multiply(tilt.setFromAxisAngle(up, (i * 2.39) % (Math.PI * 2)));
     s.set(w, h, d).multiplyScalar(shown ? 1 : 0);
     mesh.setMatrixAt(i, m.compose(p, q, s));
@@ -65,6 +75,11 @@ export function makeLoot(world: World) {
   }
   return {
     mesh,
+    at,
+    /** The thing in reach (-1: none) holds its glow. */
+    aim(i: number) {
+      aimed.value = i;
+    },
     /** Shows the ones still lying there (`there(i)`), hides the rest. */
     show(there: (i: number) => boolean) {
       for (let i = 0; i < n; i++) place(i, there(i));

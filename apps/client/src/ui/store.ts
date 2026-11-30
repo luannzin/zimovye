@@ -62,8 +62,11 @@ export type UIState = {
   pictures: Record<string, string>;
   /** what the keys do here (interact.ts), on the right, and who or what it's about (`voice`: a villager's id) */
   actions: { list: Action[]; name: string; voice?: string } | null;
-  /** a thing lying about in reach: its kind (where it is on the screen: `live.tip`) */
-  tip: string | null;
+  /**
+   * the thing lying about the callout points at: its kind, its place in world.loot, and whether it's
+   * in reach or only noticed (where it is on the screen: `live.tip`)
+   */
+  tip: { kind: string; i: number; reach: boolean } | null;
   /** a conversation: with whom (a villager's id and name), what can be asked, which is chosen */
   talk: { who: string; name: string; options: string[]; asked: boolean[]; sel: number } | null;
   /** a place being searched: what it's called and what's still in it */
@@ -222,8 +225,9 @@ export const ui = {
     home: { u: 0.5, v: 0.5 },
     /** your marker on the map (set there: `on`) */
     marker: { u: 0.5, v: 0.5, on: false },
-    /** the thing in reach's tooltip, on the screen (px), and whether it shows */
-    tip: { x: 0, y: 0, on: false },
+    /** the thing the callout points at, on the screen (px), whether it's in sight, and how near it
+     * is (0 just noticed, 1 in reach) */
+    tip: { x: 0, y: 0, on: false, near: 0 },
     /** the one talked to, on the screen (px): beside their right shoulder, and beside their left
      * (`lx`, for when the right has no room) */
     talk: { x: 0, y: 0, lx: 0, on: false },

@@ -1,10 +1,10 @@
 // The HUD's pieces round the edges (DESIGN.md, HUD), after GTA VI's: what the keys do now on the right
-// with who or what it's about under it; a conversation's options to scroll through; the tooltip over
-// a thing to pick up; what's in your hand and your roubles top right; what you just picked up coming
+// with who or what it's about under it; a conversation's options to scroll through; the callout over
+// a thing lying about; what's in your hand and your roubles top right; what you just picked up coming
 // in on the right; a tip on the left the first time something can be done; the belt along the bottom.
 // Nothing over the world is framed: text, our glyphs and the things' pictures with a shadow under
 // them. They read the store (store.ts) and never touch the world.
-import { type CSSProperties, Fragment, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { carried, KIND } from "../gear";
 import { Glyph, HoldLine, Plate } from "./glyphs";
 import { itemSrc, Item as Picture, TINT } from "./items";
@@ -195,34 +195,173 @@ export function Talk() {
   );
 }
 
-/** Over a thing lying in reach: its key, its picture, its name (placed each frame from `live.tip`). */
+/** How far the callout's elbow stands off the thing (px): out to its side, and up. */
+const OUT = 22,
+  UP = 30;
+/** The thing last taken from its callout, and where its picture stood, for its flight (`Pickups`). */
+let taking: { kind: string; rect: DOMRect; at: number } | null = null;
+/** Draws a callout's line from the thing to the elbow. */
+function leader(l: SVGLineElement | null, x1: number, y1: number, x2: number, y2: number) {
+  l?.setAttribute("x1", String(x1));
+  l?.setAttribute("y1", String(y1));
+  l?.setAttribute("x2", String(x2));
+  l?.setAttribute("y2", String(y2));
+}
+
+/**
+ * The callout over a thing lying about, after a Soviet drawing's leader (ГОСТ 2.316): a rhombus on
+ * the thing, a line up and out to a shelf, the thing's picture and name over the shelf and the
+ * Russian under it (placed each frame from `live.tip`). It stands on the side away from the middle
+ * of the screen (the other when there's no room); the rhombus is fixed to the thing and the rest
+ * follows on a spring, so the line gives a little as the camera turns. Noticed from a few metres
+ * it's quiet, fading in as you come; in reach its key slides in and the thing glows (gfx/loot.ts).
+ * How it moves: style.css, *The callout*.
+ */
 export function Tip() {
   const [tip, out] = useLinger(useUI().tip);
-  const el = useRef<HTMLDivElement>(null);
-  useFrame(() => {
-    const t = ui.live.tip;
-    // (gone: it blurs out where it last stood)
-    if (!el.current || !ui.get().tip) return;
-    el.current.style.transform = `translate(${t.x}px, ${t.y}px)`;
-    el.current.style.opacity = t.on ? "1" : "0";
-  });
+  const root = useRef<HTMLDivElement>(null),
+    dot = useRef<SVGGElement>(null),
+    halo = useRef<SVGLineElement>(null),
+    lead = useRef<SVGLineElement>(null),
+    at = useRef<HTMLDivElement>(null),
+    box = useRef<HTMLDivElement>(null),
+    ru = useRef<HTMLSpanElement>(null),
+    pic = useRef<HTMLSpanElement>(null);
+  /** the elbow (px) and which side the words stand (0 right, 1 left), as they glide; the last frame */
+  const s = useRef({ x: 0, y: 0, f: 0, side: 1, i: -1, t: 0 });
+  const place = () => {
+    const r = root.current,
+      b = box.current,
+      now = ui.get().tip;
+    // (gone: it goes back into the rhombus where it last stood)
+    if (!r || !b || !now) return;
+    const t = ui.live.tip,
+      p = s.current;
+    r.toggleAttribute("data-off", !t.on);
+    if (!t.on || p.i !== now.i) {
+      // (out of sight, or another thing: it comes back where it belongs, not gliding there)
+      p.t = 0;
+      p.i = now.i;
+      if (!t.on) return;
+    }
+    r.style.opacity = now.reach ? "1" : (0.4 + 0.3 * t.near).toFixed(2);
+    const w = b.offsetWidth,
+      mid = innerWidth / 2;
+    // away from the middle of the screen, with some give so it doesn't flicker there; the other side
+    // when this one has no room
+    if (!p.t) p.side = t.x < mid ? -1 : 1;
+    else if (p.side > 0 ? t.x < mid - 40 : t.x > mid + 40) p.side = -p.side;
+    const side = p.side > 0 ? (t.x + OUT + w < innerWidth - 24 ? 1 : -1) : t.x - OUT - w > 24 ? -1 : 1;
+    const tx = t.x + side * OUT,
+      ty = Math.min(innerHeight - 40, Math.max(b.offsetHeight + 24, t.y - UP));
+    const ms = performance.now(),
+      k = p.t ? 1 - Math.exp(-((ms - p.t) / 1000) * 14) : 1;
+    p.t = ms;
+    p.x += (tx - p.x) * k;
+    p.y += (ty - p.y) * k;
+    p.f += ((side < 0 ? 1 : 0) - p.f) * k;
+    dot.current?.setAttribute("transform", `translate(${t.x} ${t.y})`);
+    leader(halo.current, t.x, t.y, p.x, p.y);
+    leader(lead.current, t.x, t.y, p.x, p.y);
+    if (at.current) at.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
+    b.style.translate = `${-100 * p.f}% 0`;
+    if (ru.current) ru.current.style.translate = `${6 + p.f * (w - ru.current.offsetWidth - 12)}px 0`;
+    r.dataset.side = side > 0 ? "right" : "left";
+  };
+  useFrame(place);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placed before it's first painted
+  useLayoutEffect(place, [tip?.i]);
+  // E in reach presses its key in, and marks where the picture stood for its flight to the pickups
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const now = ui.get().tip;
+      if (e.code !== "KeyE" || e.repeat || !now?.reach || !pic.current) return;
+      root.current?.setAttribute("data-press", "");
+      taking = { kind: now.kind, rect: pic.current.getBoundingClientRect(), at: performance.now() };
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "KeyE") root.current?.removeAttribute("data-press");
+    };
+    addEventListener("keydown", down);
+    addEventListener("keyup", up);
+    return () => {
+      removeEventListener("keydown", down);
+      removeEventListener("keyup", up);
+    };
+  }, []);
   if (!tip) return null;
+  const { name, ru: russian } = found(tip.kind);
   return (
-    <div ref={el} className="absolute top-0 left-0 transition-opacity duration-150" aria-live="polite">
-      {/* (centred over the thing by its own wrapper: the entrance moves `translate` on the line) */}
-      <div className="-translate-x-1/2 -translate-y-full">
-        <p
-          className={`hud-in m-0 flex items-center gap-2.5 whitespace-nowrap font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${out ? "is-out" : ""}`}
-        >
-          <Plate k="E" />
-          <span className={lifted}>
-            <Pic kind={tip} size={30} />
-          </span>
-          {found(tip).name}
-        </p>
+    <div
+      key={tip.i}
+      ref={root}
+      className="callout"
+      data-out={out || undefined}
+      data-reach={tip.reach || undefined}
+    >
+      <svg className="callout-lines" aria-hidden="true">
+        <line ref={halo} className="callout-halo" pathLength={1} />
+        <line ref={lead} className="callout-lead" pathLength={1} />
+        <g ref={dot}>
+          <g className="callout-dot">
+            <rect className="callout-dot-halo" x={-3.5} y={-3.5} width={7} height={7} />
+            <rect className="callout-dot-face" x={-3.5} y={-3.5} width={7} height={7} />
+          </g>
+        </g>
+      </svg>
+      <div ref={at} className="callout-at">
+        <div ref={box} className={`callout-box ${shadow}`} aria-live="polite">
+          <p className="callout-row">
+            <span className="callout-key">
+              <span>
+                <Plate k="E" />
+              </span>
+            </span>
+            <span ref={pic} className={`mr-2.5 ${lifted}`}>
+              <Pic kind={tip.kind} size={30} />
+            </span>
+            {name}
+          </p>
+          <i className="callout-shelf" />
+          {russian && (
+            <span ref={ru} lang="ru" className="callout-ru">
+              {russian}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
+}
+
+/**
+ * A thing just taken from its callout flies from there to its line in the pickups: a short arc up
+ * and over, growing to its size there, landing with a small settle.
+ */
+function fly(el: HTMLElement, from: DOMRect) {
+  const to = el.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2),
+    dy = from.top + from.height / 2 - (to.top + to.height / 2),
+    s = from.width / Math.max(1, to.width);
+  // a quadratic curve from the callout to here, through a point above the landing
+  const cx = dx * 0.25,
+    cy = Math.min(dy, 0) - 56;
+  const frames: Keyframe[] = [];
+  for (let k = 0; k <= 10; k++) {
+    const t = k / 10,
+      u = 1 - t;
+    frames.push({
+      transform: `translate(${u * u * dx + 2 * u * t * cx}px, ${u * u * dy + 2 * u * t * cy}px) scale(${s + (1 - s) * t})`,
+    });
+  }
+  el.animate(frames, { duration: 440, easing: "cubic-bezier(0.65, 0, 0.35, 1)" })
+    .finished.then(() =>
+      el.animate([{ scale: 1.18 }, { scale: 1 }], {
+        duration: 220,
+        easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+      }),
+    )
+    .catch(() => {});
 }
 
 /** Top right: what's in your hand (and how it is), and your roubles. */
@@ -295,9 +434,27 @@ function useCountUp(to: number) {
   return now;
 }
 
-/** What was just picked up, coming in out of a blur on the right, a little above the middle. */
+/**
+ * What was just picked up, coming in out of a blur on the right, a little above the middle. A thing
+ * taken from its callout flies here from it (`fly`): its line is there at once to land in, its
+ * words come after (style.css, *The callout*).
+ */
 export function Pickups() {
   const { pickups } = useUI();
+  /** the newest line seen, and the ones still to fly in, from where */
+  const seen = useRef(0),
+    flights = useRef(new Map<number, DOMRect>());
+  const last = pickups.at(-1);
+  if (last && last.id > seen.current) {
+    seen.current = last.id;
+    if (
+      taking?.kind === last.kind &&
+      performance.now() - taking.at < 1500 &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      flights.current.set(last.id, taking.rect);
+    taking = null;
+  }
   return (
     <ul
       className="absolute top-[30%] right-7 m-0 flex list-none flex-col items-end gap-1 p-0"
@@ -306,10 +463,21 @@ export function Pickups() {
       {pickups.map((p) => (
         <li
           key={p.id}
+          data-fly={flights.current.has(p.id) || undefined}
           className={`hud-in flex items-center gap-2.5 font-display font-semibold text-[15px] text-frost uppercase tracking-[0.06em] ${shadow} ${p.out ? "is-out" : ""}`}
         >
-          {p.kind === "rubles" ? `+ ${p.n} ₽` : `+ ${p.n > 1 ? `${p.n} ` : ""}${found(p.kind).name}`}
-          <span className={lifted}>
+          <span className="pickup-words">
+            {p.kind === "rubles" ? `+ ${p.n} ₽` : `+ ${p.n > 1 ? `${p.n} ` : ""}${found(p.kind).name}`}
+          </span>
+          <span
+            className={`inline-flex ${lifted}`}
+            ref={(el) => {
+              const from = flights.current.get(p.id);
+              if (!el || !from) return;
+              flights.current.delete(p.id);
+              fly(el, from);
+            }}
+          >
             <Pic kind={p.kind} size={32} />
           </span>
         </li>

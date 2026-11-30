@@ -730,6 +730,214 @@ body.playing #veil {
     opacity: 0.75;
   }
 }
+/* The callout over a thing lying about (ui/hud.tsx `Tip`), after a Soviet drawing's leader (ГОСТ
+   2.316): a rhombus on the thing, a line up and out to a shelf, the name over the shelf and the
+   Russian under it. Lines and words only, each with a dark edge so it reads on bright snow.
+   - It draws itself out of the thing: the rhombus, the line, the shelf from the elbow, then the
+     words out of a blur with a small overshoot, about 300 ms in all.
+   - Noticed, it's quiet (faded with distance, main.ts) and the rhombus open; in reach the rhombus
+     fills and the key slides in ahead of the picture; E presses it in.
+   - Leaving (taken, out of sight, walked away) it all goes back into the rhombus at once, within the
+     180 ms the HUD gives an exit.
+   Transitions throughout, so it turns round mid-way. Reduced motion: fades only. */
+.callout {
+  position: absolute;
+  inset: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+.callout-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.callout-dot {
+  rotate: 45deg;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    scale 140ms var(--ease-out),
+    opacity 140ms var(--ease-out);
+}
+.callout-dot-halo {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.4);
+  stroke-width: 4px;
+}
+.callout-dot-face {
+  fill: rgb(11 13 16 / 0.45);
+  stroke: var(--color-frost);
+  stroke-width: 1.5px;
+  transition: fill 200ms var(--ease-out);
+}
+.callout[data-reach] .callout-dot-face {
+  fill: var(--color-frost);
+}
+.callout-lead,
+.callout-halo {
+  fill: none;
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 150ms var(--ease-out) 40ms;
+}
+.callout-lead {
+  stroke: rgb(233 238 242 / 0.85);
+  stroke-width: 1.5px;
+}
+.callout-halo {
+  stroke: rgb(0 0 0 / 0.4);
+  stroke-width: 4px;
+  stroke-linecap: round;
+}
+.callout-at {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.callout-box {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+.callout-row {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 6px 5px;
+  font: 600 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-frost);
+  transform-origin: 0 100%;
+  transition:
+    opacity 220ms var(--ease-out) 90ms,
+    filter 220ms var(--ease-out) 90ms,
+    scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 90ms;
+}
+.callout-shelf {
+  display: block;
+  height: 1.5px;
+  background: rgb(233 238 242 / 0.85);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.2),
+    0 1px 4px rgb(0 0 0 / 0.5);
+  transform-origin: 0 50%;
+  transition: scale 150ms var(--ease-out) 70ms;
+}
+.callout-ru {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  padding-top: 5px;
+  font: 400 11px / 1 var(--font-display);
+  letter-spacing: 0.2em;
+  color: rgb(233 238 242 / 0.7);
+  transition:
+    opacity 220ms var(--ease-out) 130ms,
+    filter 220ms var(--ease-out) 130ms,
+    scale 220ms var(--ease-out) 130ms;
+}
+.callout[data-side="left"] .callout-row {
+  transform-origin: 100% 100%;
+}
+.callout[data-side="left"] .callout-shelf {
+  transform-origin: 100% 50%;
+}
+@starting-style {
+  .callout-dot {
+    scale: 0.4;
+    opacity: 0;
+  }
+  .callout-lead,
+  .callout-halo {
+    stroke-dashoffset: 1;
+  }
+  .callout-row {
+    opacity: 0;
+    filter: blur(5px);
+    scale: 0.94;
+  }
+  .callout-shelf {
+    scale: 0 1;
+  }
+  .callout-ru {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+/* the key, only in reach: its column opens and it comes out of a blur; E presses it in */
+.callout-key {
+  display: grid;
+  grid-template-columns: 0fr;
+  transition: grid-template-columns 220ms var(--ease-out);
+}
+.callout-key > span {
+  display: flex;
+  min-width: 0;
+  clip-path: inset(-4px 0);
+}
+.callout[data-reach] .callout-key {
+  grid-template-columns: 1fr;
+}
+/* (its plate: after `.plate`, below) */
+/* leaving: the words and the shelf first, the line back down into the rhombus, the rhombus last */
+.callout:is([data-out], [data-off]) :is(.callout-row, .callout-ru) {
+  opacity: 0;
+  filter: blur(5px);
+  scale: 0.97;
+  transition-duration: 120ms;
+  transition-delay: 0s;
+}
+.callout:is([data-out], [data-off]) .callout-shelf {
+  scale: 0 1;
+  transition-duration: 120ms;
+  transition-delay: 0s;
+}
+.callout:is([data-out], [data-off]) :is(.callout-lead, .callout-halo) {
+  stroke-dashoffset: 1;
+  transition-duration: 110ms;
+  transition-delay: 30ms;
+}
+.callout:is([data-out], [data-off]) .callout-dot {
+  scale: 0.4;
+  opacity: 0;
+  transition-duration: 80ms;
+  transition-delay: 100ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .callout-dot,
+  .callout-row,
+  .callout-shelf,
+  .callout-ru,
+  .callout-lead,
+  .callout-halo,
+  .callout-key {
+    transition-property: opacity;
+  }
+}
+/* A thing taken from its callout flies to its line in the pickups (ui/hud.tsx `fly`): the line is
+   there at once for it to land in, and its words come in after it. */
+[data-fly] .pickup-words {
+  transition:
+    opacity 240ms var(--ease-out) 300ms,
+    filter 240ms var(--ease-out) 300ms;
+}
+@starting-style {
+  .hud-in[data-fly] {
+    opacity: 1;
+    filter: none;
+    translate: 0;
+    scale: 1;
+  }
+  [data-fly] .pickup-words {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
 @keyframes slide-in {
   from {
     opacity: 0;
@@ -968,6 +1176,29 @@ body.playing #veil {
 }
 .hold-track {
   stroke: rgb(233 238 242 / 0.22);
+}
+/* The callout's key (*The callout*, above): out of a blur once in reach, pressed in by E. */
+.callout-key .plate {
+  margin-right: 10px;
+  opacity: 0;
+  filter: blur(4px);
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out),
+    scale 160ms var(--ease-out);
+}
+.callout[data-reach] .callout-key .plate {
+  opacity: 1;
+  filter: none;
+}
+.callout[data-press] .callout-key .plate {
+  scale: 0.86;
+  transition-duration: 80ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .callout-key .plate {
+    transition-property: opacity;
+  }
 }
 
 /* Paper: what's known. Off-white with its fibre, typed in the ribbon's blue-black, lying a little

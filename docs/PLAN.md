@@ -89,10 +89,10 @@ The HUD, the kit and the map, brought from borrowed to our own (November 2026).
 
 ### Where it stands
 
-Steps 1 to 5 of *The order of work* below are done and on main: the fixes, the look on the HUD
-(DESIGN.md, *HUD*), the game in Portuguese, the conversation, and the belt, which replaced the item
-wheel. Next is step 6, the tooltip over loot; then the loot's fall and bounce, the map in relief, and
-the kit. Play-test findings 1 to 5, 7, 9 and 10 below are answered; 6 and 8 wait on steps 8 and 6.
+Steps 1 to 6 of *The order of work* below are done and on main: the fixes, the look on the HUD
+(DESIGN.md, *HUD*), the game in Portuguese, the conversation, the belt, which replaced the item
+wheel, and the callout over loot. Next are the loot's fall and bounce, the map in relief, and the
+kit. Play-test findings 1 to 5 and 7 to 10 below are answered; 6 waits on step 8.
 
 ### What the play test found
 
@@ -223,11 +223,11 @@ face used must carry Portuguese accents and Cyrillic.
    - **The rules** go in `gear.ts`, with `gear.check.ts` asserts: the hook takes only the lantern;
      a pocket's thing into the right hand and back to the same pocket; a pickup skipping a held
      thing's pocket; a used thing gone and its pocket free.
-6. **The tooltip over loot:**
-   - beside the thing, on the side away from the middle of the screen, with a short leader line to
-     it;
-   - it glides on a spring as the camera moves, pops in with a little overshoot, and fades with
-     distance.
+6. **The callout over loot.** Done (`ui/hud.tsx` `Tip` and `fly`, style.css *The callout*;
+   `interact.ts` `tip` and `NOTICE`; `gfx/loot.ts` `at` and `aim`): a Soviet drawing's leader
+   (ГОСТ 2.316) beside the thing on the side away from the screen's middle, the rhombus fixed to the
+   thing as drawn and the words gliding on a spring; noticed quiet from 5 m, its key and the thing's
+   glow in reach; taken, the picture flies to the pickups.
 7. **Loot that lies like things do:**
    - each thing settles on the snow surface the body stands on (`player.ts` `surface`: ground,
      snow, the trodden trails, the tree wells), tilted to the slope;
