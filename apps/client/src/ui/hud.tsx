@@ -346,24 +346,26 @@ function Lit({ lit }: { lit: boolean }) {
 
 /**
  * The belt, bottom middle (gear.ts; GTA VI's weapon wheel laid flat): the lantern's hook and the four
- * pockets, five cells of dark glass edge to edge, each thing's picture over an arc of its own colour
+ * pockets, five cells of dark glass edge to edge, each thing's picture over a wash of its own colour
  * (`TINT`) rising from a dark band with its count (the lantern's: lit or out), the keys under them.
  *
  * How it moves (style.css, *The belt*): the strip comes up out of a blur, its cells rising one after
- * another; it holds 2.5 s after the last move (main.ts `showBelt`), then blurs out at once. The chosen
- * thing, while it's in a hand, lifts with a small overshoot, its arc at full strength and a frost line
- * drawn out along its foot from the middle, and its key is pressed; another thing in a hand shows only
- * its outline. Its name blurs in above. A thing to eat or use carries a faint track round its cell:
+ * another; it holds 2.5 s after the last move (main.ts `showBelt`; 5 s for the first look on
+ * entering), then blurs out at once. The chosen thing, while it's in a hand, lifts with a small
+ * overshoot, its colour at full strength, and its key is pressed; with something in a hand, what
+ * isn't steps back, darker and greyer. Its name blurs in above. A thing to eat or use carries a faint track round its cell:
  * the left button held presses the picture in and runs a line round the track (`live.use`), drained
  * fast if let go; used up, the cell flashes. A key with nothing to take shakes its cell.
  */
 export function Belt() {
   const { kit, belt, lit, pictures } = useUI();
   const [up, setUp] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each move brings it up again
   useEffect(() => {
     if (!belt.n) return;
     setUp(true);
-    const t = setTimeout(() => setUp(false), 2500);
+    // (the first look on entering holds longer, as the meters do)
+    const t = setTimeout(() => setUp(false), belt.why === "look" ? 5000 : 2500);
     return () => clearTimeout(t);
   }, [belt.n]);
   const line = useRef<SVGRectElement>(null),
@@ -385,12 +387,16 @@ export function Belt() {
   const [title, sub] =
     belt.why === "empty"
       ? [belt.sel === 0 ? "Sem lampião" : "Bolso vazio", ""]
-      : k && belt.sel === 0
-        ? [k.name, held(0) ? "Na mão" : "No gancho"]
-        : k && held(belt.sel)
-          ? [k.name, k.ru]
-          : ["Mãos vazias", ""];
+      : belt.why === "look" && belt.sel < 0
+        ? ["Cinto", "Пояс"]
+        : k && belt.sel === 0
+          ? [k.name, held(0) ? "Na mão" : "No gancho"]
+          : k && held(belt.sel)
+            ? [k.name, k.ru]
+            : ["Mãos vazias", ""];
   const all = carried(kit);
+  // (with something in a hand, what isn't steps back: darker, greyer)
+  const busy = cells.some((_, i) => held(i));
   return (
     <div className="absolute inset-x-0 bottom-6 flex justify-center">
       <section
@@ -398,15 +404,6 @@ export function Belt() {
         aria-hidden={!up}
         className={`belt hud-in flex flex-col items-center ${up ? "belt-up" : "is-out"}`}
       >
-        {/* a thing out in a hand: only its outline, a frost line round its shape */}
-        <svg aria-hidden="true" className="absolute size-0">
-          <filter id="belt-line">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="1.2" result="out" />
-            <feComposite in="out" in2="SourceAlpha" operator="out" result="edge" />
-            <feFlood floodColor="#e9eef2" floodOpacity="0.8" />
-            <feComposite in2="edge" operator="in" />
-          </filter>
-        </svg>
         <p
           key={belt.n}
           className={`hud-in m-0 mb-3 flex flex-col items-center font-display uppercase ${shadow}`}
@@ -415,7 +412,7 @@ export function Belt() {
           {sub && (
             <span
               className="mt-1.5 text-[11px] text-frost-soft leading-none tracking-[0.24em]"
-              lang={sub === k?.ru ? "ru" : undefined}
+              lang={sub === k?.ru || sub === "Пояс" ? "ru" : undefined}
             >
               {sub}
             </span>
@@ -448,14 +445,11 @@ export function Belt() {
                   {it && (
                     <span
                       className="belt-pic"
-                      data-out={(held(i) && !on) || undefined}
+                      data-dim={(busy && !held(i)) || undefined}
                       data-lit={(i === 0 && lit) || undefined}
                     >
                       {src ? (
-                        <>
-                          <img src={src} alt="" draggable={false} />
-                          <img src={src} alt="" draggable={false} className="belt-line" />
-                        </>
+                        <img src={src} alt="" draggable={false} />
                       ) : (
                         <Picture kind={it.kind} size={44} />
                       )}

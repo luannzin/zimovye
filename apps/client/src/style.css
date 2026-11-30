@@ -527,14 +527,13 @@ body.playing #veil {
 }
 
 /* The belt (ui/hud.tsx `Belt`), after GTA VI's weapon wheel: five cells of dark glass, each thing's
-   picture over an arc of its own colour (`--tint`) rising from a dark band with its count, the key
+   picture over a wash of its own colour (`--tint`) rising from a dark band with its count, the key
    under each.
    - The strip comes up out of the blur (`.hud-in`) with its cells rising one after another (35 ms
      apart), and leaves at once, faster than it came.
-   - The chosen thing in a hand lifts on a spring (a small overshoot), its picture swells, its arc
-     comes to full strength and a frost line draws out along its foot from the middle; leaving, it
-     drops back quicker than it rose. Its key presses in.
-   - A thing out in a hand that isn't chosen crossfades to its outline.
+   - The chosen thing in a hand lifts on a spring (a small overshoot), its picture swells and its
+     colour comes to full strength; leaving, it drops back quicker than it rose. Its key presses in.
+   - With something in a hand, what isn't steps back: darker and greyer, eased.
    - Holding the button presses the picture in; a thing used up flashes its cell; a key with nothing
      to take shakes it. The lantern lit breathes amber behind its picture.
    All transitions (they turn round mid-way when the next key comes quick). Reduced motion: fades and
@@ -592,44 +591,22 @@ body.playing #veil {
     translate 340ms cubic-bezier(0.34, 1.56, 0.64, 1),
     box-shadow 240ms var(--ease-out);
 }
-/* the arc of the thing's colour, rising from the band: brightest at its rim */
+/* the thing's colour, a plain wash rising from the band */
 .belt-cell::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 18px;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(
-    ellipse 64% 40% at 50% calc(100% - 18px),
-    color-mix(in srgb, var(--tint) 18%, transparent) 0%,
-    color-mix(in srgb, var(--tint) 42%, transparent) 72%,
-    color-mix(in srgb, var(--tint) 90%, transparent) 88%,
-    transparent 100%
-  );
+  background: linear-gradient(0deg, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%);
   opacity: 0;
   transition: opacity 260ms var(--ease-out);
 }
 .belt-cell[data-tint]::before {
-  opacity: 0.32;
+  opacity: 0.3;
 }
 .belt-cell[data-on]::before {
   opacity: 1;
-}
-/* the frost line along the chosen one's foot, drawn out from the middle */
-.belt-cell::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--color-frost);
-  box-shadow: 0 0 10px rgb(233 238 242 / 0.7);
-  scale: 0 1;
-  transition: scale 180ms var(--ease-out);
-}
-.belt-cell[data-on]::after {
-  scale: 1 1;
-  transition-duration: 320ms;
-  transition-delay: 60ms;
 }
 .belt-band {
   position: absolute;
@@ -650,36 +627,22 @@ body.playing #veil {
   width: 54px;
   height: 54px;
   margin-bottom: 18px;
-  opacity: 0.82;
-  transition:
-    scale 200ms var(--ease-out),
-    opacity 200ms var(--ease-out);
+  transition: scale 200ms var(--ease-out);
 }
+/* (the same functions in both states, so the filter eases between them) */
 .belt-pic > * {
   grid-area: 1 / 1;
-}
-.belt-pic img {
   max-width: 54px;
   max-height: 54px;
-  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.55));
-  transition: opacity 220ms var(--ease-out);
+  filter: brightness(1) saturate(1) drop-shadow(0 3px 6px rgb(0 0 0 / 0.55));
+  transition: filter 240ms var(--ease-out);
 }
-.belt-pic .belt-line {
-  opacity: 0;
-  filter: url(#belt-line);
-}
-.belt-pic[data-out] img {
-  opacity: 0;
-}
-.belt-pic[data-out] .belt-line {
-  opacity: 1;
+.belt-pic[data-dim] > * {
+  filter: brightness(0.5) saturate(0.25) drop-shadow(0 3px 6px rgb(0 0 0 / 0.55));
 }
 .belt-cell[data-on] .belt-pic {
   scale: 1.1;
-  opacity: 1;
-  transition:
-    scale 340ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 200ms var(--ease-out);
+  transition: scale 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .belt-cell[data-press] .belt-pic {
   scale: 0.96;

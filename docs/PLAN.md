@@ -194,9 +194,9 @@ face used must carry Portuguese accents and Cyrillic.
    `main.ts` the keys, the wheel and holding to use; `gfx/wanderers.ts` the lantern at the hip;
    `ui/hud.tsx` `Belt`; the hold track on `ui/glyphs.tsx` `Plate`). A thing drawn into the right hand
    stays in its pocket (the hand only points at it: `Loadout.hand`). Bread is two cells, so it can't
-   ride in a pocket yet. Redrawn after the first play test: GTA VI's colour arcs over a count band,
-   the keys under the cells, every move choreographed (style.css, *The belt*), the tips one line
-   each. Built as planned (it replaces the wheel; Escape from Tarkov's rule that only
+   ride in a pocket yet. Redrawn after the first play test: each thing's colour as a plain wash over
+   a count band (GTA VI's), the keys under the cells, every move choreographed (style.css, *The
+   belt*), a first look at it on entering, the tips one line each. Built as planned (it replaces the wheel; Escape from Tarkov's rule that only
    what's on the body can be bound, Misery's F1 to F4 strip, Kingdom Come II's lantern on the belt):
    - **What's on it:** what you can reach without taking the pack off. Key `1` is a hook on the
      belt for the lantern (a new worn slot at the hip: pockets take only one-cell things, and the
@@ -211,8 +211,8 @@ face used must carry Portuguese accents and Cyrillic.
      hand meanwhile, so you can eat by its light.
    - **Using:** bread, a tin or a bandage in the right hand is used by holding the left button for
      0.6 s, a line filling round its cell, so nothing is eaten by accident.
-   - **A held thing keeps its pocket:** the plate shows its outline, a pickup never fills it, and
-     its key always puts it back.
+   - **A held thing keeps its pocket:** its cell stays lit while the rest step back, a pickup never
+     fills it, and its key always puts it back.
    - **The strip:** five cells edge to edge at the bottom middle, on one dark glass, each with its
      number, the thing's picture and a count; the chosen one's name above. It shows for 2.5 s after a
      change or while scrolling; the chosen cell is lit from below in its thing's colour (GTA VI's

@@ -81,7 +81,7 @@ import { makeStage } from "./stage";
 import { SEEN } from "./ui/intro";
 import { mountUI } from "./ui/mount";
 import { sound } from "./ui/sound";
-import { type Lying, type Mark, type Person, ui } from "./ui/store";
+import { type Lying, type Mark, type Person, type UIState, ui } from "./ui/store";
 import {
   type Details,
   DRESS,
@@ -948,7 +948,7 @@ async function boot() {
   // --- the belt (gear.ts): 1 the lantern between the hook and the left hand, 2 to 5 or the wheel a
   // pocket's thing into the right hand; the strip shows each change (ui/hud.tsx `Belt`) ---
   /** Brings the belt's strip up (again) with `sel` chosen, and what happened there. */
-  const showBelt = (sel = ui.get().belt.sel, why?: "used" | "empty") =>
+  const showBelt = (sel = ui.get().belt.sel, why?: UIState["belt"]["why"]) =>
     ui.set({ belt: { sel, n: ui.get().belt.n + 1, why } });
   /** The kit after a move along the belt (null: nothing there), shown on the strip with `sel` chosen. */
   function belt(next: Loadout | null, sel: number) {
@@ -1604,6 +1604,8 @@ async function boot() {
     // the move into play has landed: the controls are yours
     if (phase() === "entering" && stage.k >= 1) {
       ui.set({ phase: "playing" });
+      // (the belt shows a while, to see what's on it: what's in a hand chosen)
+      showBelt(right ? kit.pockets.indexOf(right) + 1 : lanternIn(kit.worn) === "hand" ? 0 : -1, "look");
       ui.hint("belt", "[1] pega o lampião. [2] a [5], o que está nos bolsos.");
       ui.hint("kit", "[Tab] equipamento. [M] mapa e diário.");
     }
