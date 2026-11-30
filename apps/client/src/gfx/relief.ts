@@ -188,5 +188,3 @@ export function makeRelief(renderer: THREE.WebGPURenderer, world: World, sheet: 
     warm: () => renderer.compileAsync(scene, camera),
   };
 }
-
-export type Relief = ReturnType<typeof makeRelief>;

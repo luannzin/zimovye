@@ -641,6 +641,7 @@ export function Inventory() {
                     style={{ gridArea: `pk${i}` }}
                     data-hot={(held && small(kindOf(held.item))) || undefined}
                     data-dim={(held && !small(kindOf(held.item))) || undefined}
+                    data-filled={!!it || undefined}
                     className="inv-tile inv-slot kit-cell relative grid cursor-pointer place-items-center outline-none"
                   >
                     {it ? (
@@ -735,7 +736,7 @@ export function Inventory() {
                         }}
                         onPointerEnter={() => hover(p.item, from, slotFor(p.item))}
                         onPointerLeave={() => hover(null)}
-                        className={`inv-item group absolute cursor-pointer rounded-[2px] border border-frost/10 bg-[radial-gradient(ellipse_at_40%_30%,rgb(233_238_242/0.07),transparent_70%)] outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-frost/[0.05] focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
+                        className={`inv-item group absolute cursor-pointer rounded-[2px] border border-black/30 bg-black/45 outline-none transition-[left,top,border-color,background-color] duration-200 ease-out hover:border-frost/35 hover:bg-black/30 focus-visible:border-frost ${held ? "pointer-events-none" : ""}`}
                         style={{
                           left: p.x * CELL + 1,
                           top: p.y * CELL + 1,
@@ -1310,6 +1311,7 @@ function SlotTile(p: {
       style={{ gridArea: p.area, animationDelay: `${p.i * 24}ms` }}
       data-hot={p.hot || undefined}
       data-dim={p.dim || undefined}
+      data-filled={!!p.item || undefined}
       className="inv-tile inv-slot kit-cell group relative cursor-pointer overflow-hidden outline-none"
     >
       <span className="kit-label">{slotName(p.slot)}</span>

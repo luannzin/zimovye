@@ -1,11 +1,13 @@
 // The map screen on M (DESIGN.md, HUD), after GTA VI's: tabs across the top (the kit, the map, the
 // journal, Q and E between them), and the district in relief, drawn by the game in place of the
-// world (gfx/relief.ts): dragged, turned and tilted (right drag), zoomed, laid flat into the paper
-// sheet (`R`). What's on it stands in the land on a post with its sign on top (you, the others, home,
-// where you're headed, your marker, the things lying about), the places' names lie on it as words,
-// and a mark's paper tag opens beside it on hover. Double-click sets your marker (the radar points to
-// it). The journal says what's to be done and keeps the papers found, on paper. Reads the store,
-// writes only the marker; the land's gestures go through `ui.actions`.
+// world (gfx/relief.ts): dragged, turned and tilted (right drag; the tilt raises the land out of the
+// flat sheet, `R` straight above and back), zoomed. What's on it stands in the land on a post with
+// its sign on top (you, the others, home, where you're headed, your marker, the things lying about),
+// the places' names lie on it as words, and a mark's paper tag opens beside it on hover. A click on
+// any of them puts your marker there (the radar points to it), a click on the marker takes it away,
+// a double click puts it anywhere on the land. The journal says what's to be done and keeps the
+// papers found, on paper. Reads the store, writes only the marker; the land's gestures go through
+// `ui.actions`.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { partyColor } from "@/lib/party";
 import { Glyph, Place, Plate } from "./glyphs";

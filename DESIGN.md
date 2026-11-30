@@ -217,7 +217,8 @@ still to come is in docs/PLAN.md, *The interface pass*.
   ("Novo mundo", "Copiar link de convite", "Esquecer").
 - Keyboard focus gets everything hover gets; the menu answers the arrows and Enter. Reduced motion
   turns slides into fades and the camera's moves into cuts.
-- Remote players carry their name over the head (Oswald 14px, `frost`), fading out from 120 to 160 m.
+- Remote players carry their name over the head (Oswald 14px, `frost`), fading out from 120 to 160 m;
+  the names stay out of the kit and the map.
 
 ## Controls
 
@@ -249,8 +250,9 @@ HUD's type, after Misery's (refs: its paper doll and segmented meters). What's w
 face and eyes at the top, the pack and what's slung either side of the coat, the lantern's hook
 (the belt's) and the left hand either side of the gloves, a pocket at each hip, trousers and boots
 below. A pocket's thing in the right hand stays in its pocket here. The doll lies in a case, RE4's
-attaché case: black inside a worn metal rim, the cells sunk and dark with a seam between them, each
-thing's picture filling its cell, how many of it you carry in the corner; the cell under the
+attaché case: black inside a worn metal rim, the cells grey and sunk with a seam between them, a cell
+in use dark under its thing (as is a thing in the pack, on the cloth), its picture filling the cell,
+how many of it you carry in the corner; the cell under the
 pointer is lit grey from within, one that takes what's in the hand gets a frost line. An empty
 slot shows the outline of what goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll the pack's grid,
 and the grid is the pack: its own cloth (a sack pale canvas, the rucksack khaki, the frame pack dark
