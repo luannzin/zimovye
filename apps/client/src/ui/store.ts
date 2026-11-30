@@ -83,9 +83,10 @@ export type UIState = {
   lying: Lying[];
   /**
    * the belt's last move, for its strip (ui/hud.tsx `Belt`): the cell chosen (0 the lantern's hook,
-   * 1 to 4 the pockets, -1 empty hands), and a counter that brings the strip up again
+   * 1 to 4 the pockets, -1 empty hands), a counter that brings the strip up again, and what happened
+   * there besides a move (its thing used up, or nothing there to take)
    */
-  belt: { sel: number; n: number };
+  belt: { sel: number; n: number; why?: "used" | "empty" };
   /** which of the map screen's tabs shows (worldmap.tsx TABS: 1 the map, 2 the journal) */
   mapTab: number;
   /** what's to be done now (the journal, the map's marker where you're headed) */

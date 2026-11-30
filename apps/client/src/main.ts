@@ -947,12 +947,14 @@ async function boot() {
   }
   // --- the belt (gear.ts): 1 the lantern between the hook and the left hand, 2 to 5 or the wheel a
   // pocket's thing into the right hand; the strip shows each change (ui/hud.tsx `Belt`) ---
-  /** Brings the belt's strip up (again) with `sel` chosen. */
-  const showBelt = (sel = ui.get().belt.sel) => ui.set({ belt: { sel, n: ui.get().belt.n + 1 } });
-  /** The kit after a move along the belt (null: nothing moved), shown on the strip with `sel` chosen. */
+  /** Brings the belt's strip up (again) with `sel` chosen, and what happened there. */
+  const showBelt = (sel = ui.get().belt.sel, why?: "used" | "empty") =>
+    ui.set({ belt: { sel, n: ui.get().belt.n + 1, why } });
+  /** The kit after a move along the belt (null: nothing there), shown on the strip with `sel` chosen. */
   function belt(next: Loadout | null, sel: number) {
     if (!next) {
       sound.refuse();
+      showBelt(sel, "empty");
       return;
     }
     const was = right;
@@ -960,6 +962,8 @@ async function boot() {
     showBelt(sel);
     if (sel === 0) sound.hook(lanternIn(kit.worn) === "hand");
     else sound.draw(!!right && right !== was);
+    const k = right && KIND.get(right.kind);
+    if (k && (k.food || k.drink || k.heal)) ui.hint("use", "Segure o botão esquerdo para comer ou usar.");
   }
   // eaten, drunk or put on a wound from the kit, or from the right hand (held: below)
   ui.actions.use = (it) => {
@@ -1600,11 +1604,8 @@ async function boot() {
     // the move into play has landed: the controls are yours
     if (phase() === "entering" && stage.k >= 1) {
       ui.set({ phase: "playing" });
-      ui.hint(
-        "belt",
-        "O cinto: [1] tira o lampião do gancho e o pendura de volta; [2] a [5], ou a roda do mouse, pegam o que está nos bolsos. Segure o botão esquerdo para comer ou usar.",
-      );
-      ui.hint("kit", "Aperte [Tab] para o equipamento e como você está, [M] para o mapa e o diário.");
+      ui.hint("belt", "[1] pega o lampião. [2] a [5], o que está nos bolsos.");
+      ui.hint("kit", "[Tab] equipamento. [M] mapa e diário.");
     }
     const playing = phase() === "playing";
     // the left button held with bread, a tin or a bandage in the right hand: used at 0.6 s
@@ -1622,7 +1623,7 @@ async function boot() {
       using += dt / 0.6;
       if (using >= 1) {
         ui.actions.use(right!);
-        showBelt();
+        showBelt(undefined, "used");
         using = 0;
         pressing = false;
       }

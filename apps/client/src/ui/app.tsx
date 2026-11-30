@@ -566,7 +566,7 @@ function Hud() {
   }, []);
   // (the cold's frost over the view is drawn by the lens: gfx/post.ts)
   return (
-    <div className="pointer-events-none fixed inset-0">
+    <div className="hud pointer-events-none fixed inset-0">
       <Status v={s.vitals} peek={peek} />
       <div className="absolute top-5 right-7 flex flex-col items-end gap-4">
         <Gear />
@@ -587,8 +587,8 @@ function Hud() {
         {s.area ? `${s.area.name}, ${s.area.ru}` : ""}
       </p>
       {s.area && <AreaName key={s.area.key} name={s.area.name} ru={s.area.ru} />}
-      {/* (above the belt) */}
-      <div className="absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-[150px] lg:px-[300px]">
+      {/* (stepping up over the belt while it shows: style.css) */}
+      <div className="hud-subs absolute inset-x-0 bottom-[228px] flex flex-col items-center gap-3 px-6 lg:bottom-9 lg:px-[300px]">
         {box && <Box box={box} pictures={s.pictures} out={boxOut} />}
         {line && <Line key={line.key} who={line.who} voice={line.voice} text={line.text} out={lineOut} />}
       </div>

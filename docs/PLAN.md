@@ -194,7 +194,9 @@ face used must carry Portuguese accents and Cyrillic.
    `main.ts` the keys, the wheel and holding to use; `gfx/wanderers.ts` the lantern at the hip;
    `ui/hud.tsx` `Belt`; the hold track on `ui/glyphs.tsx` `Plate`). A thing drawn into the right hand
    stays in its pocket (the hand only points at it: `Loadout.hand`). Bread is two cells, so it can't
-   ride in a pocket yet. Built as planned (it replaces the wheel; Escape from Tarkov's rule that only
+   ride in a pocket yet. Redrawn after the first play test: GTA VI's colour arcs over a count band,
+   the keys under the cells, every move choreographed (style.css, *The belt*), the tips one line
+   each. Built as planned (it replaces the wheel; Escape from Tarkov's rule that only
    what's on the body can be bound, Misery's F1 to F4 strip, Kingdom Come II's lantern on the belt):
    - **What's on it:** what you can reach without taking the pack off. Key `1` is a hook on the
      belt for the lantern (a new worn slot at the hip: pockets take only one-cell things, and the

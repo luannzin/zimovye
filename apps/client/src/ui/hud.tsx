@@ -346,12 +346,16 @@ function Lit({ lit }: { lit: boolean }) {
 
 /**
  * The belt, bottom middle (gear.ts; GTA VI's weapon wheel laid flat): the lantern's hook and the four
- * pockets, five cells edge to edge on one dark glass, each with its key, the thing's picture and how
- * many of it you carry. A thing in a hand leaves its outline in its cell. The chosen one, while it's
- * in a hand, lifts with a small overshoot, lit from below in its thing's colour (`TINT`) with a frost
- * line along its foot; its name stands above. It comes up out of a blur for 2.5 s after each move
- * (main.ts `showBelt`). A thing to eat or use carries a faint track round its cell, and a line runs
- * along it while the left button's held (`live.use`).
+ * pockets, five cells of dark glass edge to edge, each thing's picture over an arc of its own colour
+ * (`TINT`) rising from a dark band with its count (the lantern's: lit or out), the keys under them.
+ *
+ * How it moves (style.css, *The belt*): the strip comes up out of a blur, its cells rising one after
+ * another; it holds 2.5 s after the last move (main.ts `showBelt`), then blurs out at once. The chosen
+ * thing, while it's in a hand, lifts with a small overshoot, its arc at full strength and a frost line
+ * drawn out along its foot from the middle, and its key is pressed; another thing in a hand shows only
+ * its outline. Its name blurs in above. A thing to eat or use carries a faint track round its cell:
+ * the left button held presses the picture in and runs a line round the track (`live.use`), drained
+ * fast if let go; used up, the cell flashes. A key with nothing to take shakes its cell.
  */
 export function Belt() {
   const { kit, belt, lit, pictures } = useUI();
@@ -363,72 +367,113 @@ export function Belt() {
     return () => clearTimeout(t);
   }, [belt.n]);
   const line = useRef<SVGRectElement>(null),
+    using = useRef<HTMLDivElement>(null),
     shown = useRef(0);
   useFrame(() => {
-    const at = ui.live.use;
-    if (!line.current || at === shown.current) return;
+    const want = ui.live.use,
+      at = want >= shown.current ? want : shown.current + (want - shown.current) * 0.3;
+    if (Math.abs(at - shown.current) < 1e-4) return;
     shown.current = at;
-    line.current.setAttribute("stroke-dasharray", `${at} 1`);
+    line.current?.setAttribute("stroke-dasharray", `${at} 1`);
+    using.current?.toggleAttribute("data-press", want > 0);
   });
   if (!kit) return null;
   const cells = [kit.worn.hook ?? kit.worn.secondary ?? null, ...kit.pockets];
   const held = (i: number) => (i === 0 ? !!kit.worn.secondary : !!cells[i] && cells[i]?.uid === kit.hand);
-  const chosen = belt.sel >= 0 && cells[belt.sel];
+  const chosen = belt.sel >= 0 ? cells[belt.sel] : null;
   const k = chosen ? KIND.get(chosen.kind) : undefined;
+  const [title, sub] =
+    belt.why === "empty"
+      ? [belt.sel === 0 ? "Sem lampião" : "Bolso vazio", ""]
+      : k && belt.sel === 0
+        ? [k.name, held(0) ? "Na mão" : "No gancho"]
+        : k && held(belt.sel)
+          ? [k.name, k.ru]
+          : ["Mãos vazias", ""];
   const all = carried(kit);
   return (
-    <div className="absolute inset-x-0 bottom-7 flex justify-center">
+    <div className="absolute inset-x-0 bottom-6 flex justify-center">
       <section
         aria-label="Cinto"
         aria-hidden={!up}
-        className={`hud-in flex flex-col items-center gap-2.5 ${up ? "" : "is-out"}`}
+        className={`belt hud-in flex flex-col items-center ${up ? "belt-up" : "is-out"}`}
       >
-        <p key={belt.n} className={`hud-in m-0 flex flex-col items-center font-display uppercase ${shadow}`}>
-          <span className="font-semibold text-[15px] text-frost tracking-[0.06em]">
-            {k && (belt.sel === 0 || held(belt.sel)) ? k.name : "Mãos vazias"}
-          </span>
-          {k && belt.sel === 0 ? (
-            <span className="flex gap-2 text-[11px] text-frost-soft tracking-[0.22em]">
-              {held(0) ? "Na mão" : "No gancho"} · <Lit lit={lit} />
+        {/* a thing out in a hand: only its outline, a frost line round its shape */}
+        <svg aria-hidden="true" className="absolute size-0">
+          <filter id="belt-line">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="1.2" result="out" />
+            <feComposite in="out" in2="SourceAlpha" operator="out" result="edge" />
+            <feFlood floodColor="#e9eef2" floodOpacity="0.8" />
+            <feComposite in2="edge" operator="in" />
+          </filter>
+        </svg>
+        <p
+          key={belt.n}
+          className={`hud-in m-0 mb-3 flex flex-col items-center font-display uppercase ${shadow}`}
+        >
+          <span className="font-semibold text-[19px] text-frost leading-none tracking-[0.05em]">{title}</span>
+          {sub && (
+            <span
+              className="mt-1.5 text-[11px] text-frost-soft leading-none tracking-[0.24em]"
+              lang={sub === k?.ru ? "ru" : undefined}
+            >
+              {sub}
             </span>
-          ) : k && held(belt.sel) ? (
-            <span className="text-[11px] text-frost-soft/70 tracking-[0.22em]" lang="ru">
-              {k.ru}
-            </span>
-          ) : null}
+          )}
         </p>
-        <ol className="belt m-0 flex list-none p-0">
+        <ol className="m-0 flex list-none items-end gap-0.5 p-0">
           {cells.map((it, i) => {
             const kind = it ? KIND.get(it.kind) : undefined;
             const src = it && (itemSrc(it.kind) ?? pictures[`${it.kind}.${it.tone}`]);
+            const on = i === belt.sel && held(i);
             const use = held(i) && i > 0 && !!(kind?.food || kind?.drink || kind?.heal);
+            const bad = i === belt.sel && belt.why === "empty";
             return (
               <li
                 // biome-ignore lint/suspicious/noArrayIndexKey: the belt's fixed places
                 key={i}
-                aria-current={i === belt.sel && held(i)}
+                className="belt-slot"
+                aria-current={on}
                 aria-label={`${i + 1}: ${kind ? `${kind.name}${held(i) ? ", na mão" : ""}` : "vazio"}`}
-                className="belt-cell relative grid h-16 w-[72px] place-items-center"
-                style={{ "--tint": (it && TINT[it.kind]) ?? "var(--color-frost)" } as CSSProperties}
               >
-                <span className="absolute top-1 left-1">
-                  <Plate k={String(i + 1)} />
+                <div
+                  // (a refusal or a thing used up plays again on each press)
+                  key={bad ? belt.n : "cell"}
+                  ref={use ? using : undefined}
+                  data-on={on || undefined}
+                  data-tint={it ? "" : undefined}
+                  className={`belt-cell ${bad ? "belt-bad" : ""}`}
+                  style={{ "--tint": (it && TINT[it.kind]) ?? "var(--color-frost)" } as CSSProperties}
+                >
+                  {it && (
+                    <span
+                      className="belt-pic"
+                      data-out={(held(i) && !on) || undefined}
+                      data-lit={(i === 0 && lit) || undefined}
+                    >
+                      {src ? (
+                        <>
+                          <img src={src} alt="" draggable={false} />
+                          <img src={src} alt="" draggable={false} className="belt-line" />
+                        </>
+                      ) : (
+                        <Picture kind={it.kind} size={44} />
+                      )}
+                    </span>
+                  )}
+                  {it && (
+                    <span className="belt-band">
+                      {i === 0 ? <Lit lit={lit} /> : all.filter((x) => x.kind === it.kind).length}
+                    </span>
+                  )}
+                  {use && <HoldLine at={ui.live.use} className="belt-use" line={line} />}
+                  {i === belt.sel && belt.why === "used" && <i key={belt.n} className="belt-flash" />}
+                </div>
+                <span aria-hidden="true" className="belt-key" data-on={i === belt.sel || undefined}>
+                  <span key={i === belt.sel ? belt.n : "key"} className={i === belt.sel ? "belt-press" : ""}>
+                    <Plate k={String(i + 1)} />
+                  </span>
                 </span>
-                {it && (
-                  <span className={`grid size-11 place-items-center ${held(i) ? "belt-ghost" : lifted}`}>
-                    {src ? (
-                      <img src={src} alt="" draggable={false} className="max-h-11 max-w-11 object-contain" />
-                    ) : (
-                      <Picture kind={it.kind} size={40} />
-                    )}
-                  </span>
-                )}
-                {it && i > 0 && (
-                  <span className="absolute right-1.5 bottom-1 font-display text-[11px] text-frost-soft tabular-nums">
-                    {all.filter((x) => x.kind === it.kind).length}
-                  </span>
-                )}
-                {use && <HoldLine at={ui.live.use} className="belt-use" line={line} />}
               </li>
             );
           })}
