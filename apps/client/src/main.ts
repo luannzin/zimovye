@@ -57,6 +57,7 @@ import { overlay } from "./gfx/overlay";
 import { makeParticles } from "./gfx/particles";
 import { makePost } from "./gfx/post";
 import { makePuffs } from "./gfx/puffs";
+import { makeRelief } from "./gfx/relief";
 import { makeRipples } from "./gfx/ripples";
 import { makeSteam } from "./gfx/steam";
 import { makeCave, makeRuins } from "./gfx/stone";
@@ -247,8 +248,9 @@ async function boot() {
   };
   const { regions: REGIONS, column: COLUMN } = world.layout;
   const VIEWS = views(world.layout);
+  const sheet = drawMap(world);
   ui.set({
-    mapImage: drawMap(world),
+    mapImage: sheet.toDataURL("image/png"),
     mapLabels: [...REGIONS.map((r) => label(r.name, r.x, r.z)), label("The Column", COLUMN.x, COLUMN.z + 40)],
   });
   {
@@ -298,6 +300,9 @@ async function boot() {
   const [ax, az] = world.layout.cave.aid;
   // and what lies about to be picked up (gfx/loot.ts)
   const loot = makeLoot(world, models, puffs);
+  // the map screen's land in relief, drawn in place of the world while the map is open (gfx/relief.ts)
+  const relief = makeRelief(renderer, world, sheet);
+  void relief.warm();
   scene.add(
     fire.group,
     makeCabinet(ax, heightAt(world.ground.height, ax, az), az, ...world.layout.cave.road, detail),
@@ -1099,10 +1104,16 @@ async function boot() {
   // the map screen (ui/worldmap.tsx): the pointer is let go to move the map, and taken back after
   ui.actions.map = (open) => {
     if (open === ui.get().mapOpen || (open && phase() !== "playing")) return;
+    if (open) relief.open(player.pos.x, player.pos.z);
     ui.set({ mapOpen: open });
     if (open) document.exitPointerLock();
     else if (!ui.get().invOpen) Promise.resolve(canvas.requestPointerLock()).catch(() => {});
   };
+  ui.actions.mapMove = relief.move;
+  ui.actions.mapZoom = relief.zoom;
+  ui.actions.mapCentre = () => relief.centre(player.pos.x, player.pos.z);
+  ui.actions.mapFlat = relief.flat;
+  ui.actions.mapPick = relief.pick;
   addEventListener("keydown", (e) => {
     const playing = phase() === "playing";
     const open = ui.get().invOpen,
@@ -1747,9 +1758,17 @@ async function boot() {
     // the cold, seen: frost over the view as the warmth runs out (gone in the menu's shot)
     frost += ((playing ? Math.max(0, 1 - body.v.warmth / 0.35) : 0) - frost) * Math.min(1, dt * 0.5);
     post.frost = frost;
-    // (the warm-up's stalls say nothing about the frame rate: the scale holds until it's done)
-    if (warm >= WARM) post.adapt(dt);
-    post.pipe.render();
+    // the map open: its land drawn in the world's place (the world runs on underneath)
+    if (ui.get().mapOpen) {
+      const m = ui.live.map;
+      relief.draw(dt, m.pins);
+      m.yaw = relief.yaw;
+      m.flat = relief.isFlat;
+    } else {
+      // (the warm-up's stalls say nothing about the frame rate: the scale holds until it's done)
+      if (warm >= WARM) post.adapt(dt);
+      post.pipe.render();
+    }
     frames++;
     statT += dt;
     if (statT > 0.5) {

@@ -89,10 +89,10 @@ The HUD, the kit and the map, brought from borrowed to our own (November 2026).
 
 ### Where it stands
 
-Steps 1 to 7 of *The order of work* below are done and on main: the fixes, the look on the HUD
+Steps 1 to 8 of *The order of work* below are done and on main: the fixes, the look on the HUD
 (DESIGN.md, *HUD*), the game in Portuguese, the conversation, the belt, which replaced the item
-wheel, the callout over loot, and the loot as the things themselves. Next are the map in relief and
-the kit. Play-test findings 1 to 5 and 7 to 10 below are answered; 6 waits on step 8.
+wheel, the callout over loot, the loot as the things themselves, and the map in relief. Next is the
+kit. Every play-test finding below is answered.
 
 ### What the play test found
 
@@ -169,8 +169,7 @@ face used must carry Portuguese accents and Cyrillic.
    Since: every HUD piece shares one entrance and exit (`.hud-in`, `useLinger`: out of a light
    blur on a strong ease-out, 280 ms in, 180 ms out), and cartridges show only as a pickup.
 
-   Left for later steps: the radar and the map keep the game's own map image until step 8 brings
-   the topographic sheet; the kit's panels until step 9.
+   Left for later steps: the kit's panels until step 9.
 3. **The game in Portuguese.** Done: every word the player reads (the menu, settings, the HUD, tips,
    notes, the kit and `gear.ts`, the map, the journal, the villagers' lines and the papers in
    `interact.ts` and `sim.ts`, the loading stages, the places in `packages/world/src/layout.ts`).
@@ -233,20 +232,12 @@ face used must carry Portuguese accents and Cyrillic.
    tilted to the slope; notes lie flat, a tin stands or lies rolled, a small thing now and then half
    sunk; first near and in view it drops the last half metre, bounces once and kicks up powder;
    taken, it lifts and goes at once.
-8. **The map in relief:**
-   - **the land:** the real heightmap at 512 x 512 as a 3D mesh, drawn by the game's renderer
-     while the map is open (the world's draw paused, its clock still running);
-   - **its look:** the map's colours draped over it, a hill shade, contour lines every 10 m, the
-     river and the open water in their blues, the Column a glowing pillar;
-   - **moving it:** drag to pan, right drag to turn and tilt, the wheel to zoom; `R` lays it flat,
-     top-down and orthographic, the paper sheet;
-   - **the marks:** posts standing in the land with their rhombus glyph on top (our balloons), their
-     labels projected beside them; hovering or choosing one opens its paper tag beside it, with what
-     it is and what's known there (GTA VI's place card, `refs/gta6-hud/map-card.png`);
-   - **the screen:** the tabs along the top and what the keys do down the right stay where they
-     are, in the new materials;
-   - this reuses `gfx/survey.ts`'s terrain material, so the loading screen and the map are the same
-     land.
+8. **The map in relief.** Done (`gfx/relief.ts`, drawn by `main.ts` in the world's place while the
+   map is open; `ui/worldmap.tsx`; `map.ts` hands it the sheet; `gfx/survey.ts` shares its contour
+   ink and the Column): the real heights at 512 x 512 with the survey sheet draped over them, a hill
+   shade, brown contours every 10 m; the land rises out of the sheet on opening and every move
+   glides; `R` lays it flat into the paper; the marks stand on posts with their signs, their paper
+   tags beside them. The radar keeps the sheet as an image.
 9. **The kit in the new look:**
    - the keycaps, our glyphs and the things' pictures throughout (already in, with step 2);
    - the panels, slots and menus lose their rounded cards, after DESIGN.md, *HUD*;

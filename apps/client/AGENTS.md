@@ -20,7 +20,7 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 | `src/saves.ts` | One IndexedDB save slot a world, keyed by its link |
 | `src/net.ts` | The lobby: hello, poses, ice holes, world/act/reply messages |
 | `src/interact.ts` | What `E` does: search, pick up, talk (options), Ilya, the kettle; the right-hand action list; the villagers round the fire |
-| `src/map.ts`, `src/video.ts` | The map image; the video settings and presets |
+| `src/map.ts`, `src/video.ts` | The survey sheet (the radar's image, draped over the map's relief); the video settings and presets |
 | `src/gfx/` | Drawing (own `AGENTS.md`) |
 | `src/ui/` | The interface (own `AGENTS.md`) |
 | `src/components/ui/` | coss ui components, copied as they are and never edited |
@@ -36,7 +36,8 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 - **Network and saves are untrusted:** `intent`, `reply` and `parse` in `sim.ts` check them. A new
   field in `State` bumps `v` and gets read in `parse`, or old saves drop out of the menu.
 - Rendering (`gfx/`) never sends or receives: `main.ts` hands it values. Its one link to `net.ts` is
-  `wanderers.ts` reading other players' poses (`Remote`, `poseAt`).
+  `wanderers.ts` reading other players' poses (`Remote`, `poseAt`). While the map is open `main.ts`
+  draws `gfx/relief.ts` instead of the world, and hands it the map screen's pins.
 
 ## Work guidance
 

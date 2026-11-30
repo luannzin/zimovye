@@ -16,6 +16,7 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 | The village's life | `fire.ts`, `cabinet.ts`, `loot.ts` (what lies about to be picked up: items.py's models on the snow, dropping in when first seen, with a glint) |
 | The frame | `mood.ts` (each region's light, the night), `post.ts` (upscaling, shafts, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts` |
 | Loading | `survey.ts`: the district raised from the fire to the horizon while the world builds, from the world's coarse `survey`; drawn until the intro's black covers the cut to the world |
+| The map | `relief.ts`: the district in relief under the survey sheet, drawn in the world's place while the map is open; it moves by the map screen's gestures, puts its pins on the screen and picks the land under a point (survey.ts's contour ink and Column, shared) |
 
 ## Local contracts
 

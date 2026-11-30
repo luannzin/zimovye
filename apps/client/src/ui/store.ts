@@ -28,6 +28,8 @@ export type Pickup = { id: number; kind: string; n: number; out?: boolean };
 export type Paper = { kind: "letter" | "photo"; text: string; day: number };
 /** A thing lying about, on the map and the radar: where (map 0..1), its kind, its place in world.loot. */
 export type Lying = { i: number; u: number; v: number; kind: string };
+/** Something marked on the map screen: where (map 0..1), and where the land puts it on the screen (px). */
+export type MapPin = { u: number; v: number; x: number; y: number; on: boolean };
 
 export type UIState = {
   phase: Phase;
@@ -233,6 +235,9 @@ export const ui = {
     talk: { x: 0, y: 0, lx: 0, on: false },
     /** how far the left button's been held to use what's in the right hand, 0..1 */
     use: 0,
+    /** the map screen: its marks (put on the screen each frame by the land in relief), which way the
+     * view faces (rad, the land's turn), and whether it's laid flat */
+    map: { pins: [] as MapPin[], yaw: 0, flat: false },
     /** in the inventory: where on the screen (px) each slot dresses the body */
     anchors: Object.fromEntries(SLOTS.map(({ slot }) => [slot, [0, 0]])) as Record<Slot, [number, number]>,
   },
@@ -260,6 +265,14 @@ export const ui = {
     use: (_it: Item) => {},
     /** opens or closes the map (the pointer is freed to move it) */
     map: (_open: boolean) => {},
+    /** the map's land: dragged `dx`, `dy` px (`turn`: turned and tilted instead), the wheel's `dy`,
+     * back over you, laid flat or raised */
+    mapMove: (_dx: number, _dy: number, _turn: boolean) => {},
+    mapZoom: (_dy: number) => {},
+    mapCentre: () => {},
+    mapFlat: () => {},
+    /** the place on the map (0..1) under the screen's point (px), or null off the land */
+    mapPick: (_x: number, _y: number): [number, number] | null => null,
     /** begins a new world (a new save slot and link) and plays it */
     newWorld: async () => {},
     /** plays a world kept here, by its id (its link opens again) */

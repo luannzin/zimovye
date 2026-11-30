@@ -1,7 +1,7 @@
-// The map: drawn once from the world as an image the interface shows under everyone's marks, both
-// behind Tab and turning in the minimap. A winter survey sheet: snow-pale relief, the woods as dark
-// stipple, roads as dark lines, the ice (the river's and the marsh's, open water darker), the fort's
-// stones, and the Column in ember.
+// The map: drawn once from the world as a sheet the radar turns under everyone's marks and the map
+// screen drapes over the land in relief (gfx/relief.ts). A winter survey sheet: snow-pale relief, the
+// woods as dark stipple, roads as dark lines, the ice (the river's and the marsh's, open water
+// darker), the fort's stones, and the Column in ember.
 import { BLOCK, HALF, LEVEL, SIZE, type World } from "@zimovye/world";
 
 const PX = 1024,
@@ -22,7 +22,7 @@ const ROCK = [104, 106, 110],
 /** World (x, z) to the map's 0..1 (x right, north up). */
 export const toMap = (x: number, z: number) => [(x + HALF) / SIZE, (z + HALF) / SIZE] as const;
 
-/** A PNG data URL of the map, PX x PX. */
+/** The map, PX x PX, on a canvas. */
 export function drawMap(w: World) {
   const cv = document.createElement("canvas");
   cv.width = cv.height = PX;
@@ -93,5 +93,5 @@ export function drawMap(w: World) {
   vg.addColorStop(1, "rgba(11,13,16,0.85)");
   g.fillStyle = vg;
   g.fillRect(0, 0, PX, PX);
-  return cv.toDataURL("image/png");
+  return cv;
 }

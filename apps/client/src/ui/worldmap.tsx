@@ -1,19 +1,19 @@
 // The map screen on M (DESIGN.md, HUD), after GTA VI's: tabs across the top (the kit, the map, the
-// journal, Q and E between them), and the district as a sheet in perspective you can drag, turn, tilt
-// flat or up to 2.5D, and zoom; what's on it stands up off the sheet facing you (you, the others, home,
-// where you're headed, your marker, the things lying about, the places' names), each with its paper
-// tag on hover. Double-click sets your marker (the radar points to it). The journal says what's to be
-// done and keeps the papers found, on paper. Reads the store, writes only the marker.
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+// journal, Q and E between them), and the district in relief, drawn by the game in place of the
+// world (gfx/relief.ts): dragged, turned and tilted (right drag), zoomed, laid flat into the paper
+// sheet (`R`). What's on it stands in the land on a post with its sign on top (you, the others, home,
+// where you're headed, your marker, the things lying about), the places' names lie on it as words,
+// and a mark's paper tag opens beside it on hover. Double-click sets your marker (the radar points to
+// it). The journal says what's to be done and keeps the papers found, on paper. Reads the store,
+// writes only the marker; the land's gestures go through `ui.actions`.
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { partyColor } from "@/lib/party";
 import { Glyph, Place, Plate } from "./glyphs";
-import { found, Keys, shadow, useTick } from "./hud";
+import { found, Keys, shadow, useFrame, useTick } from "./hud";
 import { Item } from "./items";
 import { sound } from "./sound";
-import { ui, useUI } from "./store";
+import { type MapPin, ui, useUI } from "./store";
 
-/** The sheet's side in pixels before zooming. */
-const P = 1600;
 const TABS = ["Equipamento", "Mapa", "Diário"] as const;
 
 /** Goes to screen `i` of TABS: the kit, or the map screen on its map or its journal. */
@@ -61,35 +61,39 @@ export function Tabs({ at }: { at: number }) {
   );
 }
 
-/** Something on the map: where, its tag's title and words (keys as `[E]`), its mark, its tag's sign. */
+/**
+ * Something on the map: where, its tag's title and words (keys as `[E]`), its sign on the post and
+ * on its tag; a place's `name` lies on the land as words instead.
+ */
 type Poi = {
   key: string;
   u: number;
   v: number;
   title: string;
   text: string;
-  mark: ReactNode;
+  mark?: ReactNode;
   sign?: ReactNode;
+  name?: boolean;
 };
 
 export function MapScreen() {
   const s = useUI();
   useTick(150);
   const tab = s.mapTab;
-  const [view, setView] = useState(() => ({
-    u: ui.live.me.u,
-    v: ui.live.me.v,
-    zoom: 1.3,
-    yaw: 0,
-    tilt: 50,
-  }));
-  const [card, setCard] = useState<{ poi: Poi; x: number; y: number } | null>(null);
+  /** the mark whose paper tag is open */
+  const [card, setCard] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; turn: boolean } | null>(null);
+  const els = useRef(new Map<string, HTMLElement>()),
+    tag = useRef<HTMLElement>(null),
+    arrow = useRef<SVGSVGElement>(null);
+  /** each mark's pin, kept by key so where the land last put it outlives a render */
+  const pins = useRef(new Map<string, MapPin>());
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.code === "KeyC") setView((w) => ({ ...w, u: ui.live.me.u, v: ui.live.me.v }));
-      if (e.code === "KeyR") setView((w) => ({ ...w, tilt: w.tilt > 5 ? 0 : 50 }));
+      if (e.repeat) return;
+      if (e.code === "KeyC") ui.actions.mapCentre();
+      if (e.code === "KeyR") ui.actions.mapFlat();
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -98,18 +102,7 @@ export function MapScreen() {
   const { me, others, goal, home, marker } = ui.live;
   const seeds = new Map(s.party.map((p) => [p.id, p.seed]));
   const pois: Poi[] = [
-    ...s.mapLabels.map((l) => ({
-      key: `l:${l.name}`,
-      u: l.u,
-      v: l.v,
-      title: l.name,
-      text: "",
-      mark: (
-        <span className="whitespace-nowrap font-display font-semibold text-[13px] text-soot uppercase tracking-[0.16em] [text-shadow:0_0_6px_rgb(233_238_242/0.9)]">
-          {l.name}
-        </span>
-      ),
-    })),
+    ...s.mapLabels.map((l) => ({ key: `l:${l.name}`, u: l.u, v: l.v, title: l.name, text: "", name: true })),
     ...s.lying.map((l) => ({
       key: `t:${l.i}`,
       u: l.u,
@@ -167,133 +160,118 @@ export function MapScreen() {
       mark: <Initials name={o.name} color={partyColor(seeds.get(o.id) ?? o.seed)} />,
     })),
   ];
-  const { u, v, zoom, yaw, tilt } = view;
-  const unturn = `scale(${1 / zoom}) rotateZ(${-yaw}deg) rotateX(${-tilt}deg)`;
-  const toMap = (dx: number, dy: number) => {
-    const a = (-yaw * Math.PI) / 180,
-      sy = Math.max(0.35, Math.cos((tilt * Math.PI) / 180));
-    const x = dx / (P * zoom),
-      y = dy / (P * zoom * sy);
-    return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  // what the land puts on the screen each frame: every mark, and you
+  const list: MapPin[] = [];
+  for (const p of [...pois, { key: "me", u: me.u, v: me.v }]) {
+    const pin = pins.current.get(p.key) ?? { u: 0, v: 0, x: 0, y: 0, on: false };
+    pins.current.set(p.key, pin);
+    pin.u = p.u;
+    pin.v = p.v;
+    list.push(pin);
+  }
+  ui.live.map.pins = list;
+  const open = card ? pois.find((p) => p.key === card) : undefined;
+
+  useFrame(() => {
+    for (const [key, el] of els.current) {
+      const pin = pins.current.get(key);
+      if (!pin) continue;
+      el.style.transform = `translate(${pin.x}px, ${pin.y}px)`;
+      el.toggleAttribute("data-off", !pin.on);
+    }
+    // you point the way you face, as the land is turned
+    if (arrow.current) arrow.current.style.rotate = `${ui.live.me.heading + ui.live.map.yaw}rad`;
+    // the open tag stands beside its mark, on whichever side has room
+    const t = tag.current,
+      pin = card ? pins.current.get(card) : undefined;
+    if (t && pin) {
+      const right = pin.x + 34 + t.offsetWidth < innerWidth - 16;
+      t.style.transform = `translate(${right ? pin.x + 34 : pin.x - 34 - t.offsetWidth}px, ${pin.y - 76}px)`;
+    }
+  });
+  const place = (key: string) => (el: HTMLElement | null) => {
+    if (el) els.current.set(key, el);
+    else els.current.delete(key);
   };
 
   return (
     <section
       aria-label="Mapa"
-      className="map-screen fixed inset-0 overflow-hidden bg-[#0d1116]/92 backdrop-blur-sm"
+      className={`map-screen fixed inset-0 overflow-hidden ${tab === 1 ? "" : "bg-[#0d1116]/92 backdrop-blur-sm"}`}
       onContextMenu={(e) => e.preventDefault()}
     >
       <Tabs at={tab} />
 
       {tab === 1 ? (
         <div
-          className="absolute inset-0 cursor-grab [perspective-origin:50%_42%] [perspective:1400px] active:cursor-grabbing"
+          role="application"
+          aria-label="O mapa: arraste para mover, clique duas vezes para marcar"
+          className="absolute inset-0 cursor-grab active:cursor-grabbing"
           onPointerDown={(e) => {
             drag.current = { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey };
-            (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+            e.currentTarget.setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
             const d = drag.current;
             if (!d) return;
-            const dx = e.clientX - d.x,
-              dy = e.clientY - d.y;
+            ui.actions.mapMove(e.clientX - d.x, e.clientY - d.y, d.turn);
             d.x = e.clientX;
             d.y = e.clientY;
-            if (d.turn)
-              setView((w) => ({
-                ...w,
-                yaw: w.yaw + dx * 0.3,
-                tilt: Math.min(62, Math.max(0, w.tilt - dy * 0.25)),
-              }));
-            else {
-              const [mx, my] = toMap(dx, dy);
-              setView((w) => ({
-                ...w,
-                u: Math.min(1, Math.max(0, w.u - mx)),
-                v: Math.min(1, Math.max(0, w.v - my)),
-              }));
-            }
           }}
           onPointerUp={() => {
             drag.current = null;
           }}
-          onWheel={(e) =>
-            setView((w) => ({
-              ...w,
-              zoom: Math.min(4, Math.max(0.55, w.zoom * Math.exp(-e.deltaY * 0.0015))),
-            }))
-          }
+          onWheel={(e) => ui.actions.mapZoom(e.deltaMode ? e.deltaY * 40 : e.deltaY)}
+          onDoubleClick={(e) => {
+            if (e.target !== e.currentTarget) return;
+            const at = ui.actions.mapPick(e.clientX, e.clientY);
+            if (!at) return;
+            Object.assign(ui.live.marker, { u: at[0], v: at[1], on: true });
+            sound.hover();
+            setCard("marker");
+          }}
         >
-          <div
-            role="application"
-            aria-label="O mapa: clique duas vezes para marcar"
-            className="absolute top-1/2 left-1/2 transition-transform duration-300 ease-out [transform-style:preserve-3d]"
-            style={{
-              width: P,
-              height: P,
-              marginLeft: -P / 2,
-              marginTop: -P / 2,
-              transform: `rotateX(${tilt}deg) rotateZ(${yaw}deg) scale(${zoom}) translate(${(0.5 - u) * P}px, ${(0.5 - v) * P}px)`,
-              transitionProperty: drag.current ? "none" : "transform",
-            }}
-            onDoubleClick={(e) => {
-              if (e.target !== e.currentTarget) return;
-              const m = ui.live.marker;
-              m.u = e.nativeEvent.offsetX / P;
-              m.v = e.nativeEvent.offsetY / P;
-              m.on = true;
-              setView((w) => ({ ...w }));
-            }}
-          >
-            {s.mapImage && (
-              <img
-                src={s.mapImage}
-                alt=""
-                draggable={false}
-                className="pointer-events-none absolute inset-0 size-full shadow-[0_30px_80px_rgb(0_0_0/0.6)]"
-              />
-            )}
-            {/* you, lying flat on the sheet, pointing the way you face */}
-            <svg
-              viewBox="-8 -8 16 16"
-              aria-hidden="true"
-              className="pointer-events-none absolute size-6 drop-shadow-[0_1px_4px_rgb(0_0_0/0.8)]"
-              style={{
-                left: me.u * P,
-                top: me.v * P,
-                transform: `translate(-50%, -50%) rotate(${me.heading}rad) scale(${1 / zoom})`,
-              }}
-            >
-              <path d="M0 -7 L5 6 L0 3 L-5 6 Z" fill="#e9eef2" stroke="#0b0d10" strokeWidth="1.2" />
-            </svg>
-            {pois.map((p) => (
-              <span
-                key={p.key}
-                className="absolute [transform-origin:0_0]"
-                style={{ left: p.u * P, top: p.v * P, transform: unturn } as CSSProperties}
-              >
-                <span
-                  className="block -translate-x-1/2 -translate-y-full pb-1"
-                  onPointerEnter={(e) => p.text && setCard({ poi: p, x: e.clientX, y: e.clientY })}
-                  onPointerLeave={() => setCard(null)}
+          {pois.map((p) =>
+            p.name ? (
+              <div key={p.key} ref={place(p.key)} className="map-pin">
+                <span className={`map-name ${shadow}`}>{p.title}</span>
+              </div>
+            ) : (
+              <div key={p.key} ref={place(p.key)} className="map-pin">
+                <i className="map-post" />
+                <button
+                  type="button"
+                  className="map-head"
+                  aria-label={p.title}
+                  onPointerEnter={() => setCard(p.key)}
+                  onPointerLeave={() => setCard((c) => (c === p.key ? null : c))}
+                  onFocus={() => setCard(p.key)}
+                  onBlur={() => setCard((c) => (c === p.key ? null : c))}
                 >
                   {p.mark}
-                </span>
-              </span>
-            ))}
+                </button>
+              </div>
+            ),
+          )}
+          {/* you, on the land, pointing the way you face */}
+          <div ref={place("me")} className="map-pin">
+            <svg ref={arrow} viewBox="-8 -8 16 16" aria-hidden="true" className="map-me">
+              <path d="M0 -7 L5 6 L0 3 L-5 6 Z" fill="#e9eef2" stroke="#0b0d10" strokeWidth="1.2" />
+            </svg>
           </div>
-          {card && (
-            // a place's paper tag, lying a little askew beside the pointer
+          {open?.text && (
+            // the mark's paper tag, lying a little askew beside it (GTA VI's place card)
             <aside
-              className="paper pointer-events-none absolute w-[300px] rotate-[1deg] px-5 pt-4 pb-5 text-[14px] leading-[1.55]"
-              style={{ left: Math.min(card.x + 18, innerWidth - 320), top: card.y - 20 }}
+              ref={tag}
+              key={open.key}
+              className="paper map-tag pointer-events-none absolute top-0 left-0 w-[300px] px-5 pt-4 pb-5 text-[14px] leading-[1.55]"
             >
               <h2 className="m-0 flex items-center gap-2.5 font-bold text-[15px] uppercase tracking-[0.06em]">
-                {card.poi.sign}
-                {card.poi.title}
+                {open.sign}
+                {open.title}
               </h2>
               <p className="m-0 mt-2">
-                <Keys text={card.poi.text} />
+                <Keys text={open.text} />
               </p>
             </aside>
           )}
@@ -304,7 +282,7 @@ export function MapScreen() {
               Centralizar <Plate k="C" />
             </li>
             <li className="flex items-center gap-2">
-              {tilt > 5 ? "Vista plana" : "Vista 2.5D"} <Plate k="R" />
+              {ui.live.map.flat ? "Relevo" : "Folha plana"} <Plate k="R" />
             </li>
             <li className="flex items-center gap-2">
               Girar <Plate k="Botão direito" />

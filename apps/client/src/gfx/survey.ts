@@ -44,6 +44,43 @@ const RISE = 150,
 const easeInOut = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t)));
 const easeOut = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
+/** A line where `v` crosses a whole number, `w` pixels wide (the contours; the map's too). */
+export const inkLine = (v: THREE.Node<"float">, w: number) =>
+  float(1).sub(smoothstep(0, fwidth(v).mul(w), abs(fract(v.sub(0.5)).sub(0.5))));
+
+/**
+ * The Column, standing on (x, y, z): a trunk over the fires spreading into an anvil, lit from
+ * beneath, soft at its edges (the map's too, smaller).
+ */
+export function columnMesh(x: number, y: number, z: number) {
+  const geo = new THREE.CylinderGeometry(1, 1, 1, 48, 24, true);
+  const m = new THREE.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const g = positionGeometry;
+  const t = g.y.add(0.5);
+  const r = float(60)
+    .add(t.mul(50))
+    .add(smoothstep(0.7, 1, t).mul(380));
+  m.positionNode = vec3(g.x.mul(r).add(t.mul(t).mul(140)), t.mul(1400), g.z.mul(r));
+  const view = normalize(cameraPosition.sub(positionWorld));
+  const facing = abs(normalize(vec3(g.x, 0, g.z)).dot(normalize(vec3(view.x, 0, view.z))));
+  const flick = sin(time.mul(1.3))
+    .mul(0.08)
+    .add(sin(time.mul(3.1).add(t.mul(9))).mul(0.06))
+    .add(0.9);
+  m.colorNode = mix(vec3(1.0, 0.36, 0.09).mul(1.4), vec3(0.18, 0.1, 0.07), smoothstep(0.0, 0.55, t))
+    .mul(facing.pow(1.5))
+    .mul(float(1).sub(smoothstep(0.85, 1, t)))
+    .mul(flick);
+  const col = new THREE.Mesh(geo, m);
+  col.position.set(x, y, z);
+  col.frustumCulled = false;
+  return col;
+}
+
 export function makeSurvey(renderer: THREE.WebGPURenderer, s: Survey) {
   const { n, height } = s;
   const [ox, oz] = s.fire;
@@ -124,13 +161,10 @@ export function makeSurvey(renderer: THREE.WebGPURenderer, s: Survey) {
         .dot(normalize(vec3(-0.45, 0.55, 0.35)))
         .mul(0.5)
         .add(0.5);
-      // a line where `v` crosses a whole number, `w` pixels wide
-      const line = (v: THREE.Node<"float">, w: number) =>
-        float(1).sub(smoothstep(0, fwidth(v).mul(w), abs(fract(v.sub(0.5)).sub(0.5))));
-      const minor = line(Y.div(10), 1.1),
-        major = line(Y.div(50), 1.6);
+      const minor = inkLine(Y.div(10), 1.1),
+        major = inkLine(Y.div(50), 1.6);
       const P = positionWorld;
-      const grid = max(line(P.x.div(64), 1), line(P.z.div(64), 1));
+      const grid = max(inkLine(P.x.div(64), 1), inkLine(P.z.div(64), 1));
       // ahead of the front: the plan, a faint grid on the flat dark, fading out ahead
       const plan = vec3(0.32, 0.38, 0.44)
         .mul(grid.mul(0.22))
@@ -174,35 +208,7 @@ export function makeSurvey(renderer: THREE.WebGPURenderer, s: Survey) {
     scene.add(land);
   }
 
-  // the Column: a trunk over the fires spreading into an anvil, lit from beneath, soft at its edges
-  {
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 48, 24, true);
-    const m = new THREE.MeshBasicNodeMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const g = positionGeometry;
-    const t = g.y.add(0.5);
-    const r = float(60)
-      .add(t.mul(50))
-      .add(smoothstep(0.7, 1, t).mul(380));
-    m.positionNode = vec3(g.x.mul(r).add(t.mul(t).mul(140)), t.mul(1400), g.z.mul(r));
-    const view = normalize(cameraPosition.sub(positionWorld));
-    const facing = abs(normalize(vec3(g.x, 0, g.z)).dot(normalize(vec3(view.x, 0, view.z))));
-    const flick = sin(time.mul(1.3))
-      .mul(0.08)
-      .add(sin(time.mul(3.1).add(t.mul(9))).mul(0.06))
-      .add(0.9);
-    m.colorNode = mix(vec3(1.0, 0.36, 0.09).mul(1.4), vec3(0.18, 0.1, 0.07), smoothstep(0.0, 0.55, t))
-      .mul(facing.pow(1.5))
-      .mul(float(1).sub(smoothstep(0.85, 1, t)))
-      .mul(flick);
-    const col = new THREE.Mesh(geo, m);
-    col.position.set(COLUMN.x, hAt(COLUMN.x, COLUMN.z) - 30, COLUMN.z);
-    col.frustumCulled = false;
-    scene.add(col);
-  }
+  scene.add(columnMesh(COLUMN.x, hAt(COLUMN.x, COLUMN.z) - 30, COLUMN.z));
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // the camera: from the fire looking north at the Column, craning up and back over the district
