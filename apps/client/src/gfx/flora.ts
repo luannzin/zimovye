@@ -70,6 +70,18 @@ function slot(n: number) {
 }
 type Slot = ReturnType<typeof slot>;
 
+/**
+ * Uploads only the instances in use: each slot is sized for every prop of its kind in the world, and
+ * sending it whole every frame was most of the CPU's time handing the frame over (docs/PLAN.md,
+ * *The first bench*).
+ */
+function send(s: Slot) {
+  if (!s.count) return;
+  s.a.addUpdateRange(0, s.count * 4);
+  s.b.addUpdateRange(0, s.count * 2);
+  s.a.needsUpdate = s.b.needsUpdate = true;
+}
+
 /** Where a vertex is and which way it faces: placed by an instance, or (baking) as the model stands. */
 type Place = {
   position: THREE.Node<"vec3"> | null;
@@ -710,14 +722,14 @@ export function makeFlora(
       }
       for (const l of f.lists) {
         for (const m of l.nearMeshes) m.count = l.near.count;
-        l.near.a.needsUpdate = l.near.b.needsUpdate = true;
+        send(l.near);
         if (l.far) {
           for (const m of l.farMeshes) m.count = l.far.count;
-          l.far.a.needsUpdate = l.far.b.needsUpdate = true;
+          send(l.far);
         }
         if (l.flat && l.flatMesh) {
           l.flatMesh.count = l.flat.count;
-          l.flat.a.needsUpdate = l.flat.b.needsUpdate = true;
+          send(l.flat);
         }
       }
     }

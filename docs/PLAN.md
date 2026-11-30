@@ -370,6 +370,17 @@ looks.
   whole quads (fewer wasted pixels, typically a third to a half fewer). A depth prepass for foliage
   only if A0 shows its shading, not its coverage, is the cost.
 
+**What A0's first bench found, and the order now** (the table: *Frame budget*, *The first bench*).
+The RX 7600 isn't the limit: at 1440p and 100% the GPU's passes add up to 4 to 17 ms, while
+handing the frame to it takes the CPU 12 to 13.5 ms at every viewpoint, and the update 2.3 ms more;
+the frame runs at 44 to 58 fps on the CPU's time. The likeliest cause is in `gfx/flora.ts` `update`:
+every frame it re-uploads every instance buffer whole, each sized for every prop of its kind in the
+world, though only the few in view are drawn. So the uploads half of A4 comes first, then A0 runs
+again; with the CPU's time down, 100% resolution is in reach and A1 follows. On the GPU side the
+scene pass leads where the woods are thick (10 to 13 ms at the mine's mouth and in Chernolesye),
+which A4's reach and A6 answer, and sun shafts (up to 1.6 ms) and occlusion (up to 1.3 ms) lead the
+lens, which A5 answers.
+
 **B. Fidelity.** Spends what A frees, each item with its cost in milliseconds from the bench.
 
 - **B1. Snow.** Glints that sparkle as the view moves; light scattered blue into its shade and through
@@ -431,3 +442,28 @@ noise; not yet timed on the 5700U. After step 3's first pass (dev machine, High,
 viewpoint): the water's own shading cost nothing measurable, the marsh's planar mirror about 7 ms
 at half resolution. The mirror is gone since (screen-space reflection instead, plus the wave
 simulation's compute, 65k cells at 60 a second): not yet re-timed, here or on the 5700U.
+
+### The first bench
+
+A0's bench (`H`, then `B`), December 2026, on the dev machine: RX 7600, WebGPU, 2560x1440 at 100%,
+Ultra with contact shadows on Finas (hence "custom"), dynamic resolution off. Milliseconds a frame;
+"update" and "submit" are the CPU's (the game's update, and handing the frame to the GPU), the rest
+the GPU's, pass by pass. The column three's inspector left unnamed is a pass drawn straight from a
+mesh or a group, not a scene; it costs nothing measurable.
+
+| view | fps | GPU ms | update ms | submit ms | draws | M tris | scene | Godrays | AO | TAAU | RTT | Bilateral Blur | Bloom | Gaussian Blur | SSS | Sharpen | Render Pipeline | overlay | ripples | unnamed | snow cover | sky light | shadows |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 44 | 3.92 | 2.34 | 13.34 | 180 | 11.29 | 0.05 | 1.29 | 0.76 | 0.48 | 0.28 | 0.26 | 0.22 | 0.16 | 0.13 | 0.11 | 0.10 | 0.04 | 0.03 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 2 | 46 | 7.26 | 2.39 | 12.36 | 122 | 9.37 | 2.99 | 1.52 | 0.74 | 0.46 | 0.27 | 0.25 | 0.20 | 0.15 | 0.14 | 0.11 | 0.08 | 0.30 | 0.03 | 0.02 | 0.00 | 0.00 | 0.00 |
+| 3 | 51 | 3.85 | 2.30 | 12.99 | 141 | 9.54 | 0.01 | 0.59 | 1.27 | 0.46 | 0.28 | 0.26 | 0.23 | 0.17 | 0.19 | 0.14 | 0.15 | 0.04 | 0.02 | 0.02 | 0.00 | 0.00 | 0.00 |
+| 4 | 58 | 10.15 | 2.14 | 11.65 | 114 | 9.21 | 6.84 | 0.67 | 0.72 | 0.49 | 0.25 | 0.28 | 0.20 | 0.14 | 0.26 | 0.11 | 0.09 | 0.04 | 0.02 | 0.04 | 0.01 | 0.00 | 0.00 |
+| 5 | 46 | 4.39 | 2.38 | 12.93 | 149 | 9.89 | 0.41 | 1.61 | 0.56 | 0.47 | 0.27 | 0.25 | 0.21 | 0.16 | 0.12 | 0.09 | 0.08 | 0.04 | 0.02 | 0.08 | 0.00 | 0.00 | 0.00 |
+| 6 | 46 | 16.69 | 2.37 | 11.95 | 146 | 10.20 | 13.37 | 0.70 | 0.91 | 0.44 | 0.27 | 0.25 | 0.20 | 0.16 | 0.16 | 0.09 | 0.07 | 0.04 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 7 | 51 | 14.19 | 2.41 | 12.79 | 162 | 11.00 | 10.38 | 1.57 | 0.62 | 0.42 | 0.27 | 0.26 | 0.21 | 0.15 | 0.09 | 0.09 | 0.08 | 0.04 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 8 | 50 | 3.80 | 2.26 | 13.38 | 133 | 9.27 | 0.02 | 1.35 | 0.58 | 0.47 | 0.29 | 0.25 | 0.23 | 0.18 | 0.11 | 0.13 | 0.13 | 0.04 | 0.03 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 9 | 46 | 3.58 | 2.55 | 13.50 | 150 | 10.02 | 0.01 | 1.13 | 0.60 | 0.49 | 0.26 | 0.26 | 0.20 | 0.14 | 0.12 | 0.08 | 0.07 | 0.18 | 0.03 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+Two readings to hold loosely. The scene pass's 0.01 to 0.41 ms at viewpoints 1, 3, 5, 8 and 9
+can't be right for 9 to 11 million triangles at 1440p: its timestamps there are under-read, so the
+GPU total at those viewpoints is low, and the next bench's frame rate, once the CPU is out of the
+way, is the check. The shadows read 0 because the map isn't redrawn while the camera stands still.
