@@ -375,8 +375,8 @@ The RX 7600 isn't the limit: at 1440p and 100% the GPU's passes add up to 4 to 1
 handing the frame to it takes the CPU 12 to 13.5 ms at every viewpoint, and the update 2.3 ms more;
 the frame runs at 44 to 58 fps on the CPU's time. The likeliest cause is in `gfx/flora.ts` `update`:
 every frame it re-uploads every instance buffer whole, each sized for every prop of its kind in the
-world, though only the few in view are drawn. So the uploads half of A4 comes first, then A0 runs
-again; with the CPU's time down, 100% resolution is in reach and A1 follows. On the GPU side the
+world, though only the few in view are drawn. So the uploads half of A4 came first (done; what
+followed: *Frame budget*, *The second bench*). On the GPU side the
 scene pass leads where the woods are thick (10 to 13 ms at the mine's mouth and in Chernolesye),
 which A4's reach and A6 answer, and sun shafts (up to 1.6 ms) and occlusion (up to 1.3 ms) lead the
 lens, which A5 answers.
@@ -464,6 +464,53 @@ mesh or a group, not a scene; it costs nothing measurable.
 | 9 | 46 | 3.58 | 2.55 | 13.50 | 150 | 10.02 | 0.01 | 1.13 | 0.60 | 0.49 | 0.26 | 0.26 | 0.20 | 0.14 | 0.12 | 0.08 | 0.07 | 0.18 | 0.03 | 0.00 | 0.00 | 0.00 | 0.00 |
 
 Two readings to hold loosely. The scene pass's 0.01 to 0.41 ms at viewpoints 1, 3, 5, 8 and 9
-can't be right for 9 to 11 million triangles at 1440p: its timestamps there are under-read, so the
-GPU total at those viewpoints is low, and the next bench's frame rate, once the CPU is out of the
-way, is the check. The shadows read 0 because the map isn't redrawn while the camera stands still.
+can't be right for 9 to 11 million triangles at 1440p: its timestamps there are under-read (*The
+second bench* says why), so the GPU total at those viewpoints is low. The shadows read 0 because the
+map isn't redrawn while the camera stands still.
+
+### The second bench
+
+The same machine and settings, after `gfx/flora.ts` stopped re-uploading its instance buffers whole
+(it uploads only the instances in view). Each pass's cell is now its GPU / CPU milliseconds; the CPU
+column of a pass includes the passes drawn inside it, so RTT and Render Pipeline (the whole frame)
+hold the scene's CPU time and don't add to it.
+
+| view | fps | GPU ms | update ms | submit ms | draws | M tris | scene | Godrays | AO | TAAU | RTT | Bilateral Blur | Bloom | SSS | Gaussian Blur | Sharpen | Render Pipeline | overlay | ripples |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 50 | 3.68 | 1.91 | 8.14 | 180 | 11.29 | 0.05 / 5.80 | 1.18 / 0.07 | 0.70 / 0.08 | 0.47 / 0.11 | 0.27 / 7.97 | 0.24 / 0.26 | 0.21 / 0.79 | 0.12 / 0.06 | 0.15 / 0.13 | 0.10 / 0.05 | 0.11 / 8.14 | 0.04 / 0.37 | 0.02 / 0.08 |
+| 2 | 50 | 7.46 | 1.99 | 9.09 | 122 | 9.37 | 3.02 / 6.66 | 1.47 / 0.07 | 0.86 / 0.07 | 0.46 / 0.11 | 0.27 / 8.91 | 0.25 / 0.27 | 0.19 / 0.84 | 0.24 / 0.07 | 0.15 / 0.13 | 0.10 / 0.06 | 0.09 / 9.09 | 0.32 / 0.39 | 0.03 / 0.08 |
+| 3 | 61 | 3.83 | 1.85 | 8.72 | 141 | 9.54 | 0.01 / 6.21 | 0.58 / 0.08 | 1.26 / 0.08 | 0.46 / 0.10 | 0.29 / 8.54 | 0.26 / 0.30 | 0.22 / 0.86 | 0.19 / 0.07 | 0.17 / 0.15 | 0.15 / 0.06 | 0.17 / 8.71 | 0.04 / 0.40 | 0.02 / 0.07 |
+| 4 | 70 | 9.64 | 1.79 | 9.57 | 114 | 9.21 | 6.37 / 7.25 | 0.61 / 0.07 | 0.79 / 0.08 | 0.48 / 0.11 | 0.24 / 9.39 | 0.27 / 0.25 | 0.20 / 0.78 | 0.26 / 0.07 | 0.13 / 0.13 | 0.11 / 0.06 | 0.09 / 9.56 | 0.04 / 0.38 | 0.02 / 0.06 |
+| 5 | 52 | 4.23 | 2.07 | 9.54 | 149 | 9.88 | 0.36 / 6.78 | 1.56 / 0.08 | 0.57 / 0.08 | 0.46 / 0.12 | 0.27 / 9.35 | 0.25 / 0.36 | 0.21 / 0.92 | 0.11 / 0.07 | 0.16 / 0.13 | 0.08 / 0.07 | 0.07 / 9.54 | 0.04 / 0.44 | 0.02 / 0.08 |
+| 6 | 50 | 16.60 | 2.08 | 8.41 | 146 | 10.21 | 13.31 / 6.08 | 0.69 / 0.07 | 0.90 / 0.07 | 0.43 / 0.11 | 0.27 / 8.23 | 0.25 / 0.26 | 0.20 / 0.77 | 0.16 / 0.07 | 0.15 / 0.12 | 0.09 / 0.06 | 0.08 / 8.39 | 0.04 / 0.37 | 0.02 / 0.07 |
+| 7 | 58 | 13.97 | 2.02 | 8.44 | 162 | 11.00 | 10.19 / 5.88 | 1.53 / 0.08 | 0.62 / 0.08 | 0.42 / 0.12 | 0.27 / 8.27 | 0.25 / 0.27 | 0.23 / 0.89 | 0.10 / 0.07 | 0.15 / 0.13 | 0.09 / 0.07 | 0.08 / 8.45 | 0.04 / 0.44 | 0.02 / 0.06 |
+| 8 | 53 | 3.85 | 1.92 | 10.29 | 134 | 9.28 | 0.06 / 7.69 | 1.35 / 0.09 | 0.57 / 0.08 | 0.48 / 0.12 | 0.30 / 10.07 | 0.25 / 0.29 | 0.23 / 0.86 | 0.12 / 0.08 | 0.17 / 0.14 | 0.13 / 0.06 | 0.14 / 10.25 | 0.04 / 0.42 | 0.02 / 0.07 |
+| 9 | 53 | 3.52 | 2.20 | 8.50 | 151 | 10.04 | 0.06 / 6.02 | 1.09 / 0.07 | 0.59 / 0.08 | 0.49 / 0.11 | 0.26 / 8.30 | 0.25 / 0.27 | 0.21 / 0.84 | 0.12 / 0.08 | 0.14 / 0.12 | 0.08 / 0.07 | 0.07 / 8.48 | 0.15 / 0.39 | 0.03 / 0.07 |
+
+(The passes that cost nothing measurable, the unnamed one, snow cover, shadows and sky light, are
+left out.)
+
+What it says:
+
+- **The upload fix worked.** Handing the frame over fell from 11.7 to 13.5 ms to 8.1 to 10.3, the
+  update from 2.1 to 2.6 ms to 1.8 to 2.2, and every viewpoint gained 4 to 12 fps.
+- **The scene pass is most of what the CPU has left:** 5.8 to 7.7 ms of the submit, for 110 to 170
+  draws, about 40 microseconds a draw. Part of it was meshes with nothing to draw: every flora mesh
+  whose kind had no instance in view (graves and mushrooms far off, the far and impostor details up
+  close) was still prepared each frame, its uniforms and bindings updated, and dropped only at the
+  draw. They are hidden now when empty.
+- **Why the scene's GPU time reads near zero by the water.** The water reads the frame behind it
+  (`viewportSharedTexture` and `viewportDepthTexture` in `gfx/water.ts`), so three ends the scene's
+  render pass to copy the frame, then begins it again with the same timestamp slots: only the part
+  drawn after the copy is timed. Viewpoints 1, 3, 5, 8 and 9 see water. The copy itself is cheap;
+  the reading is what's wrong. From now on the bench adds a *done* column, the time from the
+  submit's start until the GPU finishes the frame, which no split can under-read.
+- **The GPU now holds the frame.** At 50 to 53 fps a frame is 19 to 20 ms, while the CPU's update and
+  submit come to about 10.5: the rest is the GPU, the scene pass first (13.3 ms at the mine's mouth,
+  10.2 in Chernolesye, and by the frame rate about as much at the water's viewpoints). The lens
+  comes to about 3.5 ms, inside its 3 ms budget but for the sun shafts (up to 1.6 ms) and occlusion
+  (up to 1.3).
+
+So the order: the third bench, with the empty meshes hidden and the *done* column, confirms where
+the GPU's time goes. Then A1 as planned, and on the GPU side the scene pass is the target: A4's
+reach (fewer far trees drawn in full) and A6's overdraw before anything in the lens.

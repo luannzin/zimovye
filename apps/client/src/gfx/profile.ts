@@ -31,8 +31,14 @@ export type Pass = { name: string; gpu: number; cpu: number };
 export type Costs = {
   /** frames a second, over the window */
   fps: number;
-  /** the GPU's milliseconds a frame, all passes; NaN where the browser gives no timestamps */
+  /** the GPU's milliseconds a frame, all passes; NaN where the browser gives no timestamps. Low
+   * wherever three splits a pass (a material reading the screen: the water) and restarts it with
+   * the same timestamp slots, so only the part after the split is timed */
   gpu: number;
+  /** milliseconds from the start of the submit until the GPU has finished the frame (WebGPU only,
+   * else NaN): near the frame's own time, the GPU is what holds the frame rate. Unlike `gpu` it
+   * can't be under-read by a split pass, but it carries a millisecond or so of the browser's delay */
+  done: number;
   /** each pass, the costliest on the GPU first */
   passes: Pass[];
   /** the CPU's milliseconds a frame: the game's update, and handing the frame to the GPU */
@@ -44,7 +50,10 @@ export type Costs = {
 
 export function makeProfile(renderer: THREE.WebGPURenderer) {
   const base = renderer.inspector;
-  const backend = renderer.backend as unknown as { trackTimestamp: boolean };
+  const backend = renderer.backend as unknown as {
+    trackTimestamp: boolean;
+    device?: { queue: { onSubmittedWorkDone(): Promise<void> } };
+  };
   // (WebGPU writes timestamps only where the adapter has the feature; else the GPU column is n/a)
   const timestamps = renderer.hasFeature("timestamp-query");
   // sums over the window since the last `take`
@@ -56,7 +65,9 @@ export function makeProfile(renderer: THREE.WebGPURenderer) {
     update = 0,
     submit = 0,
     draws = 0,
-    triangles = 0;
+    triangles = 0,
+    done = 0,
+    doneN = 0;
   const add = (c: Call) => {
     if (c.gpuNotAvailable) timed = false;
     const k = label(c);
@@ -102,6 +113,11 @@ export function makeProfile(renderer: THREE.WebGPURenderer) {
       submit += submitMs;
       draws += renderer.info.render.drawCalls;
       triangles += renderer.info.render.triangles;
+      const sent = performance.now() - submitMs;
+      backend.device?.queue.onSubmittedWorkDone().then(() => {
+        done += performance.now() - sent;
+        doneN++;
+      });
     },
     /** The averages since the last call, and a fresh window. */
     take(): Costs {
@@ -113,6 +129,7 @@ export function makeProfile(renderer: THREE.WebGPURenderer) {
       const out = {
         fps: wall > 0 ? frames / wall : 0,
         gpu: timed && resolved > 0 ? passes.reduce((s, p) => s + p.gpu, 0) : Number.NaN,
+        done: doneN > 0 ? done / doneN : Number.NaN,
         passes,
         update: update / f,
         submit: submit / f,
@@ -120,7 +137,7 @@ export function makeProfile(renderer: THREE.WebGPURenderer) {
         triangles: Math.round(triangles / f),
       };
       sums.clear();
-      resolved = frames = wall = update = submit = draws = triangles = 0;
+      resolved = frames = wall = update = submit = draws = triangles = done = doneN = 0;
       timed = true;
       return out;
     },
@@ -133,7 +150,8 @@ const ms = (v: number) => (Number.isNaN(v) ? "n/a" : v.toFixed(2));
 export function costLines(c: Costs) {
   const col = (v: number) => ms(v).padStart(7);
   const lines = [
-    `GPU ${col(c.gpu)} ms   CPU ${col(c.update)} +${col(c.submit)} ms`,
+    `GPU ${col(c.gpu)} ms   done ${col(c.done)} ms`,
+    `CPU ${col(c.update)} +${col(c.submit)} ms`,
     `${c.draws} draws   ${(c.triangles / 1e6).toFixed(2)} M tris`,
     `${"pass".padEnd(18)}${"GPU".padStart(7)}${"CPU".padStart(7)}`,
   ];
@@ -149,13 +167,14 @@ export function costTable(rows: Costs[]) {
   const total = new Map<string, number>();
   for (const r of rows) for (const p of r.passes) total.set(p.name, (total.get(p.name) ?? 0) + p.gpu);
   const names = [...total].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-  const head = ["view", "fps", "GPU ms", "update ms", "submit ms", "draws", "M tris", ...names];
+  const head = ["view", "fps", "GPU ms", "done ms", "update ms", "submit ms", "draws", "M tris", ...names];
   const body = rows.map((r, i) => {
     const pass = new Map(r.passes.map((p) => [p.name, p]));
     const cells = [
       String(i + 1),
       r.fps.toFixed(0),
       ms(r.gpu),
+      ms(r.done),
       ms(r.update),
       ms(r.submit),
       String(r.draws),
@@ -168,7 +187,7 @@ export function costTable(rows: Costs[]) {
     return `| ${cells.join(" | ")} |`;
   });
   return [
-    "Each pass: GPU / CPU ms.",
+    "Each pass: GPU / CPU ms. Done: from the submit's start until the GPU finishes the frame; near 1000 / fps, the GPU holds the frame rate.",
     "",
     `| ${head.join(" | ")} |`,
     `|${head.map(() => "---").join("|")}|`,

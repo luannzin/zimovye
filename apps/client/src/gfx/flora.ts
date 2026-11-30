@@ -71,11 +71,16 @@ function slot(n: number) {
 type Slot = ReturnType<typeof slot>;
 
 /**
- * Uploads only the instances in use: each slot is sized for every prop of its kind in the world, and
- * sending it whole every frame was most of the CPU's time handing the frame over (docs/PLAN.md,
- * *The first bench*).
+ * Draws a slot's meshes with the instances laid out this frame, and uploads only those: each slot is
+ * sized for every prop of its kind in the world, and sending it whole every frame cost the CPU
+ * about 4 ms handing the frame over (docs/PLAN.md, *The first bench*). A mesh with nothing to draw is
+ * hidden, or three would still prepare it every frame and only skip it at the draw.
  */
-function send(s: Slot) {
+function show(s: Slot, meshes: THREE.Mesh[]) {
+  for (const m of meshes) {
+    m.count = s.count;
+    m.visible = s.count > 0;
+  }
   if (!s.count) return;
   s.a.addUpdateRange(0, s.count * 4);
   s.b.addUpdateRange(0, s.count * 2);
@@ -663,7 +668,7 @@ export function makeFlora(
         flat,
         nearMeshes: mk(v.near, near, true),
         farMeshes: v.far && far ? mk(v.far, far, false) : [],
-        flatMesh,
+        flatMeshes: flatMesh ? [flatMesh] : [],
       };
     });
     return { spec, data, n, nv, lists };
@@ -721,16 +726,9 @@ export function makeFlora(
         put(near ? l.near : l.far!, data, o, near && rows ? rows[i] : -1);
       }
       for (const l of f.lists) {
-        for (const m of l.nearMeshes) m.count = l.near.count;
-        send(l.near);
-        if (l.far) {
-          for (const m of l.farMeshes) m.count = l.far.count;
-          send(l.far);
-        }
-        if (l.flat && l.flatMesh) {
-          l.flatMesh.count = l.flat.count;
-          send(l.flat);
-        }
+        show(l.near, l.nearMeshes);
+        if (l.far) show(l.far, l.farMeshes);
+        if (l.flat) show(l.flat, l.flatMeshes);
       }
     }
   }
