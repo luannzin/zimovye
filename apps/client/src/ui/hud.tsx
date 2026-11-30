@@ -210,12 +210,12 @@ function leader(l: SVGLineElement | null, x1: number, y1: number, x2: number, y2
 
 /**
  * The callout over a thing lying about, after a Soviet drawing's leader (ГОСТ 2.316): a rhombus on
- * the thing, a line up and out to a shelf, the thing's picture and name over the shelf and the
- * Russian under it (placed each frame from `live.tip`). It stands on the side away from the middle
- * of the screen (the other when there's no room); the rhombus is fixed to the thing and the rest
- * follows on a spring, so the line gives a little as the camera turns. Noticed from a few metres
- * it's quiet, fading in as you come; in reach its key slides in and the thing glows (gfx/loot.ts).
- * How it moves: style.css, *The callout*.
+ * the thing, a line up and out to a shelf; over the shelf the thing's picture, its name and the
+ * Russian under it; under the shelf what to press, `E` and Pegar, GTA VI's prompt (placed each frame
+ * from `live.tip`). It stands on the side away from the middle of the screen (the other when there's
+ * no room), always on the screen; the rhombus is fixed to the thing and the rest follows on a spring,
+ * so the line gives a little as the camera turns. Noticed from a few metres the key is dim; in reach
+ * it lights with a beat and the thing glows (gfx/loot.ts). How it moves: style.css, *The callout*.
  */
 export function Tip() {
   const [tip, out] = useLinger(useUI().tip);
@@ -225,7 +225,7 @@ export function Tip() {
     lead = useRef<SVGLineElement>(null),
     at = useRef<HTMLDivElement>(null),
     box = useRef<HTMLDivElement>(null),
-    ru = useRef<HTMLSpanElement>(null),
+    act = useRef<HTMLSpanElement>(null),
     pic = useRef<HTMLSpanElement>(null);
   /** the elbow (px) and which side the words stand (0 right, 1 left), as they glide; the last frame */
   const s = useRef({ x: 0, y: 0, f: 0, side: 1, i: -1, t: 0 });
@@ -244,7 +244,6 @@ export function Tip() {
       p.i = now.i;
       if (!t.on) return;
     }
-    r.style.opacity = now.reach ? "1" : (0.4 + 0.3 * t.near).toFixed(2);
     const w = b.offsetWidth,
       mid = innerWidth / 2;
     // away from the middle of the screen, with some give so it doesn't flicker there; the other side
@@ -252,8 +251,12 @@ export function Tip() {
     if (!p.t) p.side = t.x < mid ? -1 : 1;
     else if (p.side > 0 ? t.x < mid - 40 : t.x > mid + 40) p.side = -p.side;
     const side = p.side > 0 ? (t.x + OUT + w < innerWidth - 24 ? 1 : -1) : t.x - OUT - w > 24 ? -1 : 1;
-    const tx = t.x + side * OUT,
-      ty = Math.min(innerHeight - 40, Math.max(b.offsetHeight + 24, t.y - UP));
+    // (on the screen even when the thing itself is just off it, the line running out to it)
+    const tx = Math.min(
+        innerWidth - 24 - (side > 0 ? w : 0),
+        Math.max(24 + (side < 0 ? w : 0), t.x + side * OUT),
+      ),
+      ty = Math.min(innerHeight - 56, Math.max(b.offsetHeight + 24, t.y - UP));
     const ms = performance.now(),
       k = p.t ? 1 - Math.exp(-((ms - p.t) / 1000) * 14) : 1;
     p.t = ms;
@@ -265,7 +268,7 @@ export function Tip() {
     leader(lead.current, t.x, t.y, p.x, p.y);
     if (at.current) at.current.style.transform = `translate(${p.x}px, ${p.y}px)`;
     b.style.translate = `${-100 * p.f}% 0`;
-    if (ru.current) ru.current.style.translate = `${6 + p.f * (w - ru.current.offsetWidth - 12)}px 0`;
+    if (act.current) act.current.style.translate = `${6 + p.f * (w - act.current.offsetWidth - 12)}px 0`;
     r.dataset.side = side > 0 ? "right" : "left";
   };
   useFrame(place);
@@ -312,22 +315,23 @@ export function Tip() {
       <div ref={at} className="callout-at">
         <div ref={box} className={`callout-box ${shadow}`} aria-live="polite">
           <p className="callout-row">
-            <span className="callout-key">
-              <span>
-                <Plate k="E" />
-              </span>
+            <span ref={pic} className={`callout-pic ${lifted}`}>
+              <Pic kind={tip.kind} size={40} />
             </span>
-            <span ref={pic} className={`mr-2.5 ${lifted}`}>
-              <Pic kind={tip.kind} size={30} />
+            <span className="callout-names">
+              <span className="callout-name">{name}</span>
+              {russian && (
+                <span lang="ru" className="callout-ru">
+                  {russian}
+                </span>
+              )}
             </span>
-            {name}
           </p>
           <i className="callout-shelf" />
-          {russian && (
-            <span ref={ru} lang="ru" className="callout-ru">
-              {russian}
-            </span>
-          )}
+          <span ref={act} className="callout-act">
+            <Plate k="E" />
+            Pegar
+          </span>
         </div>
       </div>
     </div>

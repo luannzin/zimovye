@@ -227,9 +227,8 @@ export const ui = {
     home: { u: 0.5, v: 0.5 },
     /** your marker on the map (set there: `on`) */
     marker: { u: 0.5, v: 0.5, on: false },
-    /** the thing the callout points at, on the screen (px), whether it's in sight, and how near it
-     * is (0 just noticed, 1 in reach) */
-    tip: { x: 0, y: 0, on: false, near: 0 },
+    /** the thing the callout points at, on the screen (px), and whether it's in sight */
+    tip: { x: 0, y: 0, on: false },
     /** the one talked to, on the screen (px): beside their right shoulder, and beside their left
      * (`lx`, for when the right has no room) */
     talk: { x: 0, y: 0, lx: 0, on: false },

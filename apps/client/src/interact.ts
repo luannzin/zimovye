@@ -35,8 +35,8 @@ type Loot = Extract<Spot, { t: "loot" }>;
 
 /** How long a search takes, held, seconds. */
 const SEARCH = 1.4;
-/** How near a thing lying about is noticed (m): its callout shows, quiet, until it's in reach. */
-export const NOTICE = 5;
+/** How near a thing lying about is noticed (m): its callout shows, its prompt dim until it's in reach. */
+const NOTICE = 5;
 
 // who stands round the fire, where (the angle round it) and in what (gear.ts `encode`)
 const STANDING: { who: Who | "ilya"; a: number; gear: string }[] = [

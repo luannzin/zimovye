@@ -71,7 +71,7 @@ import { type Doing, makeWanderers } from "./gfx/wanderers";
 import { makeWater } from "./gfx/water";
 import { makeWind } from "./gfx/wind";
 import { makeIce } from "./ice";
-import { makeInteract, NOTICE } from "./interact";
+import { makeInteract } from "./interact";
 import { drawMap, toMap } from "./map";
 import { type Lobby, newSecret, openLobby, poseAt, type Remote, secretFromHash } from "./net";
 import { makePlayer } from "./player";
@@ -1304,15 +1304,14 @@ async function boot() {
       handLit = lanternOn;
       ui.set({ hand: h?.kind ?? null, lit: lanternOn });
     }
-    // the callout: on the thing as it's drawn, quieter the further off it lies; the one in reach glows
+    // the callout: on the thing as it's drawn (shown while it's on the screen or just off its edge,
+    // so one at your feet still has its prompt); the one in reach glows
     const t = interact.tip,
       tip = ui.live.tip;
     loot.aim(t?.reach ? t.spot.i : -1);
     if (t) {
-      const d = Math.hypot(t.spot.x - player.pos.x, t.spot.z - player.pos.z);
-      tip.near = Math.min(1, Math.max(0, (NOTICE - d) / (NOTICE - t.spot.r)));
       loot.at(t.spot.i, tipAt).project(camera);
-      tip.on = tipAt.z < 1 && Math.abs(tipAt.x) < 1.05 && Math.abs(tipAt.y) < 1.05;
+      tip.on = tipAt.z < 1 && Math.abs(tipAt.x) < 1.15 && Math.abs(tipAt.y) < 1.5;
       tip.x = (tipAt.x * 0.5 + 0.5) * innerWidth;
       tip.y = (0.5 - tipAt.y * 0.5) * innerHeight;
     } else tip.on = false;
