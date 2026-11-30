@@ -241,13 +241,17 @@ journal: `M`. `Tab` closes whichever of them is open. Menu: `Esc`. Viewpoints (d
 ## Kit
 
 The inventory (`Tab` or `I`) is the world too, laid out like Resident Evil 4's case: the camera comes
-round in front of you and holds you in the right third, the lens softening what's behind; your kit
+round in front of you and holds you large in the right third (RE4's Leon in his corner), lit by a
+soft warm key from the front whatever the hour, the world round you falling into the dark and the
+lens softening it; your kit
 is on the left over a soot veil, under the same tabs as the map screen (Kit, Map, Journal), in the
 HUD's type, after Misery's (refs: its paper doll and segmented meters). What's worn is a body: head,
 face and eyes at the top, the pack and what's slung either side of the coat, the lantern's hook
 (the belt's) and the left hand either side of the gloves, a pocket at each hip, trousers and boots
-below. A pocket's thing in the right hand stays in its pocket here. Each slot is a cell of the
-belt's dark glass, a 2 px corner and no border, a frost line inside it under the pointer. An empty
+below. A pocket's thing in the right hand stays in its pocket here. The doll lies in a case, RE4's
+attaché case: black inside a worn metal rim, the cells sunk and dark with a seam between them, each
+thing's picture filling its cell, how many of it you carry in the corner; the cell under the
+pointer is lit grey from within, one that takes what's in the hand gets a frost line. An empty
 slot shows the outline of what goes there; a worn piece shows five ticks of how warm it keeps you. Beside the doll the pack's grid,
 and the grid is the pack: its own cloth (a sack pale canvas, the rucksack khaki, the frame pack dark
 olive), a weave over it, the cells sewn in, the bag's shadow deep at the top, a leather rim round it

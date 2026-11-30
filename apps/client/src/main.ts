@@ -555,9 +555,9 @@ async function boot() {
   const look = { on: false, ang: 0, dist: 2.5, h: 1.4, at: 1.1 };
   const chest = new THREE.Vector3();
   // the inventory's camera: it comes round in front of you (eased in over half a second) and holds
-  // you in the right third of the frame, the kit on the left; it moves to what a slot dresses as
-  // the pointer finds it, and turns round you as you drag
-  const inv = { k: 0, ang: -0.35, zoom: 1, at: 1.0, dist: 3.1, h: 1.25, turn: 0 };
+  // you large in the right third of the frame, the kit on the left (RE4's Leon in his corner); it
+  // moves to what a slot dresses as the pointer finds it, and turns round you as you drag
+  const inv = { k: 0, ang: -0.35, zoom: 1, at: 1.1, dist: 2.2, h: 1.32, turn: 0 };
   // (each glides there on a critically damped spring, Unity's SmoothDamp: it eases out of where it
   // was and into where it goes, never overshooting, and a change of mind midway stays smooth)
   const invV = { at: 0, dist: 0, h: 0, turn: 0 };
@@ -572,7 +572,7 @@ async function boot() {
   }
   const FRAMES: Partial<Record<Slot | "all", [number, number, number, number]>> = {
     // at (height looked at), distance, camera height, angle round from the front
-    all: [1.0, 3.1, 1.25, 0],
+    all: [1.1, 2.2, 1.32, 0],
     head: [1.62, 1.35, 1.68, 0],
     face: [1.6, 1.2, 1.64, 0],
     eyes: [1.68, 1.2, 1.74, 0],
@@ -586,6 +586,11 @@ async function boot() {
     slung: [1.3, 2.2, 1.5, Math.PI - 0.4],
   };
   let invFocus: Slot | "all" = "all";
+  // and its studio light: a soft warm key from in front of you and to your right, so you stand out
+  // of the snow and the dark whatever the hour. (Always in the scene, dark while the kit is shut: a
+  // light coming and going would rebuild every lit material.)
+  const keyLight = new THREE.SpotLight(0xffeedd, 0, 8, 0.6, 0.7, 1.2);
+  scene.add(keyLight, keyLight.target);
   const invEye = new THREE.Vector3(),
     invBody = new THREE.Vector3(),
     invAt = new THREE.Vector3(),
@@ -625,6 +630,10 @@ async function boot() {
       const s = inv.k * inv.k * (3 - 2 * inv.k);
       camera.position.lerp(invEye, s);
       camera.quaternion.slerp(invQ, s);
+      // (the light stands with the camera as it goes round you)
+      keyLight.position.set(p.x - Math.sin(a - 0.7) * 2.4, y + 2.2, p.z - Math.cos(a - 0.7) * 2.4);
+      keyLight.target.position.set(p.x, y + 1.1, p.z);
+      keyLight.intensity = 14 * s;
       // nothing of the world may stand between the camera and you here (a wall, a fence, a spruce,
       // a rise of the ground, the falling snow): all that's nearer than you is cut away by the lens
       const near = Math.max(0.1, camera.position.distanceTo(invBody.set(p.x, y + 1, p.z)) - 0.9);
@@ -632,9 +641,12 @@ async function boot() {
         camera.near = near;
         camera.updateProjectionMatrix();
       }
-    } else if (camera.near !== 0.1) {
-      camera.near = 0.1;
-      camera.updateProjectionMatrix();
+    } else {
+      keyLight.intensity = 0;
+      if (camera.near !== 0.1) {
+        camera.near = 0.1;
+        camera.updateProjectionMatrix();
+      }
     }
     mood.update(camera.position, dt);
     wind.update(dt, mood.u.snowfall.value);

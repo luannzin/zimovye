@@ -23,6 +23,7 @@ import {
 } from "react";
 import {
   capacity,
+  carried,
   fits,
   gridOf,
   type Item,
@@ -498,6 +499,9 @@ export function Inventory() {
   const pack = kit.worn.back && kindOf(kit.worn.back);
   const kg = load(kit, held?.item),
     max = capacity(kit);
+  // how many of each kind you carry, for the count in a cell's corner (RE4's)
+  const counts = new Map<string, number>();
+  for (const it of carried(kit)) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
   const cellAt = (x: number, y: number): [number, number] => {
     const r = grid.current!.getBoundingClientRect();
     return [Math.floor((x - r.left) / CELL), Math.floor((y - r.top) / CELL)];
@@ -552,11 +556,13 @@ export function Inventory() {
       >
         {held && heldSlot && (
           <p className="inv-hint absolute top-1/2 left-1/2 m-0 -translate-x-1/2 font-display text-frost text-sm uppercase tracking-[0.2em] [text-shadow:0_1px_10px_rgb(0_0_0/0.9)]">
-            Drop to wear
+            Solte para vestir
           </p>
         )}
       </div>
 
+      {/* round you the world falls into the dark, you lit in it (RE4's Leon in his corner) */}
+      <div className="inv-stage pointer-events-none absolute inset-0" />
       <div className="inv-veil pointer-events-none absolute inset-y-0 left-0 w-[72%] bg-[linear-gradient(270deg,transparent,rgb(11_13_16/0.74)_22%,rgb(11_13_16/0.92))]" />
       <Lead slot={leading} />
       <Tabs at={0} />
@@ -578,7 +584,7 @@ export function Inventory() {
           <section aria-label="No corpo" className="flex flex-col gap-2.5">
             <Title en="No corpo" ru="На себе" />
             <div
-              className="inv-doll grid gap-2"
+              className="inv-doll kit-case grid gap-[3px]"
               style={{
                 gridTemplateColumns: "74px 112px 74px",
                 gridTemplateRows: "64px 64px 64px 64px 60px 60px",
@@ -596,6 +602,7 @@ export function Inventory() {
                     area={area}
                     tall={tall}
                     item={it}
+                    count={it ? counts.get(it.kind) : 0}
                     pictures={s.pictures}
                     hot={!!held && !refuse(kit, held.item, slot)}
                     dim={!!held && !!refuse(kit, held.item, slot)}
@@ -634,22 +641,22 @@ export function Inventory() {
                     style={{ gridArea: `pk${i}` }}
                     data-hot={(held && small(kindOf(held.item))) || undefined}
                     data-dim={(held && !small(kindOf(held.item))) || undefined}
-                    className="inv-tile inv-slot kit-cell relative grid cursor-pointer place-items-center self-center justify-self-center outline-none"
+                    className="inv-tile inv-slot kit-cell relative grid cursor-pointer place-items-center outline-none"
                   >
-                    <span className="size-[50px]" />
                     {it ? (
                       <Picture
                         src={pic(s.pictures, it)}
                         k={kindOf(it)}
-                        box={[50, 50]}
+                        box={[66, 54]}
                         settle={settled?.uid === it.uid ? settled.n : 0}
                       />
                     ) : (
                       <Glyph slot="pocket" />
                     )}
-                    <span className="pointer-events-none absolute -bottom-0.5 left-1 font-display text-[8px] text-frost-muted/70 uppercase tracking-[0.14em]">
-                      Bolso
-                    </span>
+                    <span className="kit-label">Bolso</span>
+                    {it && (counts.get(it.kind) ?? 0) > 1 && (
+                      <span className="kit-count">{counts.get(it.kind)}</span>
+                    )}
                   </button>
                 );
               })}
@@ -1277,6 +1284,8 @@ function SlotTile(p: {
   area: string;
   tall?: boolean;
   item?: Item;
+  /** how many of its kind you carry */
+  count?: number;
   pictures: Record<string, string>;
   hot: boolean;
   dim: boolean;
@@ -1303,9 +1312,7 @@ function SlotTile(p: {
       data-dim={p.dim || undefined}
       className="inv-tile inv-slot kit-cell group relative cursor-pointer overflow-hidden outline-none"
     >
-      <span className="pointer-events-none absolute top-1 left-1.5 z-[1] font-display text-[8px] text-frost-muted/80 uppercase tracking-[0.16em] transition-colors group-hover:text-frost-soft">
-        {slotName(p.slot)}
-      </span>
+      <span className="kit-label">{slotName(p.slot)}</span>
       {p.item && k ? (
         <Picture
           src={pic(p.pictures, p.item)}
@@ -1316,7 +1323,8 @@ function SlotTile(p: {
       ) : (
         <Glyph slot={p.slot} />
       )}
-      {k?.warmth ? <Ticks value={k.warmth} className="absolute bottom-1 left-1/2 -translate-x-1/2" /> : null}
+      {k?.warmth ? <Ticks value={k.warmth} className="absolute bottom-1.5 left-1.5" /> : null}
+      {(p.count ?? 0) > 1 && <span className="kit-count">{p.count}</span>}
       {p.flash > 0 && (
         <i
           key={p.flash}

@@ -1114,6 +1114,79 @@ body.playing #veil {
 .kit-cell[data-dim] {
   opacity: 0.35;
 }
+/* What's worn and the pockets lie in a case (RE4's attaché case, refs/re4): black inside a worn
+   metal rim, its cells sunk and dark with a seam between them, each thing's picture filling its
+   cell, how many you carry in the corner. The cell under the pointer is lit grey from within, as
+   RE4 lights the one chosen; one that takes what's in the hand gets a frost line. */
+.kit-case {
+  width: fit-content;
+  padding: 7px;
+  border-radius: 5px;
+  background: radial-gradient(120% 80% at 50% 0%, #1b1e21, #0b0c0e 72%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 0 0 3px #2a2d31,
+    inset 0 0 0 4px rgb(0 0 0 / 0.7),
+    0 18px 40px rgb(0 0 0 / 0.55);
+}
+.kit-case .kit-cell {
+  isolation: isolate;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #191b1e, #111214);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.05),
+    inset 0 8px 14px rgb(0 0 0 / 0.45);
+  transition:
+    background-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    opacity 150ms var(--ease-out);
+}
+.kit-case .kit-cell::before {
+  /* the light from within, faded in under the pointer, under the picture */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 85% 75% at 45% 35%, #8e9399, #50555a 60%, #2b2e32);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--ease-out);
+}
+.kit-case .kit-cell:is(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+.kit-case .kit-cell[data-hot] {
+  box-shadow:
+    inset 0 0 0 1px rgb(233 238 242 / 0.6),
+    0 0 14px rgb(233 238 242 / 0.1);
+}
+.kit-label {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  z-index: 1;
+  pointer-events: none;
+  font: 400 8px / 1 var(--font-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(233 238 242 / 0.35);
+}
+.kit-count {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  z-index: 1;
+  pointer-events: none;
+  font: 600 14px / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+}
+/* round you the world falls into the dark, you lit in it (the camera holds you there: main.ts) */
+.inv-stage {
+  background: radial-gradient(ellipse 24% 50% at 75% 52%, transparent 45%, rgb(11 13 16 / 0.6));
+  animation: fade 260ms ease-out both;
+}
 /* The pack's grid is the pack itself (RE4's attaché case, in cloth): its own canvas, a weave across
    it, the cells sewn in as seams, the bag's shadow deep at the top; round it a leather rim with a
    running stitch. A sack is pale canvas, the rucksack khaki, the frame pack dark olive and brown. */
