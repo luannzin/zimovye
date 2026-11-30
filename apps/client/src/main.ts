@@ -56,6 +56,7 @@ import { makeMood } from "./gfx/mood";
 import { overlay } from "./gfx/overlay";
 import { makeParticles } from "./gfx/particles";
 import { makePost } from "./gfx/post";
+import { type Costs, costLines, costTable, makeProfile } from "./gfx/profile";
 import { makePuffs } from "./gfx/puffs";
 import { makeRelief } from "./gfx/relief";
 import { makeRipples } from "./gfx/ripples";
@@ -90,6 +91,7 @@ import {
   LENS,
   loadVideo,
   PRESET_NAMES,
+  presetOf,
   SCALE_MAX,
   SCALE_MIN,
   saveVideo,
@@ -183,6 +185,8 @@ async function boot() {
   // cleared to nothing: the overlay's pass (gfx/overlay.ts) is composited by how much it covers
   renderer.setClearColor(0x000000, 0);
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2";
+  // what each frame costs, measured while H shows it or the bench runs (gfx/profile.ts)
+  const profile = makeProfile(renderer);
 
   // the loading screen: the district raised from the fire to the horizon while it's built
   // (gfx/survey.ts), drawn until the title's black covers the cut to the world (ui/intro.tsx)
@@ -1169,7 +1173,10 @@ async function boot() {
       const hw = P[o + 3] + 1.5;
       player.teleport(P[o] + tz * hw, P[o + 1] - tx * hw, P[up], P[o + 2], P[up + 1]);
     }
-    if (e.code === "KeyH") showStats = !showStats;
+    if (e.code === "KeyH" && !benchRun) {
+      showStats = !showStats;
+      profile.measure(showStats);
+    }
     if (e.code === "KeyF" && playing) {
       if (!carrying()) ui.note("Sem lampião no cinto nem na mão");
       else if (wick > 0 && !lanternOn) ui.note("O pavio está molhado: ainda não pega");
@@ -1609,7 +1616,9 @@ async function boot() {
     frames = 0,
     sendT = 0,
     marksT = 0,
-    showStats = false;
+    showStats = false,
+    // the bench owns the profile's window while it runs (__game.bench)
+    benchRun = false;
   /** the world's frames drawn so far behind the loading screen */
   let warm = 0;
   renderer.setAnimationLoop(() => {
@@ -1777,16 +1786,19 @@ async function boot() {
     } else {
       // (the warm-up's stalls say nothing about the frame rate: the scale holds until it's done)
       if (warm >= WARM) post.adapt(dt);
+      const sent = performance.now();
       post.pipe.render();
+      profile.frame(dt, sent - now, performance.now() - sent);
     }
     frames++;
     statT += dt;
     if (statT > 0.5) {
       const p = camera.position;
       ui.set({
-        stats: showStats
-          ? `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}`
-          : null,
+        stats:
+          showStats && !benchRun
+            ? `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}`
+            : null,
       });
       statT = frames = 0;
     }
@@ -1834,6 +1846,37 @@ async function boot() {
           const png = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
           if (png) await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: "POST", body: png });
           return png?.size ?? 0;
+        },
+        /**
+         * Visits the nine viewpoints with the render scale held at `scale`, lets each settle 3 s and
+         * measures 3 s, then logs (and returns) a Markdown table of what a frame costs at each
+         * (docs/PLAN.md, *The performance and fidelity pass*, A0). Keep the tab in front meanwhile.
+         */
+        async bench(scale = 1) {
+          if (phase() !== "playing" || benchRun) return "Enter the world first, and run one bench at a time.";
+          const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+          const rows: Costs[] = [];
+          benchRun = true;
+          profile.measure(true);
+          post.pin(scale);
+          try {
+            for (const p of VIEWS) {
+              player.teleport(p[0], p[1], p[2], p[3], p[4], p[5]);
+              await wait(3000);
+              profile.take();
+              await wait(3000);
+              rows.push(profile.take());
+            }
+          } finally {
+            post.pin(null);
+            post.setScale(want.scale, want.dynamic);
+            benchRun = false;
+            profile.measure(showStats);
+          }
+          const preset = PRESET_NAMES[presetOf(want)] ?? "custom";
+          const md = `${backend}, ${preset}, ${canvas.width}x${canvas.height} at ${Math.round(scale * 100)}%\n\n${costTable(rows)}`;
+          console.log(md);
+          return md;
         },
       },
     });

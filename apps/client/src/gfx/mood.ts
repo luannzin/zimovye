@@ -516,6 +516,7 @@ export function makeMood(
   dome.renderOrder = 10;
   // the same sky in a scene of its own, for the image-based light (see main.ts)
   const skyScene = new THREE.Scene();
+  skyScene.name = "sky light";
   skyScene.add(new THREE.Mesh(domeGeo, skyMat));
 
   // height fog in two layers (Quilez's analytic integral of exp(-b y)): the region's air, and a

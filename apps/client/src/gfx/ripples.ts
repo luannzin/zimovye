@@ -189,6 +189,8 @@ export function makeRipples(
     })().compute(RN * RN);
   const AtoB = step(sA, sB),
     BtoA = step(sB, sA);
+  // (the dispatch's name in the H overlay: gfx/profile.ts)
+  AtoB.name = BtoA.name = "ripples";
 
   /**
    * The waves at world `xz` for the surface: slope (x, z), foam, and how much of the simulation

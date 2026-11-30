@@ -46,9 +46,12 @@ Dev tools, for the user's manual tests (in the browser console while `bun run de
 - `__game.skip(s)` moves the clock on `s` seconds (when hosting; a day is 2880).
 - A second tab opened as `http://localhost:5190/?as=<12 letters>#<link>` plays as another player.
 - `Alt` and `1` to `9`: fixed viewpoints, `Alt` and `0` the ford (the bare digits are the belt's);
-  `H`: frame rate and render scale.
+  `H`: frame rate, render scale and what a frame costs (GPU ms per pass, CPU ms, draws, triangles:
+  `gfx/profile.ts`).
 - `__game.post.pin(r)` holds the render scale, `__game.shot(name)` saves a full-size frame to
   `shots/`, `__game.look = { on, ang, dist, h, at }` holds the camera on the body.
+- `__game.bench(scale = 1)` visits the nine viewpoints at that render scale (about a minute, the tab
+  kept in front) and logs a Markdown table of each one's costs, for docs/PLAN.md's *Frame budget*.
 
 ## Verification
 

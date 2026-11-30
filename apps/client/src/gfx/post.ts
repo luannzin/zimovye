@@ -68,6 +68,8 @@ export function makePost(
   const pipe = new THREE.RenderPipeline(renderer);
   pipe.outputColorTransform = false;
   const scenePass = pass(scene, camera);
+  // (the passes' names in the H overlay: gfx/profile.ts)
+  scenePass.name = "scene";
   // every stage that holds render targets, freed together when the settings change (main.ts)
   const owned: { dispose(): void }[] = [scenePass];
   const temporal = v.aa > 0;
@@ -88,6 +90,7 @@ export function makePost(
   // premultiplied colour, and how much they cover
   sceneDepth.value = scenePass.getTexture("depth");
   const fxPass = pass(overlay, camera);
+  fxPass.name = "overlay";
   owned.push(fxPass);
   const fx = fxPass.getTextureNode("output");
   // the image every later stage reads: upscaled and settled over frames, or the raw pass on Low

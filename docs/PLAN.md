@@ -332,11 +332,12 @@ frames at the nine viewpoints with the references.
 **A. Foundations.** They make the frame fast and sharp, and change nothing on purpose in how the world
 looks.
 
-- **A0. Measure.** The `H` overlay shows the GPU time of each pass (three's timestamp queries, read
-  through its `RendererInspector`), the CPU time of the update and of submitting the frame, the draw
-  calls and the triangles. `__game.bench()` visits the nine viewpoints at a pinned render scale,
-  waits for each to settle, and prints one table: frame rate and milliseconds per pass at each.
-  The user runs it on both machines; the steps below are re-ranked by what it finds.
+- **A0. Measure.** Done (checkpoint on main; `gfx/profile.ts`, `main.ts`): the `H` overlay shows the
+  GPU time of each pass (three's timestamp queries, read through its `RendererInspector`, attached
+  only while measuring), the CPU time of the update and of submitting the frame, the draw calls and
+  the triangles. `__game.bench(scale)` visits the nine viewpoints at a pinned render scale, lets
+  each settle 3 s, measures 3 s, and logs one Markdown table: frame rate and milliseconds per pass
+  at each. The user runs it on both machines; the steps below are re-ranked by what it finds.
 - **A1. A sharp image.**
   - Dynamic resolution off by default (a play-test preference); saves from before take the new
     default once. When on, it aims for 60 fps or the cap, never the display's own rate.

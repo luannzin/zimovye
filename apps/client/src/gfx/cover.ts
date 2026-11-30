@@ -27,6 +27,8 @@ type V3 = THREE.Node<"vec3">;
 export function makeCover(renderer: THREE.WebGPURenderer, scene: THREE.Scene, wind: Wind) {
   const depthTexture = new THREE.DepthTexture(N, N);
   depthTexture.type = THREE.FloatType;
+  // (the pass's name in the H overlay: gfx/profile.ts)
+  depthTexture.name = "snow cover";
   const target = new THREE.RenderTarget(N, N, { depthBuffer: true, depthTexture });
   const cam = new THREE.OrthographicCamera(-SPAN / 2, SPAN / 2, SPAN / 2, -SPAN / 2, 0, BACK * 2);
   cam.layers.set(COVER);
