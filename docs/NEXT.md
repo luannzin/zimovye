@@ -243,12 +243,12 @@ cm) is displaced by it, and its slope is read in the fragment shader.
 
 ### S3. The snow's light
 
-- **Wrapped diffuse and subsurface:** light wraps past the terminator, and thin edges (drift lips,
-  cornices, a bough's load) glow when lit from behind.
-  - Through a lighting model of your own, or with `MeshSSSNodeMaterial` as a reference.
-- **Blue in the shade:** sky light only, deep hollows bluer.
+Built in part (PLAN, *The AAA plan*, S3: the snow's lighting model, `gfx/snowlight.ts`). Left:
+
 - **Glints** on the trees' and roofs' snow. Factor the terrain's glint code (Wang and Bowles) into a
-  shared function.
+  shared function; mind that the terrain's normal is in world space and the flora's in view space.
+- The figures' snow (`wanderers.ts` is a `MeshPhysicalNodeMaterial`: a lighting model of its own
+  must keep the physical model's flags, sheen and clearcoat, when it replaces it).
 
 ## Phase 3: the people, rebuilt
 

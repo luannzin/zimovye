@@ -49,6 +49,7 @@ import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
 import * as S from "./shapes";
+import { snowLit } from "./snowlight";
 import type { Surfaces } from "./surfaces";
 
 type Node1 = THREE.Node<"float">;
@@ -505,14 +506,14 @@ export function makeFlora(
   const group = new THREE.Group();
   const q = distance;
   /**
-   * A part's material on an instance, or as it stands for the bake; down in a hollow it takes as
-   * little of the sky as the ground round it.
+   * A part's material on an instance, or as it stands for the bake; its snow lit as snow
+   * (snowlight.ts), and down in a hollow it takes as little of the sky as the ground round it.
    */
   const at =
     (wind: number, flutter: number, mat: (P: Place) => THREE.MeshStandardNodeMaterial, b?: Boughs): Part =>
     (s) => {
       const P = s ? placed(s, wind, flutter, t.canopy, b) : still();
-      const m = mat(P);
+      const m = snowLit(mat(P));
       m.aoNode = m.aoNode ? mul(m.aoNode as Node1, P.sky) : P.sky;
       return m;
     };

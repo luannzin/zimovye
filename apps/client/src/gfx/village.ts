@@ -30,6 +30,7 @@ import * as THREE from "three/webgpu";
 import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
+import { snowLit } from "./snowlight";
 import type { Surfaces } from "./surfaces";
 import { placedMesh, turn } from "./towers";
 
@@ -47,7 +48,7 @@ export function makeVillage(
 
   type V4 = Parameters<Parameters<typeof placedMesh>[2]>[0];
   const material = (A: V4, S: V4) => {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const m = snowLit(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
     m.positionNode = turn(positionLocal as never, A.w).add(A.xyz);
     const id = attribute("sway", "float"),
       ao = attribute("ao", "float"),

@@ -29,6 +29,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { type Models, model } from "./models";
+import { snowLit } from "./snowlight";
 
 type V4 = ReturnType<typeof vec3> & { w: ReturnType<typeof float> };
 
@@ -90,7 +91,7 @@ export function makeTowers(world: World, models: Models, detail: THREE.Texture) 
   }
   if (roofs.length) {
     const near = placedMesh(model(models, "roof_lod0"), roofs, (A, S) => {
-      const m = new THREE.MeshStandardNodeMaterial();
+      const m = snowLit(new THREE.MeshStandardNodeMaterial());
       m.positionNode = turn(positionLocal.mul(S.xyz) as never, A.w).add(A.xyz);
       m.normalNode = transformNormalToView(turn(normalLocal as never, A.w));
       const iron = attribute("ao", "float");

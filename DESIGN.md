@@ -99,6 +99,9 @@ What Elden Ring does, at a browser's budget:
   fort. Saturation is low everywhere and spent on those.
 - **Silhouette first.** Pines, poles and roofs read as dark shapes against bright fog before any
   detail; detail is spent where the eye lands.
+- **Snow's shade is blue.** Out of the sun snow is lit by the sky alone, through itself: wherever
+  snow lies, on the ground, a bough, a roof, its shade leans blue, and toward a low sun its surface
+  lifts with the light its grains send on.
 - **Hollows hold the dark.** The overcast lights the land from the whole sky, so what the land hides
   of it reads: valley floors and gullies a shade darker than the open snow, the joints of a rock and
   its foot in the ground darker still.

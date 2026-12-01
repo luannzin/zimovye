@@ -34,6 +34,7 @@ import {
 import * as THREE from "three/webgpu";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
+import { snowLit } from "./snowlight";
 import type { Grad, Surfaces } from "./surfaces";
 import { type GroundTex, WELL_ROW } from "./textures";
 import type { Trails } from "./trails";
@@ -266,7 +267,7 @@ export function makeTerrain(
   group.add(layer);
 
   function material(position: THREE.Node<"vec3">, pressed: boolean) {
-    const m = new THREE.MeshStandardNodeMaterial();
+    const m = snowLit(new THREE.MeshStandardNodeMaterial());
     m.positionNode = position;
     const shade = groundShade(tex, detail, mood, surfaces, pressed ? trails : undefined);
     m.colorNode = shade.color;

@@ -723,7 +723,15 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   snow darker (Batman: Arkham Origins, God of War Ragnarök).
 - **S2. Snow on everything.** Accumulation on every asset's upper faces, the figures included; wet
   and melting by the fire.
-- **S3. Snow's light.** Light scattered through it, blue in its shade; glints on all of it.
+- **S3. Snow's light.** Built in part: a lighting model (`gfx/snowlight.ts` `snowLit`) on the ground,
+  every flora kind, the village, the ostrog's roofs and the banks' snow, which knows snow by its
+  colour (bright and grey) and lights it as snow wherever it lies: the sky's light on it leans blue
+  (kept 0.84, 0.95, 1.1 of red, green, blue, as light that wandered through snow; RDR2's shaded snow),
+  and looking toward the sun the light its grains send forward lifts it (Barré-Brisebois's
+  translucency on the sun's shadowed light, so only what the sun reaches glows). Light wrapped past
+  the terminator was tried and left out: a shadow map darkens a form's far side by itself, so the
+  wrap's light either dies in that shadow or, unshadowed, leaks into every cast shadow on ground the
+  low sun grazes. Still to come: glints on the trees' and roofs' snow, the figures' snow.
 
 *C. People.*
 

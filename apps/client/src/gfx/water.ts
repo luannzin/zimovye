@@ -65,6 +65,7 @@ import * as THREE from "three/webgpu";
 import { bump } from "./bump";
 import type { MoodState } from "./mood";
 import type { Ripples } from "./ripples";
+import { snowLit } from "./snowlight";
 import type { Surfaces } from "./surfaces";
 import { gridHeight } from "./terrain";
 import type { GroundTex } from "./textures";
@@ -869,7 +870,7 @@ export function makeWater(
 
   // the banks' snow pillows: packed, bright on top, blue in the shade under the overhang
   const { g: bankGeo, icicles } = bankGeometry(world, noise);
-  const snowMat = new THREE.MeshStandardNodeMaterial();
+  const snowMat = snowLit(new THREE.MeshStandardNodeMaterial());
   const n1 = texture(detail, positionWorld.xz.mul(0.7).add(positionWorld.y.mul(0.4))),
     n2 = texture(detail, positionWorld.xz.mul(2.9).add(positionWorld.y));
   snowMat.colorNode = mood.SNOW.mul(n2.x.mul(0.08).add(0.92));
