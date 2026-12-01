@@ -92,8 +92,9 @@ What Elden Ring does, at a browser's budget:
   blast that never settled, stands into the overcast, lit orange from the fires under it. It is
   the warmest, brightest thing in most frames and the way home.
 - **Air in layers.** Valleys fill with fog; each ridge further off is paler and bluer, so depth reads
-  in three or four flat planes. Height fog with the sun scattered into it, a mist that pools, and
-  aerial perspective into exactly the sky behind.
+  in three or four flat planes. Height fog with the sun scattered into it, a mist that pools in the
+  valleys and gullies, banks of it carried on the wind, and aerial perspective into exactly the sky
+  behind. A lantern or the fire hangs in a halo of its own light in the falling snow.
 - **Cold ambient, warm practicals.** The sky is grey-blue and the snow takes it. The only warm light
   is made by people and fire: lanterns, lit windows, braziers, the Column's glow, embers off the
   fort. Saturation is low everywhere and spent on those.

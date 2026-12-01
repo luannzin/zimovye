@@ -271,7 +271,7 @@ async function boot() {
   const tex = groundTextures(world);
   const detail = detailTexture();
   const wind = makeWind(world.seed);
-  const mood = makeMood(land, world, detail, want.shadows, want.sky > 0, wind, tex.rime);
+  const mood = makeMood(land, world, detail, want.shadows, want.sky > 0, wind, tex.rime, tex.canopy);
   scene.add(mood.sun, mood.sun.target, mood.hemi, mood.dome);
   scene.fogNode = mood.fogNode;
   say("Acordando Zarechye…", 0.88);
@@ -553,11 +553,17 @@ async function boot() {
     at = new THREE.Vector3();
   let dark = 1;
   const pushBody = (x: number, y: number, z: number) => d.particles.body(x, y, z, 1.8, 0.32);
-  const pushLamp = (p: THREE.Vector3, k: number) => d.particles.light(p, 9, LAMP, 2.2 * k * dark);
+  // (each lantern lights the air round it too, a halo in the falling snow: your own and the fire's
+  // first, the marched air holds the nearest few, air.ts)
+  const pushLamp = (p: THREE.Vector3, k: number) => {
+    d.particles.light(p, 9, LAMP, 2.2 * k * dark);
+    post.lamp(p, LAMP, 9 * k);
+  };
   function warmSnow() {
     dark = Math.min(1, Math.max(0.2, 1.6 - mood.u.sunPower.value));
-    wanderers.each(pushBody, pushLamp);
     if (lantern.intensity > 0.05) pushLamp(lantern.position, lantern.intensity / 9);
+    if (fire.at.distanceToSquared(camera.position) < 80 * 80) post.lamp(fire.at, FIRE, fire.strength * 1.5);
+    wanderers.each(pushBody, pushLamp);
     d.particles.light(fire.at, 8, FIRE, (fire.strength / 7) * 2.6 * dark);
     for (let i = 0; i < W.length; i += 3)
       if ((W[i] - camera.position.x) ** 2 + (W[i + 2] - camera.position.z) ** 2 < 225)

@@ -8,6 +8,8 @@
 // a little so the upscaler settles them, and read back across depth edges without bleeding.
 import {
   abs,
+  atan,
+  dot,
   exp,
   Fn,
   float,
@@ -26,6 +28,7 @@ import {
   select,
   texture,
   uniform,
+  uniformArray,
   vec2,
   vec3,
   vec4,
@@ -35,6 +38,13 @@ import type { MoodState } from "./mood";
 
 /** Metres the march covers: inside the sun's shadow box, past it the surfaces' fog takes over. */
 export const REACH = 100;
+/** Lights the air holds round it each frame (the nearest lanterns and the fire). */
+const LAMPS = 4;
+/**
+ * A lamp's intensity (three's, candela) to the march's units: the sun's light in the air is
+ * `airLight.sun` (mood.ts), tuned for a sun of intensity about 3.9, so a lamp's is in proportion.
+ */
+const LAMP_K = 0.0675 / 3.9;
 
 type Node1 = THREE.Node<"float">;
 type Node2 = THREE.Node<"vec2">;
@@ -61,6 +71,10 @@ export function makeAir(
   blank.compareFunction = THREE.LessEqualCompare;
   const shadowMap = texture(blank);
   const sunMatrix = lightShadowMatrix(mood.sun);
+  // the lamps: position, then colour times intensity in the march's units (far below when unused)
+  const lampData = Array.from({ length: LAMPS * 2 }, () => new THREE.Vector4(0, -1e5, 0, 0));
+  const lamps = uniformArray(lampData, "vec4");
+  let nLamps = 0;
 
   const march = Fn(() => {
     const at = screenUV;
@@ -73,6 +87,17 @@ export function makeAir(
     const j = interleavedGradientNoise(screenCoordinate.xy).add(shift).fract();
     const T = float(1).toVar(),
       S = vec3(0, 0, 0).toVar();
+    // each lamp's closest approach to the ray (t0 along it) and its distance off it there (b, softened
+    // by a lamp's own 30 cm), so each step's share of its light is integrated exactly, not sampled:
+    // a lamp's glow is smooth however coarse the steps near it
+    const lamp = Array.from({ length: LAMPS }, (_, k) => {
+      const P = (lamps.element(k * 2) as unknown as THREE.Node<"vec4">).xyz.toVar();
+      const C = (lamps.element(k * 2 + 1) as unknown as THREE.Node<"vec4">).xyz.toVar();
+      const rel = P.sub(eye);
+      const t0 = dot(rel, rd).toVar();
+      const b = dot(rel, rel).sub(t0.mul(t0)).max(0).add(0.09).sqrt().toVar();
+      return { P, C, t0, b };
+    });
     // steps bunched toward the eye, where the shafts are sharpest
     Loop(steps, ({ i }) => {
       const a = float(i).div(steps),
@@ -91,8 +116,20 @@ export function makeAir(
         .and(sc.z.lessThanEqual(1));
       const lit = select(inside, shadowMap.sample(sc.xy).compare(sc.z).r, float(1));
       const sun = mix(float(1), lit, shadowed);
-      const tr = exp(mood.densityAt(p).mul(dt).negate());
+      const sigma = mood.densityAt(p);
+      const tr = exp(sigma.mul(dt).negate());
       S.addAssign(light.sun.mul(sun).add(light.sky).mul(T).mul(float(1).sub(tr)));
+      // the lamps' light scattered toward the eye over this step: the inverse square integrated along
+      // it (atan), through the same phase as the sun's
+      const ta = a.mul(a).mul(end),
+        tb = b.mul(b).mul(end);
+      for (const L of lamp) {
+        const share = atan(tb.sub(L.t0).div(L.b))
+          .sub(atan(ta.sub(L.t0).div(L.b)))
+          .div(L.b);
+        const mu = dot(rd, L.P.sub(p).normalize());
+        S.addAssign(L.C.mul(mood.phase(mu)).mul(share.mul(sigma).mul(T)));
+      }
       T.mulAssign(tr);
     });
     return vec4(S, T);
@@ -134,8 +171,24 @@ export function makeAir(
   return {
     at,
     target,
+    /**
+     * A light the air holds round it this frame, `intensity` as three's (candela): the first
+     * `LAMPS` given (the nearest first) are drawn.
+     */
+    lamp(p: THREE.Vector3, c: THREE.Color, intensity: number) {
+      if (nLamps >= LAMPS) return;
+      const k = intensity * LAMP_K;
+      lampData[nLamps * 2].set(p.x, p.y, p.z, 0);
+      lampData[nLamps * 2 + 1].set(c.r * k, c.g * k, c.b * k, 0);
+      nLamps++;
+    },
     /** Per frame, before the lens renders: the camera, the steps' shift, the sun's shadow map. */
     frame() {
+      for (let i = nLamps * 2; i < lampData.length; i += 2) {
+        lampData[i].set(0, -1e5, 0, 0);
+        lampData[i + 1].set(0, 0, 0, 0);
+      }
+      nLamps = 0;
       projInv.value.copy(camera.projectionMatrixInverse);
       camWorld.value.copy(camera.matrixWorld);
       eye.value.copy(camera.position);

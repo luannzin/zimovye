@@ -712,8 +712,15 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 - **W1. Volumetric clouds**, raymarched from a weather map (Horizon's Nubis, RDR2's cloud map), in
   place of the painted dome; their shadows sliding over the land (already analytic).
-- **W2. The air, second pass.** Lanterns and fire lighting it; local fog lying in the valleys and
-  over open water; fog carried by the wind (Crimson Desert's fluid air).
+- **W2. The air, second pass.** Built in part (`gfx/air.ts`, `gfx/mood.ts`, `main.ts`
+  `warmSnow`). The nearest four lights (your lantern, the fire, others' lanterns) light the marched
+  air: each step's share of a lamp's inverse-square light integrated exactly along the ray (an
+  atan of its closest approach), through the sun's phase, so a lantern is a smooth halo in the
+  falling snow however coarse the steps; a lamp's intensity is three's, scaled as the sun's is in
+  the air. The fog's banks and the mist's wisps are carried by the wind (a third and three fifths
+  of its travel), and the mist thickens where the land closes round (the L2 sky bake: twice in a
+  valley, three times in a gully; read per vertex on the surfaces). Still to come: fog over open
+  water, and the fog stirred round the body.
 - **W3. Snowfall.** Lit flakes, streaks at speed, near flakes soft in the lens, sheets of snow in
   the gusts.
 

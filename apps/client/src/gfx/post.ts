@@ -344,6 +344,10 @@ export function makePost(
     adapt,
     frame,
     setScale,
+    /** A light the marched air holds round it this frame (air.ts `lamp`): the nearest first. */
+    lamp(p: THREE.Vector3, c: THREE.Color, intensity: number) {
+      air?.lamp(p, c, intensity);
+    },
     /** Share of the display's pixels the scene renders now. */
     get ratio() {
       return ratio;

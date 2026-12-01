@@ -31,6 +31,7 @@ import {
   texture,
   time,
   uniform,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -351,6 +352,8 @@ export function makeMood(
   wind: Wind,
   /** hoarfrost downwind of open water (textures.ts) */
   rimeMap: THREE.Texture,
+  /** what's over the ground: its G how much sky the land leaves open (textures.ts) */
+  over: THREE.Texture,
 ) {
   const cu = () => uniform(new THREE.Color()),
     fu = () => uniform(0);
@@ -650,17 +653,25 @@ export function makeMood(
   // hollows in drifting patches, plus the snow carried in the air in a blizzard and a thin haze.
   // Near the camera it's marched, lit and shadowed (air.ts); past that, on the surfaces, it's
   // Quilez's analytic integral, unshadowed. Both read the same density and the same light.
-  const drift = vec2(time.mul(0.0045), time.mul(0.002));
-  /** The fog's patches at `xz`: the main layer's and the mist's (the mist lies in patches). */
+  /**
+   * The fog's patches at `xz`: the main layer's and the mist's. Both are carried by the wind, slower
+   * than it (banks a few hundred metres across, then smaller wisps), so fog moves across the land
+   * as the snow does; and the mist gathers where the land closes round (the canopy texture's G,
+   * textures.ts): in a valley twice as thick, in a gully three times.
+   */
   const patches = (xz: Node2, lod: boolean) => {
     const at = (uv: Node2) => (lod ? texture(detail, uv).level(float(2)) : texture(detail, uv));
-    const p1 = at(xz.div(310).add(drift)).x,
-      p2 = at(xz.div(83).sub(drift.mul(1.7))).y;
+    const p1 = at(xz.sub(wind.u.travel.mul(0.35)).div(310)).x,
+      p2 = at(xz.sub(wind.u.travel.mul(0.6)).div(83)).y;
+    // (on surfaces read per vertex: the ground's fragment stage has no texture to spare)
+    const openAt = texture(over, xz.add(HALF).div(SIZE)).level(float(0)).y;
+    const open = lod ? openAt : varying(openAt);
     return {
       main: p1.mul(0.5).add(0.75),
       mist: smoothstep(0.3, 0.75, p1.add(p2.mul(0.45)).sub(0.12))
         .mul(1.6)
-        .add(0.15),
+        .add(0.15)
+        .mul(float(1).sub(open).mul(4).add(1)),
     };
   };
   /** The snow in the air itself, per metre: in a blizzard the near air is white, thickest in the
@@ -919,6 +930,7 @@ export function makeMood(
     fogNode,
     fogAll,
     densityAt,
+    phase,
     airLight,
     marched,
     snowOn,
