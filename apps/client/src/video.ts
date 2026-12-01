@@ -26,7 +26,7 @@ export type Details = {
   sky: number;
   /** snow, ash and embers in the air: 0 half, 1 all */
   effects: number;
-  /** the foliage atlas: 0 512 px cells, 1 1024 px */
+  /** the foliage atlas: 0 512 px cells, 1 1024 px; the scans at half size on 0 (from the next load) */
   textures: number;
 };
 
@@ -139,9 +139,9 @@ export const DETAILS: {
   },
   {
     key: "textures",
-    label: "Texturas da folhagem",
+    label: "Texturas",
     levels: ["Baixo", "Alto"],
-    hint: "O atlas das folhas e das agulhas.",
+    hint: "Folhas, agulhas e superfícies fotografadas. As fotos mudam na próxima carga.",
     presets: [0, 1, 1, 1],
   },
 ];

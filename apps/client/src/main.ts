@@ -243,7 +243,7 @@ async function boot() {
     loadModels(["rocks.glb", "trees.glb", "architecture.glb", "village.glb", "items.glb"]),
     loadRig("survivor.glb"),
     // the photographed surfaces: snow, rock, bark, wood and ground (gfx/surfaces.ts)
-    loadSurfaces(renderer),
+    loadSurfaces(renderer, want.textures === 0),
   ]);
   const refresh = intervals.length > 20 ? intervals.sort((a, b) => a - b)[intervals.length >> 1] : 1000 / 60;
   say("Iluminando o mundo…", 0.85);
@@ -1641,6 +1641,8 @@ async function boot() {
     benchNote = "";
   /** the world's frames drawn so far behind the loading screen */
   let warm = 0;
+  /** frames handed to the GPU and not yet finished (WebGPU) */
+  let inFlight = 0;
   renderer.setAnimationLoop(() => {
     // the loading screen stays until the world runs: its first frames compile what's left and stall,
     // so they're drawn behind it, and only then does the title let the world in (ui/intro.tsx)
@@ -1653,6 +1655,9 @@ async function boot() {
   function frame() {
     // the detection test draws its own frames
     if (benching) return;
+    // at most one frame waits behind the one the GPU is drawing (A7): uncapped, the queue ran 3.7
+    // frames deep, so what the hands did showed on screen 45 to 75 ms late
+    if (inFlight > 1) return;
     const now = performance.now();
     // the frame-rate cap: display frames are skipped until the next is due (a little early, so a cap
     // at the display's own rate keeps every frame); `due` keeps the average on the cap
@@ -1808,6 +1813,10 @@ async function boot() {
       if (warm >= WARM) post.adapt(dt);
       const sent = performance.now();
       post.pipe.render();
+      if (gpu.device) {
+        inFlight++;
+        void gpu.device.queue.onSubmittedWorkDone().then(() => inFlight--);
+      }
       profile.frame(dt, sent - now, performance.now() - sent);
     }
     frames++;

@@ -146,19 +146,17 @@ The rationale and the list are in docs/PLAN.md, *Next*. Build them in this order
    branch only where they weigh, and `groundShade` weighs the rock, each snow and the bare ground
    before reading them. The user reads its gain from `H` at viewpoint 6 (8.9 ms of terrain in the
    N bench before it).
-2. **The scans at Low.**
-   - Drop the arrays' top mip when the textures setting is lowest: about 84 MB of video memory down
-     to about 21.
-   - Apply it at load. Say in the setting's hint that it takes effect on the next load.
+2. **The scans at Low.** Built: `surfaces.ts` `loadSurfaces(renderer, half)` drops each array's top
+   level at load when the textures setting is lowest (`main.ts`); its hint says the photos change
+   on the next load.
 3. **Repeats on wide flats.**
    - Use Mikkelsen's *Practical Real-Time Hex-Tiling* (JCGT 2022) on the powder and the wind crust,
      near the eye only (three fetches a layer).
    - The rotation and the slow-noise drift stay in place for the far ground.
-4. **A7's cap on frames in flight.**
-   - The GPU queue runs about 3.7 frames deep. Hold the next frame's submit until
-     `device.queue.onSubmittedWorkDone()` resolves for the one before last, keeping at most one
-     frame waiting.
-   - Check that the walk feels more immediate and that the frame rate holds.
+4. **A7's cap on frames in flight.** Built (`main.ts` `inFlight`): a frame isn't begun while two
+   are handed to the GPU and unfinished (WebGPU's `onSubmittedWorkDone`), so at most one waits
+   behind the one drawing. The user checks that the walk feels more immediate and the frame rate
+   holds; the bench's *done* column should fall to about two frames.
 
 ## Phase 1: light
 

@@ -38,8 +38,12 @@ export type Grad = [Node2, Node2];
  */
 const EPS = 1 / 1024;
 
-/** Loads the surfaces (the public folder's `surfaces/`); the renderer says which compression its GPU reads. */
-export async function loadSurfaces(renderer: THREE.WebGPURenderer) {
+/**
+ * Loads the surfaces (the public folder's `surfaces/`); the renderer says which compression its GPU
+ * reads. `half`: the lowest textures setting, which drops each array's top level (about 84 MB of video
+ * memory down to about 21), for integrated GPUs that share their memory.
+ */
+export async function loadSurfaces(renderer: THREE.WebGPURenderer, half = false) {
   const base = new URL("surfaces/", document.baseURI);
   const r = await fetch(new URL("surfaces.json", base));
   if (!r.ok) throw new Error(`surfaces: ${r.status} for surfaces.json`);
@@ -53,6 +57,11 @@ export async function loadSurfaces(renderer: THREE.WebGPURenderer) {
   loader.dispose();
   for (const t of [color, surface]) {
     if (t.image.depth !== layers.length) throw new Error("surfaces: the arrays don't match surfaces.json");
+    if (half && t.mipmaps.length > 1) {
+      t.mipmaps.shift();
+      t.image.width = t.mipmaps[0].width;
+      t.image.height = t.mipmaps[0].height;
+    }
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   }

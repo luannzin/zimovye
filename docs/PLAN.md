@@ -285,19 +285,18 @@ December 2026, on the dev machine (RX 7600, 1440p, Ultra at 100%, dynamic resolu
 
 What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms
 before P1, not yet re-timed), the grass (about 2), the near oaks' leaf cards (about 2); everything
-far costs little. Frames queue about 3.7 deep behind the GPU (A7).
+far costs little. Frames queued about 3.7 deep behind the GPU until A7's cap (`main.ts`
+`inFlight`: no frame begun while two are unfinished); the scans load at half size on the lowest
+textures setting (`gfx/surfaces.ts`).
 
-**Next,** by *The AAA plan*'s order:
-L2 (occlusion at every scale), L5 (exposure and grade), then F1 to F3. What the built steps still
-leave, by what it buys:
+**Next,** by *The AAA plan*'s order: L5 (exposure and grade: built only with the user's eyes on the
+frames, since a grade is judged by looking), then F1 to F3. What the built steps still leave, by
+what it buys:
 
-- **The scans at Low:** the arrays' top mip dropped on the lowest textures setting (84 MB of video
-  memory to about 21), for integrated GPUs.
 - **Repeats on wide flats:** the snows' two-metre tile is turned and drifted; hex-tile stochastic
   sampling (Heitz and Neyret) would break it entirely, at three fetches a layer, near only.
 - **The snow's light** (S3): wrapped diffuse and the blue scattered into its shade; glints on the
   trees' and roofs' snow.
-- **A7's cap** on the frames in flight.
 
 **Picking it up on another machine.** Everything the game needs is in git, the scans' outputs
 included (`apps/client/public/surfaces`): `bun install`, then `bun run dev`. Blender 5.1 is needed
