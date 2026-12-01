@@ -277,7 +277,8 @@ async function boot() {
   overlay.add(puffs.mesh);
   // the snow on the spruces' boughs, bough by bough (gfx/boughs.ts)
   const boughs = makeBoughs(world, models, puffs);
-  overlay.fogNode = mood.fogNode;
+  // (the overlay isn't marched through: its fog runs the whole way, gfx/air.ts)
+  overlay.fogNode = mood.fogAll;
   const wanderers = makeWanderers(
     camera,
     document.getElementById("tags")!,

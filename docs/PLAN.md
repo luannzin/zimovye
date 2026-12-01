@@ -510,10 +510,19 @@ lens, which A5 answers.
   thin edges; a fine grain in its normal; crisp blue-grey shadows; snow kept the brightest surface
   (docs/REFERENCES.md, *Deep snow*).
 - **B2. The air.**
-  - Volumetric fog at a low resolution (a froxel grid filled by compute), lit by the sun and the
-    lanterns.
-  - Height fog in layers, so the ridges stand as flats one behind another.
-  - Halos round lanterns in falling snow.
+  - First pass done (`gfx/air.ts`): the air within 100 m of the camera is marched per pixel at half
+    the scene's resolution (12, 18 or 24 steps by the old shafts setting, now "Névoa volumétrica"),
+    through the same density the fog always had (two height layers, the mist's patches, the snow in
+    the air, a haze), each step lit by the sky and by the sun where the shadow map lets it through,
+    with a two-lobe Henyey-Greenstein phase: a tight glow round the sun and a broad brightening of
+    the half of the sky it's in. Shafts, the dark under the crowns and the lit haze come out of the
+    one march; each frame's steps are shifted for the upscaler to settle, and it's read back across
+    depth edges without bleeding. Past 100 m the surfaces' fog integrates the same air analytically
+    with the same phase, so the two meet without a seam. It replaces three's god rays pass and its
+    blur (1.3 to 1.8 ms on the bench). The marched air is RDR2's near-field choice; a froxel grid
+    (Crimson Desert's) waits on lanterns needing to light it.
+  - Still to do: halos round lanterns in falling snow (the march lit by the lanterns too); the
+    layers tuned per region so the ridges stand as flats one behind another.
 - **B3. Indirect light.**
   - Occlusion of the land baked once from the heightmap: valleys darker, ridges open to the sky.
   - The sky's light held back where it can't reach.

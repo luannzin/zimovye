@@ -12,14 +12,12 @@
 import { bilateralBlur } from "three/addons/tsl/display/BilateralBlurNode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { gaussianBlur } from "three/addons/tsl/display/GaussianBlurNode.js";
-import { godrays } from "three/addons/tsl/display/GodraysNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { sharpen } from "three/addons/tsl/display/SharpenNode.js";
 import { sss } from "three/addons/tsl/display/SSSNode.js";
 import { taau } from "three/addons/tsl/display/TAAUNode.js";
 import {
   dot,
-  exp,
   Fn,
   float,
   interleavedGradientNoise,
@@ -47,6 +45,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { SCALE_MIN, type Video } from "../video";
+import { makeAir, REACH } from "./air";
 import type { MoodState } from "./mood";
 import { overlay, sceneDepth } from "./overlay";
 
@@ -115,8 +114,6 @@ export function makePost(
   owned.push(fxPass);
   const fx = fxPass.getTextureNode("output");
   const u = mood.u;
-  // where the sun is on screen (x, y in uv; z: 1 in front of the camera, 0 behind)
-  const sunUV = uniform(new THREE.Vector3());
   const aspect = uniform(1);
   const camNear = uniform(camera.near),
     camFar = uniform(camera.far);
@@ -140,17 +137,11 @@ export function makePost(
     owned.push(a);
     aoTex = a.getTextureNode();
   }
-  let rays: THREE.TextureNode | null = null;
-  if (v.shafts > 0) {
-    const g = godrays(depth, camera, mood.sun);
-    g.raymarchSteps.value = [0, 20, 40, 60][v.shafts];
-    g.density.value = 0.9;
-    g.maxDensity.value = 0.85;
-    g.distanceAttenuation.value = 1.5;
-    const b = bilateralBlur(g.getTextureNode());
-    owned.push(g, b);
-    rays = b.getTextureNode();
-  }
+  // the air near the camera, marched, lit and shadowed by the sun (air.ts): the shafts setting
+  const air = v.shafts > 0 ? makeAir(depth, mood, camera, [0, 12, 18, 24][v.shafts]) : null;
+  if (air) owned.push(air);
+  // (the surfaces' fog begins where the march ends)
+  mood.marched.value = air ? REACH : 0;
   // contact shadows: the short shadows the shadow map's texels are too coarse for, under stones, at
   // the foot of walls, between blades
   let contact: THREE.TextureNode | null = null;
@@ -170,19 +161,26 @@ export function makePost(
       contact = sb.getTextureNode();
     }
   }
-  // the scene with its occlusion, at the scene's own resolution (kept in step with it: `apply`)
+  // the scene with its occlusion and the air in front of it, at the scene's own resolution (kept in
+  // step with it: `apply`)
   let lit: THREE.TextureNode = raw;
   let occlusion: ReturnType<typeof rtt> | null = null;
-  if (aoTex || contact) {
+  if (aoTex || contact || air) {
     const k = Fn(() => {
       const c = raw.rgb.toVar();
+      const d = depth.sample(screenUV).r;
       // metres to what this pixel shows
-      const z = perspectiveDepthToViewZ(depth.sample(screenUV).r, camNear, camFar).negate();
+      const z = perspectiveDepthToViewZ(d, camNear, camFar).negate();
       // on what's near only: past a few tens of metres (and on the sky) the screen-space search
       // reaches across a whole silhouette and shades the air beside it in a hard-edged wedge
       if (aoTex) c.mulAssign(mix(float(1), aoTex.sample(screenUV).r, smoothstep(80, 35, z).mul(0.8)));
       // near only: far off, the march is noise at the scale of a pixel
       if (contact) c.mulAssign(mix(float(1), contact.sample(screenUV).r, smoothstep(12, 5, z).mul(0.4)));
+      // what's behind the air shows through it, and the light it holds is added
+      if (air) {
+        const a = air.at(screenUV, d);
+        c.assign(c.mul(a.w).add(a.xyz));
+      }
       return vec4(c, 1);
     })();
     occlusion = rtt(k);
@@ -220,18 +218,6 @@ export function makePost(
       // sharp to some way past the body, then softening into the distance (never fully: the far
       // ridges still read as ridges)
       c.assign(mix(c, soft.sample(screenUV).rgb, smoothstep(focus.add(14), focus.add(120), z).mul(0.85)));
-    }
-    if (rays) {
-      // forward scattering: the shafts are strongest looking toward the sun
-      const d = screenUV.sub(sunUV.xy).mul(vec2(aspect, 1)).length();
-      const phase = exp(d.mul(-2.6)).mul(2.4).mul(sunUV.z).add(0.3);
-      const tint = mix(u.sunColor, u.fogColor.mul(2), 0.25);
-      // the sky already carries its own scattering: shafts are air between here and the ground
-      // (none on the sky itself: there the march ends at the shadow box and draws its edge)
-      const ground = smoothstep(1, 0.9995, depth.sample(screenUV).r);
-      c.addAssign(
-        tint.mul(rays.sample(screenUV).r).mul(phase).mul(ground).mul(u.rays).mul(u.sunPower).mul(0.16),
-      );
     }
     // the air's specks over the world
     c.assign(c.mul(float(1).sub(fxc.a)).add(fxc.rgb));
@@ -303,6 +289,7 @@ export function makePost(
     if (temporal) {
       scenePass.setResolutionScale(ratio / out);
       occlusion?.setResolutionScale(ratio / out);
+      air?.target.setResolutionScale((0.5 * ratio) / out);
     } else renderer.setPixelRatio(dpr * ratio);
   };
   /** The resolution scale (share of the display's pixels, 0.33..2) and whether it may drop. */
@@ -334,12 +321,9 @@ export function makePost(
       apply();
     }
   }
-  const sp = new THREE.Vector3();
   function frame() {
-    sp.copy(camera.position).addScaledVector(u.sunDir.value, 1000).project(camera);
-    const front = sp.z < 1 ? 1 : 0;
-    sunUV.value.set(sp.x * 0.5 + 0.5, 0.5 - sp.y * 0.5, front);
     aspect.value = camera.aspect;
+    air?.frame();
   }
   return {
     pipe,

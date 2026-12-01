@@ -14,7 +14,7 @@ export type Details = {
   grass: number;
   /** ambient occlusion: 0 off, 6, 12 or 16 samples */
   ao: number;
-  /** sun shafts: 0 off, 20, 40 or 60 steps */
+  /** the volumetric air (gfx/air.ts): 0 off, 12, 18 or 24 steps a ray */
   shafts: number;
   /** contact shadows: 0 off, 1 on, 2 finer */
   contact: number;
@@ -96,9 +96,9 @@ export const DETAILS: {
   },
   {
     key: "shafts",
-    label: "Raios de sol",
+    label: "Névoa volumétrica",
     levels: ["Desligado", "Baixo", "Médio", "Alto"],
-    hint: "Luz atravessando o ar.",
+    hint: "A névoa acesa pelo sol, com raios entre as árvores.",
     presets: [0, 1, 2, 3],
   },
   {

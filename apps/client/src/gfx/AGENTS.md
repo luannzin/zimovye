@@ -14,7 +14,7 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 | Water | `water.ts`, `ripples.ts` (wave simulation, WebGPU only), `steam.ts` |
 | Bodies | `wanderers.ts` (every survivor and villager: pose, gear, snow on the coat) |
 | The village's life | `fire.ts`, `cabinet.ts`, `loot.ts` (what lies about to be picked up: items.py's models on the snow, dropping in when first seen, with a glint) |
-| The frame | `mood.ts` (each region's light, the night), `post.ts` (upscaling, shafts, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts`, `rand.ts` (a shader's random from any float), `profile.ts` (what a frame costs, pass by pass, for `H` and the bench) |
+| The frame | `mood.ts` (each region's light, the night, the air's density and light), `air.ts` (the air near the camera marched, lit and shadowed by the sun), `post.ts` (upscaling, occlusion, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts`, `rand.ts` (a shader's random from any float), `profile.ts` (what a frame costs, pass by pass, for `H` and the bench) |
 | Loading | `survey.ts`: the district raised from the fire to the horizon while the world builds, from the world's coarse `survey`; drawn until the intro's black covers the cut to the world |
 | The map | `relief.ts`: the district in relief under the survey sheet, drawn in the world's place while the map is open; it moves by the map screen's gestures, puts its pins on the screen and picks the land under a point (survey.ts's contour ink and Column, shared) |
 
@@ -24,6 +24,10 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 - **Small see-through things go in the overlay** (`overlay.ts`: `additive`, `behindWorld`), not
   the main scene: the temporal upscaler would erase them and the occlusion would shade squares
   behind them.
+- **The air is one model in two halves.** Within `air.ts` `REACH` of the camera it's marched in the
+  lens (lit, shadowed); past it the surfaces' fog (`mood.fogNode`) integrates the same density
+  analytically, so neither counts the other's air. What the march can't see (the overlay) takes
+  `mood.fogAll`, the whole way.
 - **Each region's look is a mood** (`mood.ts` `MOODS`); the clock's night is `mood.night`.
 - **Each system reads its own video level where it's made** (`video.ts`).
 - **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame

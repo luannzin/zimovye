@@ -59,7 +59,6 @@ type Mood = {
   saturation: number;
   contrast: number;
   lift: number;
-  rays: number;
   bloom: number;
   fireflies: number;
   embers: number;
@@ -106,7 +105,6 @@ const MOODS: Mood[] = [
     saturation: 0.78,
     contrast: 1.1,
     lift: 0.004,
-    rays: 1.5,
     bloom: 0.2,
     fireflies: 0,
     embers: 0,
@@ -139,7 +137,6 @@ const MOODS: Mood[] = [
     saturation: 0.7,
     contrast: 1.12,
     lift: 0.012,
-    rays: 0.5,
     bloom: 0.38,
     // green motes over the bad water
     fireflies: 0.5,
@@ -173,7 +170,6 @@ const MOODS: Mood[] = [
     saturation: 0.86,
     contrast: 1.15,
     lift: 0.004,
-    rays: 0.9,
     bloom: 0.3,
     fireflies: 0,
     embers: 1,
@@ -206,7 +202,6 @@ const MOODS: Mood[] = [
     saturation: 0.7,
     contrast: 1.05,
     lift: 0,
-    rays: 0.4,
     bloom: 0.15,
     fireflies: 0,
     embers: 0,
@@ -239,7 +234,6 @@ const MOODS: Mood[] = [
     saturation: 0.8,
     contrast: 1.08,
     lift: 0,
-    rays: 0.8,
     bloom: 0.16,
     fireflies: 0,
     embers: 0,
@@ -267,7 +261,6 @@ const CAVE: Mood = {
   saturation: 0.9,
   contrast: 1.1,
   lift: 0.004,
-  rays: 1.0,
   bloom: 0.45,
   dust: 0.45,
 };
@@ -288,7 +281,6 @@ const NUMS = [
   "saturation",
   "contrast",
   "lift",
-  "rays",
   "bloom",
   "fireflies",
   "embers",
@@ -309,7 +301,6 @@ const NIGHT_NUMS: Partial<Record<(typeof NUMS)[number], number>> = {
   exposure: 1.45,
   bloom: 0.38,
   stars: 0.8,
-  rays: 0.35,
   scatter: 0.8,
 };
 const NIGHT_COLS: Record<(typeof COLS)[number], number> = {
@@ -520,49 +511,101 @@ export function makeMood(
   skyScene.name = "sky light";
   skyScene.add(new THREE.Mesh(domeGeo, skyMat));
 
-  // height fog in two layers (Quilez's analytic integral of exp(-b y)): the region's air, and a
-  // thin mist that lies in the hollows in drifting patches. Near, it's the fog's own colour with
-  // the sun scattered into it; far, it becomes the sky behind (aerial perspective).
-  const fogNode = Fn(() => {
-    const wp = positionWorld;
-    const v = wp.sub(cameraPosition);
-    const d = v.length();
-    const rd = v.div(d);
-    const ry = select(abs(rd.y).lessThan(0.0005), float(0.0005), rd.y);
-    const layer = (dens: Node1, base: Node1, fall: Node1) => {
-      const b = max(fall, 0.0001);
-      return dens
-        .mul(exp(min(base.sub(cameraPosition.y).mul(b), 2.5)))
-        .mul(float(1).sub(exp(d.mul(ry).mul(b).negate())))
-        .div(ry.mul(b));
+  // The air: height fog in two layers (exp(-b y)), the region's air and a thin mist lying in the
+  // hollows in drifting patches, plus the snow carried in the air in a blizzard and a thin haze.
+  // Near the camera it's marched, lit and shadowed (air.ts); past that, on the surfaces, it's
+  // Quilez's analytic integral, unshadowed. Both read the same density and the same light.
+  const drift = vec2(time.mul(0.0045), time.mul(0.002));
+  /** The fog's patches at `xz`: the main layer's and the mist's (the mist lies in patches). */
+  const patches = (xz: Node2, lod: boolean) => {
+    const at = (uv: Node2) => (lod ? texture(detail, uv).level(float(2)) : texture(detail, uv));
+    const p1 = at(xz.div(310).add(drift)).x,
+      p2 = at(xz.div(83).sub(drift.mul(1.7))).y;
+    return {
+      main: p1.mul(0.5).add(0.75),
+      mist: smoothstep(0.3, 0.75, p1.add(p2.mul(0.45)).sub(0.12))
+        .mul(1.6)
+        .add(0.15),
     };
-    const drift = vec2(time.mul(0.0045), time.mul(0.002));
-    const p1 = texture(detail, wp.xz.div(310).add(drift)).x,
-      p2 = texture(detail, wp.xz.div(83).sub(drift.mul(1.7))).y;
-    const patch = smoothstep(0.3, 0.75, p1.add(p2.mul(0.45)).sub(0.12));
-    // the snow in the air itself: in a blizzard the near air is white, thickest in the gusts, in
-    // sheets that the wind carries past (the specks are only the nearest of it)
-    const carried = wp.xz.sub(wind.u.travel);
-    const sheet = texture(detail, carried.div(70))
+  };
+  /** The snow in the air itself, per metre: in a blizzard the near air is white, thickest in the
+   * gusts, in sheets that the wind carries past (the specks are only the nearest of it). */
+  const veilAt = (xz: Node2, lod: boolean) => {
+    const at = (uv: Node2) => (lod ? texture(detail, uv).level(float(2)) : texture(detail, uv));
+    const carried = xz.sub(wind.u.travel);
+    const sheet = at(carried.div(70))
       .x.mul(0.7)
-      .add(texture(detail, carried.div(19)).y.mul(0.5));
-    const veil = u.snowfall
+      .add(at(carried.div(19)).y.mul(0.5));
+    return u.snowfall
       .mul(u.snowfall)
       .mul(u.open)
       .mul(smoothstep(0.45, 1.0, sheet).mul(0.9).add(0.25))
-      .mul(0.011)
-      .mul(min(d, 260));
-    const amount = layer(u.fogDensity, u.fogBase, u.fogFalloff)
-      .mul(p1.mul(0.5).add(0.75))
-      .add(layer(u.mist, u.mistBase, u.mistFalloff).mul(patch.mul(1.6).add(0.15)))
-      .add(veil);
-    // (plus a thin uniform haze, so a ridge a kilometre off is softened, not erased)
-    const k = float(1).sub(exp(amount.add(d.mul(0.00012)).negate()));
-    const mu = max(dot(rd, u.sunDir), 0);
-    const near = mix(u.fogColor, u.sunColor.mul(u.scatter).mul(0.35).add(u.fogColor), pow(mu, 7));
-    const col = mix(near, air(rd), smoothstep(70, 900, d).mul(u.open).mul(0.7));
-    return fog(col, k);
-  })();
+      .mul(0.011);
+  };
+  /** (a thin uniform haze, so a ridge a kilometre off is softened, not erased) */
+  const HAZE = 0.00012;
+  /** The air's density at `p`, per metre (its extinction): what air.ts marches through. */
+  const densityAt = (p: Node3) => {
+    const at = (dens: Node1, base: Node1, fall: Node1) => dens.mul(exp(min(base.sub(p.y).mul(fall), 2.5)));
+    const pt = patches(p.xz, true);
+    return at(u.fogDensity, u.fogBase, u.fogFalloff)
+      .mul(pt.main)
+      .add(at(u.mist, u.mistBase, u.mistFalloff).mul(pt.mist))
+      .add(veilAt(p.xz, true))
+      .add(HAZE);
+  };
+  /**
+   * How much of the sun's light the air sends along `mu` (the cosine between the view and the sun),
+   * 1 for an even spread: Henyey-Greenstein in two lobes, a tight glow round the disc and a broad
+   * brightening of the whole half of the sky the sun is in (the haze of RDR2's and Crimson Desert's
+   * mornings).
+   */
+  const phase = (mu: Node1) => {
+    const hg = (g: number) => float(1 - g * g).div(pow(float(1 + g * g).sub(mu.mul(2 * g)), 1.5));
+    return hg(0.8).mul(0.2).add(hg(0.35).mul(0.8));
+  };
+  /** The light the air holds along `rd` where the sun reaches it, and where it doesn't. */
+  const airLight = (rd: Node3) => ({
+    sky: u.fogColor,
+    sun: u.sunColor
+      .mul(u.scatter)
+      .mul(phase(dot(rd, u.sunDir)))
+      .mul(0.045),
+  });
+  /** Metres in front of the camera the march covers (0 when it's off): the surfaces' fog begins there. */
+  const marched = uniform(0);
+  /** The fog on surfaces from `from` metres out (the march has the nearer air) to the surface. */
+  const fogBeyond = (from: Node1) =>
+    Fn(() => {
+      const wp = positionWorld;
+      const v = wp.sub(cameraPosition);
+      const d = v.length();
+      const rd = v.div(d);
+      const s0 = min(d, from);
+      const ry = select(abs(rd.y).lessThan(0.0005), float(0.0005), rd.y);
+      const layer = (dens: Node1, base: Node1, fall: Node1) => {
+        const b = max(fall, 0.0001);
+        return dens
+          .mul(exp(min(base.sub(cameraPosition.y).mul(b), 2.5)))
+          .mul(exp(s0.mul(ry).mul(b).negate()).sub(exp(d.mul(ry).mul(b).negate())))
+          .div(ry.mul(b));
+      };
+      const pt = patches(wp.xz, false);
+      const amount = layer(u.fogDensity, u.fogBase, u.fogFalloff)
+        .mul(pt.main)
+        .add(layer(u.mist, u.mistBase, u.mistFalloff).mul(pt.mist))
+        .add(veilAt(wp.xz, false).mul(min(d, 260).sub(min(s0, 260))))
+        .add(d.sub(s0).mul(HAZE));
+      const k = float(1).sub(exp(amount.negate()));
+      const light = airLight(rd);
+      // near, the fog's own colour with the sun scattered into it; far, the sky behind it (aerial
+      // perspective)
+      const col = mix(light.sun.add(light.sky), air(rd), smoothstep(70, 900, d).mul(u.open).mul(0.7));
+      return fog(col, k);
+    })();
+  const fogNode = fogBeyond(marched);
+  /** The fog over the whole way, for what isn't marched through (the overlay's specks and puffs). */
+  const fogAll = fogBeyond(float(0));
 
   /**
    * How square a face with world normal `n` stands into the wind, times how hard it blows, 0..1: the
@@ -705,6 +748,10 @@ export function makeMood(
     hemi,
     dome,
     fogNode,
+    fogAll,
+    densityAt,
+    airLight,
+    marched,
     snowOn,
     rime,
     /** fresh snow's albedo (linear): a touch blue, it's lit by the sky */
