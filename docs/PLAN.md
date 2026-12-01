@@ -744,8 +744,12 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 *K. The camera.*
 
-- **K1. Framing.** Crimson Desert's play camera: close behind, low, the body left of centre; a
-  spring arm with lag; a faint handheld drift.
+- **K1. Framing.** Built (`player.ts`). Crimson Desert's play camera: close behind, a little above
+  the head and right of it, the body left of centre (`BACK`, `SIDE`, `RISE`, the 62° lens in
+  `stage.ts`); it hangs from a point that follows the head a beat late (0.09 s across, 0.16 s up
+  and down, so the ground's bumps don't nod it: the body leads as it sets off and settles back as
+  it stops, as a camera operator's would), draws back half a metre at a run, and drifts as a held
+  camera does (three slow sines, a tenth of a degree, more at a run).
 - **K2. The lens.** Bokeh depth of field in talk and close up, motion blur per object (subtle), a
   lens flare from the sun and lanterns, film grain.
 

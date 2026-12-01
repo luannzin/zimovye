@@ -270,11 +270,15 @@ export function makePlayer(
     right = new THREE.Vector3(),
     head = new THREE.Vector3(),
     look = new THREE.Vector3(),
-    eye = new THREE.Vector3();
+    eye = new THREE.Vector3(),
+    // what the camera over the shoulder hangs from: the head, followed a beat late
+    pivot = new THREE.Vector3(Number.NaN, 0, 0);
   let deep = 0,
     sunk = 0,
     moving = 0,
     camReach = BACK,
+    // how much of a run the framing has taken up, 0..1
+    pace = 0,
     // the wind: its speed last frame, a gust's extra shove (m/s, dying away), the wait before another,
     // and the drag it puts on the body (m/s along x and z: the feet slide, they don't walk)
     gale = 0,
@@ -519,15 +523,29 @@ export function makePlayer(
     const bx = Math.cos(bob) * 0.01 * (1 + 0.3 * deep) * calm;
     // (the sinking is eased too: steps in and out of a trench don't jolt the view)
     head.set(pos.x + right.x * bx, pos.y - sunk + EYE + by, pos.z + right.z * bx);
+    // Over the shoulder the camera hangs from a point that follows the head a beat late, as a
+    // camera operator's would (RDR2's, Crimson Desert's): the body leads, moving a little in the frame
+    // as it sets off and settling back as it stops; up and down slower still, so the ground's bumps
+    // don't nod the view. A run draws the camera back half a metre (a cut snaps it).
+    if (!(pivot.distanceToSquared(head) < 4)) pivot.copy(head);
+    const lag = 1 - Math.exp(-dt / 0.09),
+      lagY = 1 - Math.exp(-dt / 0.16);
+    pivot.set(
+      pivot.x + (head.x - pivot.x) * lag,
+      pivot.y + (head.y - pivot.y) * lagY,
+      pivot.z + (head.z - pivot.z) * lag,
+    );
+    pace += ((running ? 1 : 0) - pace) * Math.min(1, dt * 1.5);
     if (e > 0.001) {
       look.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      const back = BACK + 0.5 * pace;
       // pulled in where the ground, a trunk, a stone or a wall would come between (fast in, slowly
       // back out, so passing a tree doesn't snap the view)
-      let reach = BACK;
+      let reach = back;
       for (let s = 1; s <= 12; s++) {
-        const d = (BACK * s) / 12;
+        const d = (back * s) / 12;
         eye
-          .copy(head)
+          .copy(pivot)
           .addScaledVector(look, -d)
           .addScaledVector(right, SIDE * (s / 12));
         eye.y += RISE * (s / 12);
@@ -538,9 +556,9 @@ export function makePlayer(
         }
       }
       camReach += (reach - camReach) * Math.min(1, dt * (reach < camReach ? 18 : 2.5));
-      const near = Math.min(1, camReach / BACK);
+      const near = Math.min(1, camReach / back);
       eye
-        .copy(head)
+        .copy(pivot)
         .addScaledVector(look, -camReach)
         .addScaledVector(right, SIDE * near);
       eye.y += RISE * near;
@@ -548,10 +566,17 @@ export function makePlayer(
     } else camera.position.copy(head);
     const top = waters.at(camera.position.x, camera.position.z, wq)[0];
     if (camera.position.y < top + 0.2) camera.position.y = top + 0.2;
+    // the breath through the eyes; over the shoulder a held camera's slow drift (three slow sines
+    // that never line up, a tenth of a degree, more out of breath at a run)
+    const hand = 0.0016 * e * (1 + 0.8 * pace);
     camera.rotation.set(
-      pitch + Math.sin(breath * 0.9) * 0.002,
-      yaw + Math.sin(breath * 0.63) * 0.002,
-      Math.cos(bob) * 0.004 * (1 - e),
+      pitch +
+        Math.sin(breath * 0.9) * 0.002 +
+        (Math.sin(breath * 0.37) + 0.6 * Math.sin(breath * 0.91 + 1.3) + 0.3 * Math.sin(breath * 2.1)) * hand,
+      yaw +
+        Math.sin(breath * 0.63) * 0.002 +
+        (Math.sin(breath * 0.29 + 2.1) + 0.6 * Math.sin(breath * 0.77 + 0.4)) * hand,
+      Math.cos(bob) * 0.004 * (1 - e) + Math.sin(breath * 0.23 + 0.7) * hand * 0.6,
       "YXZ",
     );
   }

@@ -108,6 +108,8 @@ What Elden Ring does, at a browser's budget:
 - **Albedos are real.** Soil 0.03 to 0.15, snow 0.65 to 0.8. The sun under the overcast is weak, the
   sky does most of the lighting, the grade carries the mood.
 - **Nothing is still.** Snow falls and drifts on the wind, reeds bend in gusts, the camera breathes.
+  Over the shoulder it's held, not bolted on: it follows the body a beat late, drifts as hands
+  holding it would, and draws back at a run.
 - **Shadows sharp where they touch, soft where they fall far.** Round you the sun's shadow is drawn
   every frame, everything moving in it, at two centimetres a texel: a boot's shadow meets the boot
   crisp, a head's falls soft on the snow ten metres off, as the low sun's blur widens with the
