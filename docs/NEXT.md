@@ -245,8 +245,8 @@ cm) is displaced by it, and its slope is read in the fragment shader.
 
 Built in part (PLAN, *The AAA plan*, S3: the snow's lighting model, `gfx/snowlight.ts`). Left:
 
-- **Glints** on the trees' and roofs' snow. Factor the terrain's glint code (Wang and Bowles) into a
-  shared function; mind that the terrain's normal is in world space and the flora's in view space.
+- **Glints** on the roofs' snow (`snowlight.ts` `glint`: the ground, the spruces' snow and the
+  rocks' caps have them; a normal in world or view space both serve, the tilts being random).
 - The figures' snow (`wanderers.ts` is a `MeshPhysicalNodeMaterial`: a lighting model of its own
   must keep the physical model's flags, sheen and clearcoat, when it replaces it).
 

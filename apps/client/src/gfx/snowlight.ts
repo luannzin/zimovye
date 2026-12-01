@@ -9,8 +9,19 @@
 //   its surface and its thin edges (Barré-Brisebois's translucency, as three's MeshSSSNodeMaterial
 //   has it), bluer for the snow it crossed. It rides the sun's shadowed light, so only what the sun
 //   reaches glows.
-import { diffuseColor, dot, normalView, positionViewDirection, smoothstep, vec3 } from "three/tsl";
+import {
+  cameraPosition,
+  diffuseColor,
+  dot,
+  float,
+  normalView,
+  positionViewDirection,
+  select,
+  smoothstep,
+  vec3,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
+import { rand } from "./rand";
 
 type Node1 = THREE.Node<"float">;
 type Node3 = THREE.Node<"vec3">;
@@ -62,6 +73,28 @@ class SnowLight extends THREE.PhysicalLightingModel {
     super.indirectDiffuse(builder);
     ctx.irradiance = sky;
   }
+}
+
+/**
+ * Glints: ice crystals in snow at `wp`, each a tiny mirror turned its own way (after Wang and Bowles
+ * 2016): seeds jittered through a 3.5 cm lattice, a crystal wherever the surface passes near one.
+ * They're mirrors in the lighting itself (a surface takes `crystal` of a normal turned by `tilt` and
+ * a gloss of 0.12), so one flashes only where the sun or a lantern reflects off it into the eye,
+ * none in the shade, and the field shifts as the eye moves, thickest toward a low sun. Turned only
+ * a few degrees off the snow, so their diffuse light doesn't change (no dots), and gone past 26 m,
+ * where a crystal would fall under a pixel and the upscaler turn it to crawling noise.
+ */
+export function glint(wp: Node3) {
+  const gq = wp.div(0.035),
+    gc = gq.floor();
+  const gk = rand(gc.x.add(rand(gc.y.add(rand(gc.z).mul(1000))).mul(1000)));
+  const gr = (k: number) => rand(gk.add(k));
+  return {
+    crystal: smoothstep(0.2, 0.08, gq.sub(gc.add(vec3(gr(1), gr(2), gr(3)))).length())
+      .mul(select(gk.lessThan(0.45), float(1), float(0)))
+      .mul(smoothstep(26, 7, wp.sub(cameraPosition).length())),
+    tilt: vec3(gr(4), gr(5), gr(6)).sub(0.5).mul(0.5),
+  };
 }
 
 /** Gives a material the snow's light, wherever its colour says it's snow. */

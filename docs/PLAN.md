@@ -750,7 +750,8 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   translucency on the sun's shadowed light, so only what the sun reaches glows). Light wrapped past
   the terminator was tried and left out: a shadow map darkens a form's far side by itself, so the
   wrap's light either dies in that shadow or, unshadowed, leaks into every cast shadow on ground the
-  low sun grazes. Still to come: glints on the trees' and roofs' snow, the figures' snow.
+  low sun grazes. The glints are one function (`snowlight.ts` `glint`), on the ground, the spruces'
+  snow and the rocks' caps. Still to come: glints on the roofs' snow, the figures' snow.
 
 *C. People.*
 

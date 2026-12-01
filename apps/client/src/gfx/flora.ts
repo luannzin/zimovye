@@ -49,7 +49,7 @@ import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
 import * as S from "./shapes";
-import { snowLit } from "./snowlight";
+import { glint, snowLit } from "./snowlight";
 import type { Surfaces } from "./surfaces";
 
 type Node1 = THREE.Node<"float">;
@@ -397,8 +397,11 @@ function snowMat(P: Place, t: Tex, mood: MoodState) {
   m.opacityNode = lies.mul(smoothstep(patch.sub(0.08), patch.add(0.02), P.load));
   const ao = attribute("ao", "float");
   m.colorNode = mood.SNOW.mul(ao.mul(0.25).add(0.75)).mul(n2.x.mul(0.08).add(0.94));
-  m.normalNode = bump(P.normal as never, n1.y.mul(0.03).add(n2.x.mul(0.012)));
-  m.roughnessNode = float(0.62);
+  // its crystals glint as the ground's do (snowlight.ts); the tilts are random, so view space serves
+  const nb = bump(P.normal as never, n1.y.mul(0.03).add(n2.x.mul(0.012)));
+  const G = glint(wp);
+  m.normalNode = normalize(mix(nb, normalize(nb.add(G.tilt)), G.crystal));
+  m.roughnessNode = mix(float(0.62), float(0.12), G.crystal);
   return m;
 }
 
@@ -455,6 +458,13 @@ function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolea
   const snow = mood
     .snowOn(upward.add(h.sub(0.5).mul(0.3)).add(g.sub(0.5).mul(0.2)), wp, nw)
     .mul(float(1).sub(splash));
+  if (near) {
+    // its snow's crystals glint as the ground's do (snowlight.ts)
+    const G = glint(wp);
+    const crystal = G.crystal.mul(snow);
+    m.normalNode = transformNormalToView(normalize(mix(R.normal, normalize(R.normal.add(G.tilt)), crystal)));
+    m.roughnessNode = mix(m.roughnessNode as Node1, float(0.12), crystal);
+  }
   const wetStone = mix(stone.mul(float(1).sub(splash.mul(0.55))), vec3(0.55, 0.62, 0.68), collar.mul(0.8));
   if (!mossy) {
     m.colorNode = mix(wetStone, mood.SNOW, snow);
