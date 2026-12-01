@@ -17,3 +17,4 @@ Nothing from another game's files is ever used.
 | `surfaces/litter` | [Forest Leaves 04](https://polyhaven.com/a/forest_leaves_04) (Fallen leaves and needles on a forest floor) | Rob Tuytel | CC0 |
 | `surfaces/soil` | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) (Bare soil with grit and small stones) | Rob Tuytel, Rico Cilliers | CC0 |
 | `surfaces/pebbles` | [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) (River pebbles, dry) | Amal Kumar | CC0 |
+| `surfaces/ice` | [Ice003](https://ambientcg.com/view?id=Ice003) (Lake ice, dark, with the white planes of old cracks) | ambientCG | CC0 |

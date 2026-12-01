@@ -136,7 +136,8 @@ What Elden Ring does, at a browser's budget:
 - Every surface is photographed, at its real size (CC0 scans, `tools/blender/surfaces.py`): powder
   in the open; a wind-packed crust in low dunes lying across the wind on open ground that faces it
   and on the bare highlands; trodden snow with prints along the trails; churned snow and dirt on the
-  roads. Close to you the snow has depth: its lumps and prints shift against each other as you move.
+  roads. Close to you the snow has depth: its lumps and prints shift against each other as you move,
+  and a low sun throws each lump's small shadow across the snow beside it.
 - Roads are churned: grey snow lumped with dirt, ruts with the soil showing, gravel worked in where
   it's bare.
 - Bare ground is real soil and grit; under the crowns, fallen needles and leaves; stream beds are
@@ -167,10 +168,11 @@ every tell is play.
   open lead down the current's line (on the outside of the bend), rapids, the plunge pool and the
   ford stay open. Ice is thick at the banks and thin at the lead's edge.
 - **Thin ice holds no snow.** White and snowed over is thick; grey is thinner; black and bare is
-  thin. Footprints in the dusting show the ice under it. Over the marsh's seeps the ice is full of
+  thin. Bare ice is photographed: its plates in tone, and deep in it the white planes of old cracks,
+  fewest in the newest ice. Footprints in the dusting show the ice under it. Over the marsh's seeps the ice is full of
   frozen gas in white discs, layer under layer, and thin.
-- **Open water is dark.** Its bed shows through the shallows (stones, then tea-black within a metre or
-  two), its banks stand in most of what it would mirror, so the sun's glints off the ripples are
+- **Open water is dark.** Its bed shows through the shallows (wet river pebbles, then tea-black within
+  a metre or two), its banks stand in most of what it would mirror, so the sun's glints off the ripples are
   what's bright. It runs with the current; white only where it shoals or a stone breaks it.
 - **The snow rounds over the banks** of open water in pillows, cut under by the water, icicles hanging
   under them; the stone at the waterline is wet and glazed, a collar of ice where the water laps.

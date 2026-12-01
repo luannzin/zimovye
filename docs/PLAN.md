@@ -279,12 +279,20 @@ What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's
 the grass (about 2), the near oaks' leaf cards (about 2); everything far costs little. Frames queue
 about 3.7 deep behind the GPU (A7).
 
-**Next,** by *The AAA plan*'s order: L1 (cascaded shadows), L2 (occlusion at every scale), L5
-(exposure and grade), then F1 to F3. Threads left open inside the steps built: ice and its cracks
-(ambientCG has the scans; Poly Haven none); the river's bed seen through the water still the coded
-stones (`gfx/water.ts`, its fragment stage not yet counted for two more textures); roughness and
-occlusion per texel from the scans (today each scan's mean roughness); a cheap far shader for the
-bark past the near detail; glints on the trees' and roofs' snow; A7's cap on the frames in flight.
+**Next,** by *The AAA plan*'s order: L1 (cascaded shadows: it retires the figures' own shadow map),
+L2 (occlusion at every scale), L5 (exposure and grade), then F1 to F3. What the built steps still
+leave, by what it buys:
+
+- **P1 for the ground** (2 to 9 ms, the frame's largest pass): every ground pixel reads all of its
+  scans (about twenty fetches), though most weigh nothing there. The scans can be read in branches
+  with explicit gradients, as the parallax is, so a pixel pays only for the layers it shows.
+- **The scans at Low:** the arrays' top mip dropped on the lowest textures setting (84 MB of video
+  memory to about 21), for integrated GPUs.
+- **Repeats on wide flats:** the snows' two-metre tile is turned and drifted; hex-tile stochastic
+  sampling (Heitz and Neyret) would break it entirely, at three fetches a layer, near only.
+- **The snow's light** (S3): wrapped diffuse and the blue scattered into its shade; glints on the
+  trees' and roofs' snow.
+- **A7's cap** on the frames in flight.
 
 **Picking it up on another machine.** Everything the game needs is in git, the scans' outputs
 included (`apps/client/public/surfaces`): `bun install`, then `bun run dev`. Blender 5.1 is needed
@@ -581,16 +589,17 @@ second.
 **The pipeline** (M1, built: `tools/blender/surfaces.py`, `gfx/surfaces.ts`). A list in the
 script names each scan, its source (Poly Haven or ambientCG) and what it is; Blender headless
 fetches the 2K sources once (cached, gitignored) and packs each into two layers: colour with its
-occlusion multiplied in and its height in alpha, and the normal as X+Y, levelled (a tiling scan's
-slopes average out to flat; Poly Haven's snows came tilted 9 to 13 degrees). Khronos's `ktx` stacks
+occlusion multiplied in and its height in alpha, and its surface: the normal's x and y, levelled,
+with the roughness beside them (a tiling scan's
+slopes average out to flat; Poly Haven's snows came tilted 12 to 19 degrees). Khronos's `ktx` stacks
 them into two KTX2 arrays, UASTC under Zstandard with mipmaps made there, beside `surfaces.json`
 (layer order, real size in metres, mean colour and roughness) and the licence ledger
 `assets/LICENSES.md`. three's KTX2 loader transcodes them to BC7 on desktop GPUs and ASTC on
-phones, so eleven scans take about 77 MB of video memory (three took 130 uncompressed). The normal
+phones, so twelve scans take about 84 MB of video memory (three took 130 uncompressed). The surface
 array is at half the colour's size: a texel of it is still under a pixel a few metres off, and a
 2K normal packs to over 4 MB a scan. Every scan costs a shader the same two textures, sampled at
 its real size and divided by its mean colour, so it brings its variation and the game keeps its
-calibrated tone. Download: about 60 MB for the eleven (UASTC holds these noisy scans' detail where
+calibrated tone. Download: about 64 MB for the twelve (UASTC holds these noisy scans' detail where
 Basis's smaller ETC1S loses it: 43 against 29 dB on the soil). Still to come: models through the
 same script, streaming by region. Budget: about 300 MB for the whole district.
 
@@ -609,7 +618,8 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   ripples sit on top. Then: ambientCG's wind-packed crust (`Snow008A`) on open ground that faces the
   wind and on the highlands, its dunes laid across the wind; Poly Haven's churned snow (`snow_03`)
   on the roads; and within 12 m of the eye, parallax occlusion over the snows' height (ten steps,
-  `surfaces.ts` `parallax`, in a branch so the far ground pays nothing).
+  `surfaces.ts` `parallax`, in a branch so the far ground pays nothing), each lump shading the snow
+  behind it from the sun (six steps toward it, folded into the sun's shadow).
 - **M3. Rock, scanned.** Built: Poly Haven's dark layered rock (`dark_rock_02`) from three sides
   (`surfaces.ts` `triplanar`, Golus's whiteout blend) on the land's steep faces (`gfx/terrain.ts`),
   the crags, boulders, slabs and graves (`gfx/flora.ts` `stoneMat`) and the mine's rock
@@ -628,7 +638,9 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 - **M5. The rest of the ground.** Built (`gfx/terrain.ts`): `forest_ground_04` under every region's
   bare ground and the roads, `forest_leaves_04` for the forest's litter and under the crowns,
   `dry_river_pebbles` in the stream beds, on the roads and scattered, coming up through the soil by
-  their own height; their normals replace the coded bump and stones. Ice and its cracks: open.
+  their own height; their normals replace the coded bump and stones. The river's bed seen through
+  the water is the same pebbles, wet; the ice is ambientCG's `Ice003`, its plates' tone and the white
+  planes of its old cracks (`gfx/water.ts`). Every scan's roughness is read per texel.
 
 *L. Light.*
 

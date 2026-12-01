@@ -8,8 +8,8 @@ Haven or ambientCG, then packed as one layer of each of two texture arrays, so e
 shader the same two textures however many there are (gfx/surfaces.ts):
 
     color.ktx2    the colour (sRGB) with the scan's ambient occlusion multiplied in, height in alpha
-    normal.ktx2   the normal (OpenGL convention) as X+Y, at half the size: x in red, green and blue,
-                  y in alpha
+    surface.ktx2  at half the size: the normal's x and y (OpenGL convention) in red and green, the
+                  roughness in blue
 
 Both are KTX2 files, UASTC with Zstandard over it, mipmapped here: the game's KTX2 loader turns them
 into BC7 on desktop GPUs and ASTC on phones, a quarter of the memory of plain RGBA. They're encoded
@@ -47,6 +47,7 @@ SURFACES = [
     ("litter", "polyhaven", "forest_leaves_04", None, "Fallen leaves and needles on a forest floor"),
     ("soil", "polyhaven", "forest_ground_04", None, "Bare soil with grit and small stones"),
     ("pebbles", "polyhaven", "dry_river_pebbles", None, "River pebbles, dry"),
+    ("ice", "ambientcg", "Ice003", (4.0, 4.0), "Lake ice, dark, with the white planes of old cracks"),
 ]
 RES = "2k"
 SIZE = 2048
@@ -170,7 +171,7 @@ def build(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     work = os.path.join(CACHE, "packed")
     os.makedirs(work, exist_ok=True)
-    layers, ledger, colors, normals = [], [], [], []
+    layers, ledger, colors, surfaces = [], [], [], []
     for name, site, sid, size, what in SURFACES:
         maps, own, (title, page, author) = sources(site, sid)
         size = list(size or own)
@@ -190,9 +191,9 @@ def build(out_dir):
         lo, hi = float(disp.min()), float(disp.max())
         height = (disp - lo) / max(hi - lo, 1e-6)
         colors.append(os.path.join(work, f"{name}.color.png"))
-        normals.append(os.path.join(work, f"{name}.normal.png"))
+        surfaces.append(os.path.join(work, f"{name}.surface.png"))
         write_png(colors[-1], np.concatenate([color, height], axis=2))
-        write_png(normals[-1], nor * 0.5 + 0.5)
+        write_png(surfaces[-1], np.concatenate([nor[..., :2] * 0.5 + 0.5, rough[..., None]], axis=2))
         # the mean colour in light: the game divides by it, keeping the scan's variation and its
         # own calibrated tone
         mean = [round(float(c), 4) for c in to_linear(color).reshape(-1, 3).mean(axis=0)]
@@ -214,12 +215,12 @@ def build(out_dir):
         ["create", "--format", "R8G8B8A8_SRGB", "--assign-tf", "srgb", "--assign-primaries", "srgb", *n, *MIPS]
         + [*ENCODE, "--uastc-rdo-l", "1.0", *colors, os.path.join(out_dir, "color.ktx2")]
     )
-    # the normals at half the size: a texel of them is still under a pixel a few metres off, and they
-    # cost a quarter of the download (a scan's 2K normal packs to over 4 MB, its colour to about 4)
+    # the normals and roughness at half the size: a texel of them is still under a pixel a few metres
+    # off, and they cost a quarter of the download (a scan's 2K normal packs to over 4 MB)
     ktx(
         ["create", "--format", "R8G8B8_UNORM", "--assign-tf", "linear", "--assign-primaries", "none", *n]
-        + ["--width", str(SIZE // 2), "--height", str(SIZE // 2), *MIPS, "--normal-mode", "--normalize"]
-        + [*ENCODE, "--uastc-rdo-l", "0.5", *normals, os.path.join(out_dir, "normal.ktx2")]
+        + ["--width", str(SIZE // 2), "--height", str(SIZE // 2), *MIPS]
+        + [*ENCODE, "--uastc-rdo-l", "0.5", *surfaces, os.path.join(out_dir, "surface.ktx2")]
     )
     with open(os.path.join(out_dir, "surfaces.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"layers": layers}, f, indent=2)

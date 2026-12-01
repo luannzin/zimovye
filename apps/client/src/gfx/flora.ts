@@ -188,14 +188,17 @@ function placed(s: Slot, wind: number, flutter: number, boughs?: Boughs): Place 
 /**
  * Bark, photographed (surfaces.ts: `skin`), laid from three sides in the tree's own frame (Blender's
  * skinned trunks have no UVs), so it runs up the trunk and stays put as the tree sways; its colour the
- * scan's variation over the kind's own tone, its relief the scan's. `crown`: the height (the model's
- * own) above which the limbs are inside a crown, out of most of the driven snow.
+ * scan's variation over the kind's own tone, its relief and roughness the scan's. `near`: the full
+ * shader; past the near detail, the scan's colour and height alone (half the fetches) on the shape's
+ * own normal, at its mean roughness. `crown`: the height (the model's own) above which the limbs are
+ * inside a crown, out of most of the driven snow.
  */
 function barkMat(
   P: Place,
   t: Tex,
   mood: MoodState,
   skin: string,
+  near: boolean,
   tint: number,
   moss: number,
   crown = Infinity,
@@ -203,8 +206,8 @@ function barkMat(
   const m = new THREE.MeshStandardNodeMaterial();
   if (P.position) m.positionNode = P.position;
   const B = t.surfaces.triplanar(skin, P.local, normalLocal);
-  const nw = P.turn(B.normal);
-  m.normalNode = transformNormalToView(nw);
+  const nw = near ? P.turn(B.normal) : P.world;
+  m.normalNode = near ? transformNormalToView(nw) : P.normal;
   // (deep in a spruce's crown the trunk is in the boughs' shade)
   const shut = attribute("ao", "float");
   // (the wind's side of a limb in the crown is turned from it: the crown breaks the wind)
@@ -227,10 +230,7 @@ function barkMat(
       .mul(shut.pow(2))
       .mul(P.load.mul(0.7).add(0.3)),
   );
-  // (the furrows a little rougher than the plates the weather has worn)
-  m.roughnessNode = float(B.rough)
-    .add(smoothstep(0.6, 0.2, B.height).mul(0.06))
-    .min(1);
+  m.roughnessNode = near ? B.rough : float(t.surfaces.layer(skin).rough);
   return m;
 }
 
@@ -402,7 +402,7 @@ function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolea
   const above = wp.y.sub(lvl);
   const splash = smoothstep(0.7, 0.05, above).mul(smoothstep(-0.6, -0.2, above));
   const collar = smoothstep(0.09, 0.0, above.abs()).mul(smoothstep(0.35, 0.6, g.add(h.mul(0.3))));
-  m.roughnessNode = mix(float(R.rough), float(0.15), splash);
+  m.roughnessNode = mix(near ? R.rough : float(t.surfaces.layer("rock").rough), float(0.15), splash);
   // snow caps on every top and on each ledge of the rock's relief, plastered on the face to the wind
   const snow = mood
     .snowOn(upward.add(h.sub(0.5).mul(0.3)).add(g.sub(0.5).mul(0.2)), wp, nw)
@@ -480,8 +480,15 @@ export function makeFlora(
     (wind: number, flutter: number, mat: (P: Place) => THREE.MeshStandardNodeMaterial, b?: Boughs): Part =>
     (s) =>
       mat(s ? placed(s, wind, flutter, b) : still());
-  const bark = (skin: string, tint: number, wind: number, moss: number, b?: Boughs, crown?: number): Part =>
-    at(wind, 0, (P) => barkMat(P, t, mood, skin, tint, moss, crown), b);
+  const bark = (
+    skin: string,
+    near: boolean,
+    tint: number,
+    wind: number,
+    moss: number,
+    b?: Boughs,
+    crown?: number,
+  ): Part => at(wind, 0, (P) => barkMat(P, t, mood, skin, near, tint, moss, crown), b);
   const leaf = (a: number, c: number, wind: number): Part => at(wind, 0.05, (P) => leafMat(P, t, mood, a, c));
   const stone = (tint: number, mossy: boolean, near = true): Part =>
     at(0, 0, (P) => stoneMat(P, t, mood, tint, mossy, near && q > 0));
@@ -502,11 +509,11 @@ export function makeFlora(
         return {
           near: [
             // oaks keep their dead leaves through the winter
-            [g("bark", 0), bark("bark_oak", 0x5a4a3c, 0.25, 1, undefined, 4)],
+            [g("bark", 0), bark("bark_oak", true, 0x5a4a3c, 0.25, 1, undefined, 4)],
             [g("leaves", 0), leaf(0xb3967a, 0xc49a6c, 0.3)],
           ],
           far: [
-            [g("bark", 1), bark("bark_oak", 0x5a4a3c, 0.25, 1, undefined, 4)],
+            [g("bark", 1), bark("bark_oak", false, 0x5a4a3c, 0.25, 1, undefined, 4)],
             [g("leaves", 1), leaf(0xb3967a, 0xc49a6c, 0.3)],
           ],
         };
@@ -525,7 +532,7 @@ export function makeFlora(
       variants: range(3).map((i) => {
         const g = (part: string, lod: number) => model(models, `spruce${i}_${part}_lod${lod}`);
         const parts = (lod: number): [THREE.BufferGeometry, Part][] => [
-          [g("bark", lod), bark("bark_spruce", 0x4a3d33, 0.12, 0.25, boughs)],
+          [g("bark", lod), bark("bark_spruce", lod === 0, 0x4a3d33, 0.12, 0.25, boughs)],
           [g("leaves", lod), at(0.15, 0.03, (P) => needleMat(P, t, mood), boughs)],
           [g("snow", lod), at(0.15, 0.03, (P) => snowMat(P, t, mood), boughs)],
         ];
@@ -539,8 +546,8 @@ export function makeFlora(
       radius: 9,
       shadow: true,
       variants: range(3).map((i) => ({
-        near: [[model(models, `dead${i}_bark_lod0`), bark("wood", 0x6a655e, 0.12, 0.35)]],
-        far: [[model(models, `dead${i}_bark_lod1`), bark("wood", 0x6a655e, 0.12, 0.35)]],
+        near: [[model(models, `dead${i}_bark_lod0`), bark("wood", true, 0x6a655e, 0.12, 0.35)]],
+        far: [[model(models, `dead${i}_bark_lod1`), bark("wood", false, 0x6a655e, 0.12, 0.35)]],
       })),
     },
     // (no ferns: the winter has laid them flat under the snow; the world still places them)

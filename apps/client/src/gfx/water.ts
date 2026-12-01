@@ -65,6 +65,7 @@ import * as THREE from "three/webgpu";
 import { bump } from "./bump";
 import type { MoodState } from "./mood";
 import type { Ripples } from "./ripples";
+import type { Surfaces } from "./surfaces";
 import { gridHeight } from "./terrain";
 import type { GroundTex } from "./textures";
 import type { Trails } from "./trails";
@@ -94,6 +95,8 @@ type Shade = {
   ssr: number;
   /** the live waves at a point (ripples.ts), or none (WebGL 2) */
   waves: Ripples["at"] | null;
+  /** the photographed ice and the bed's pebbles */
+  surfaces: Surfaces;
 };
 
 /** The water's (and the ice's) material. */
@@ -267,10 +270,11 @@ function surfaceMaterial(o: Shade) {
   // the bed, seen through the water: stones and silt, shifted by the refraction and the ripples
   const vy = v.y.max(0.22);
   const bedXZ = wp.xz.sub(v.xz.div(vy).mul(depth.mul(0.7))).add(slope.mul(depth.mul(0.25)));
-  const S = texture(tex.stones, bedXZ.div(1.6));
+  // (the photographed pebbles, wet: darker, and their colour deeper, than the same stones dry)
+  const pebbles = o.surfaces.layer("pebbles").at(bedXZ);
   const bedTone = texture(detail, bedXZ.div(5.3)).x;
-  const bed = mix(vec3(0.05, 0.045, 0.035), vec3(0.09, 0.085, 0.07), S.z)
-    .mul(smoothstep(0.02, 0.2, S.x).mul(0.6).add(0.4))
+  const bed = vec3(0.06, 0.054, 0.042)
+    .mul(pebbles.color.mul(pebbles.color).mul(0.6).add(pebbles.color.mul(0.4)))
     .mul(bedTone.mul(0.6).add(0.6));
   // the water drinks the light: red first, the bed gone into tea-black below a metre or two
   const path = depth.div(vy);
@@ -285,9 +289,18 @@ function surfaceMaterial(o: Shade) {
   const water = mix(deep, bed, absorb).mul(float(1).sub(shelfShade)).toVar();
 
   // --- the ice. Its body: milky grey where it's thick and old, clear (and so as black as the water
-  // under it) where it's thin and new
+  // under it) where it's thin and new. The photographed ice (surfaces.ts) gives the plates their
+  // tone and the old cracks their white planes (its brightest tenth), turned off the world's axes
+  const Ice = o.surfaces.layer("ice");
+  const ice = Ice.at(vec2(wp.x.mul(0.8).sub(wp.z.mul(0.6)), wp.x.mul(0.6).add(wp.z.mul(0.8))));
+  const iceL = ice.color.dot(vec3(0.3, 0.59, 0.11));
+  const planes = smoothstep(1.3, 2.4, iceL);
   const clear = smoothstep(0.32, 0.06, th);
-  const body0 = mix(vec3(0.3, 0.34, 0.37), water.mul(0.85).add(vec3(0.004, 0.006, 0.008)), clear);
+  const body0 = mix(
+    vec3(0.3, 0.34, 0.37).mul(smoothstep(0.45, 1.1, iceL).mul(0.3).add(0.85)),
+    water.mul(0.85).add(vec3(0.004, 0.006, 0.008)),
+    clear,
+  );
   // gas frozen in layers over the marsh's seeps: white discs, each layer deeper, seen through the
   // clear ice (the river has none)
   const gas = I.g;
@@ -314,14 +327,10 @@ function surfaceMaterial(o: Shade) {
     );
   }
   const body1 = mix(body0, vec3(0.62, 0.66, 0.7), discs.mul(smoothstep(0.08, 0.3, gas)).mul(0.85));
-  // the ice's own cracks: white planes in it, the old ones healed grey
-  // (the cells' edges, bent by a slow noise so they wander as real cracks do, not in a tiling)
-  const warp = texture(detail, wp.xz.mul(0.031)).xy.sub(0.5);
-  const cr = texture(detail, wp.xz.mul(0.083).add(warp.mul(0.35))).z,
-    cr2 = texture(detail, wp.xz.mul(0.29).add(0.4).add(warp.mul(0.9))).z;
-  const old = smoothstep(0.03, 0.0, cr.sub(0.5).abs())
-    .max(smoothstep(0.018, 0.0, cr2.sub(0.5).abs()).mul(0.6))
+  // the ice's own cracks: white planes in it, the old ones healed grey (fewer in the thinnest, newest)
+  const old = planes
     .mul(smoothstep(0.03, 0.12, th))
+    .mul(clear.mul(-0.5).add(1))
     .mul(smoothstep(60, 20, dist));
   const body2 = mix(body1, vec3(0.5, 0.55, 0.6), old.max(crack).mul(0.8));
   // frost flowers on the new ice: white rosettes growing on thin, still black ice
@@ -371,8 +380,18 @@ function surfaceMaterial(o: Shade) {
   const iceCol2 = mix(mix(body, body.mul(0.5), rim), vec3(0.6, 0.66, 0.72), lip.mul(0.6));
   m.colorNode = mix(mix(openCol, iceCol2, iceK), mood.SNOW, snow);
 
-  // the normal: ripples on the water, a bare ice's faint undulation, the snow's wind ripples
-  const iceN = texture(detail, wp.xz.mul(0.13)).xy.sub(0.5).mul(0.06);
+  // the normal: ripples on the water, a bare ice's faint undulation and the scan's cracked relief
+  // (its tilt turned back from its frame, as a slope: downhill is where the normal leans), the snow's
+  // wind ripples
+  const iceN = texture(detail, wp.xz.mul(0.13))
+    .xy.sub(0.5)
+    .mul(0.06)
+    .sub(
+      vec2(
+        ice.normal.x.mul(0.8).add(ice.normal.y.mul(0.6)),
+        ice.normal.y.mul(0.8).sub(ice.normal.x.mul(0.6)),
+      ).mul(0.35),
+    );
   const snowN = vec2(wd.x, wd.y).mul(cos(wAlong.mul(5.5).add(tongue.mul(9))).mul(0.06));
   const sl = mix(mix(slope, iceN, iceK), snowN, snow);
   const nUp = normalize(vec3(sl.x.negate(), 1, sl.y.negate()));
@@ -380,7 +399,7 @@ function surfaceMaterial(o: Shade) {
   m.roughnessNode = mix(
     mix(
       mix(mix(float(0.05), float(0.18), rough), float(0.6), slush.max(foam)),
-      mix(float(0.07), float(0.35), smoothstep(0.1, 0.4, th).max(old)),
+      mix(float(0.07), float(0.35), smoothstep(0.1, 0.4, th).max(old)).mul(ice.rough.div(Ice.rough)),
       iceK,
     ),
     float(0.72),
@@ -803,6 +822,7 @@ export function makeWater(
   effects: number,
   /** the live waves (ripples.ts) */
   ripples: Ripples,
+  surfaces: Surfaces,
 ) {
   const group = new THREE.Group();
   const holeData = Array.from({ length: HOLES }, () => new THREE.Vector4(0, 0, -1, 0));
@@ -811,7 +831,18 @@ export function makeWater(
     cracks = uniformArray(crackData, "vec4");
   // (the reflections setting: how far the screen-space march looks)
   const ssr = [0, 10, 18][reflections];
-  const base = { tex, detail, mood, wind, trails, holes, cracks, waves: ripples.on ? ripples.at : null, ssr };
+  const base = {
+    tex,
+    detail,
+    mood,
+    wind,
+    trails,
+    holes,
+    cracks,
+    waves: ripples.on ? ripples.at : null,
+    ssr,
+    surfaces,
+  };
 
   // the marsh: frozen but for its leads and seeps
   const lakeMat = surfaceMaterial({ ...base, flow: vec2(0, 0), running: false });

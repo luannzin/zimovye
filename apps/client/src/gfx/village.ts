@@ -109,7 +109,7 @@ export function makeVillage(
       .mul(float(1).sub(is(0.8)));
     m.colorNode = mix(base.mul(ao), mood.SNOW, snow);
     m.roughnessNode = mix(
-      float(W.rough)
+      W.rough
         .mul(isWood)
         .add(float(0.9).mul(is(1)))
         .add(mix(float(0.45), float(0.85), rust).mul(is(0.6)))

@@ -375,6 +375,7 @@ async function boot() {
       most > 16 ? v.reflections : 0,
       v.effects,
       ripples,
+      surfaces,
     );
     const steam = makeSteam(world, mood, wind, v.effects);
     const group = new THREE.Group().add(terrain.group, flora.group, water.group);

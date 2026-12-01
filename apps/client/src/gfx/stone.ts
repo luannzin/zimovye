@@ -140,8 +140,8 @@ export function makeCave(world: World, detail: THREE.Texture, surfaces: Surfaces
     mix(vec3(0.035, 0.06, 0.02), vec3(0.09, 0.085, 0.04), d),
     ledge.mul(0.85),
   );
-  // wet only on the ceilings, where it drips; dry and matte everywhere else
-  m.roughnessNode = mix(float(0.5), float(0.93), smoothstep(-0.6, -0.1, normalLocal.y));
+  // wet only on the ceilings, where it drips; dry everywhere else, as rough as the rock is
+  m.roughnessNode = mix(float(0.5), R.rough, smoothstep(-0.6, -0.1, normalLocal.y));
   const mesh = new THREE.Mesh(g, m);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;

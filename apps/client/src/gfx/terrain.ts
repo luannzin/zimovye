@@ -281,9 +281,10 @@ export function makeTerrain(
     // long shadows past the shadow map's box: hills and ridges shading the land beyond them
     // (inside the box the shadow map has it, and a 1 m heightmap would only add stair-steps)
     const longShadow = shadows > 1 ? mix(float(1), far, beyond) : float(1);
+    // and near the eye, the snow's own lumps shading it from the sun (`lit`, groundShade's parallax)
     // (three calls this once for each of the sun's two shadow maps, its own and the figures' (mood.ts):
     // each takes the square root, so the two together darken by the whole factor once)
-    const own = dapple.mul(longShadow).sqrt().toVar();
+    const own = dapple.mul(longShadow).mul(shade.lit).sqrt();
     m.receivedShadowNode = Fn(([s]: [THREE.Node<"float">]) => s.mul(own)) as never;
     return m;
   }
@@ -610,14 +611,18 @@ export function groundShade(
   // the roads; trodden where the trails press it. Its colour the scan's variation over the mood's own
   // snow, its slope turned from the scan's frame back into the world's.
   let snowUV: Node2 = flatUV,
-    grad: Grad | undefined;
+    grad: Grad | undefined,
+    lit: Node1 = float(1);
   if (trails) {
     // Near the eye the snow has depth (parallax occlusion over its height): powder's lumps, the
     // footprints in the trodden snow, the churned road's clods, a few centimetres deep, shifting
-    // against each other as the eye moves. Faded out by 12 m, where it's under a pixel.
+    // against each other as the eye moves, each lump shading the snow behind it from a low sun.
+    // Faded out by 12 m, where it's under a pixel.
     grad = [dFdx(flatUV), dFdy(flatUV)];
-    const eye = cameraPosition.sub(wp).normalize();
-    const view = vec3(eye.x.mul(0.825).sub(eye.z.mul(0.565)), eye.x.mul(0.565).add(eye.z.mul(0.825)), eye.y);
+    // (into the flat layers' frame: x along their uv's x, y along its y, z up)
+    const flatFrame = (d: Node3) =>
+      vec3(d.x.mul(0.825).sub(d.z.mul(0.565)), d.x.mul(0.565).add(d.z.mul(0.825)), d.y);
+    const view = flatFrame(cameraPosition.sub(wp).normalize());
     const worn = max(press, roadW);
     const depth = mix(float(0.035), float(0.06), worn)
       .mul(smoothstep(12, 6, wp.sub(cameraPosition).length()))
@@ -629,12 +634,18 @@ export function groundShade(
       surfaces.index("snow_trodden"),
       surfaces.index("snow_slush"),
     );
-    snowUV = surfaces.parallax("snow", other, worn, flatUV, grad, view, depth);
+    const pom = surfaces.parallax("snow", other, worn, flatUV, grad, view, flatFrame(mood.u.sunDir), depth);
+    snowUV = pom.xy;
+    lit = pom.z;
   }
-  const powder = surfaces.layer("snow").at(snowUV, grad),
-    trodden = surfaces.layer("snow_trodden").at(snowUV, grad),
-    churned = surfaces.layer("snow_slush").at(snowUV, grad),
-    packed = surfaces.layer("snow_wind").at(windUV);
+  const Pw = surfaces.layer("snow"),
+    Tr = surfaces.layer("snow_trodden"),
+    Ch = surfaces.layer("snow_slush"),
+    Pk = surfaces.layer("snow_wind");
+  const powder = Pw.at(snowUV, grad),
+    trodden = Tr.at(snowUV, grad),
+    churned = Ch.at(snowUV, grad),
+    packed = Pk.at(windUV);
   // (in the order they lie over each other: the wind's crust, the road over it, a trail over all)
   const snowH = mix(
     mix(mix(powder.height, packed.height, windW), churned.height, roadW),
@@ -727,18 +738,24 @@ export function groundShade(
       .add(vec3(bankN.x.negate(), 0, bankN.y.negate()))
       .add(trailN),
   );
+  // the snow's roughness as the scans vary it round their own mean, over the sheen chosen for it
+  const snowGrain = mix(
+    mix(
+      mix(powder.rough.div(Pw.rough), packed.rough.div(Pk.rough), windW),
+      churned.rough.div(Ch.rough),
+      roadW,
+    ),
+    trodden.rough.div(Tr.rough),
+    press,
+  );
   const rough0 = mix(
     mix(
-      mix(
-        mix(mix(float(soil.rough), float(leaves.rough), leafy), float(R.rough), rk),
-        float(stones.rough),
-        peb,
-      ),
+      mix(mix(mix(soil.rough, leaves.rough, leafy), R.rough, rk), stones.rough, peb),
       float(0.25),
       wet.mul(g0.y).max(channel.mul(0.45)),
     ),
     // packed snow in the trails has a little sheen
-    mix(float(0.62), float(0.4), rd.max(trail)),
+    mix(float(0.62), float(0.4), rd.max(trail)).mul(snowGrain).clamp(0.25, 1),
     cover,
   ).mul(float(1).sub(splash.mul(0.8)));
   // Glints: ice crystals in the snow, each a tiny mirror turned its own way (after Wang and Bowles
@@ -766,7 +783,7 @@ export function groundShade(
     .mul(float(1).sub(hollow.mul(0.9).min(0.25)))
     // down in a tree well the walls and the boughs hide the sky
     .mul(float(1).sub(smoothstep(0, 1.1, well.dip).mul(0.4)));
-  return { color: albedo, normal: transformNormalToView(n), rough, ao, canopy };
+  return { color: albedo, normal: transformNormalToView(n), rough, ao, canopy, lit };
 }
 
 /**
