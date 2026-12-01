@@ -49,6 +49,10 @@ def shape(seed, kind):
                 y = -0.25 + (y + 0.25) * 0.3
         # back to Blender's axes (glTF export turns z-up into y-up)
         v.co = Vector((x, -z, y))
+    # (taking the sphere's z as the height and its y as depth mirrors it, which turns every face
+    # inward: the game culls a face by its winding, so an inside-out rock shows its far side's inside,
+    # and a crag sunk in a slope looked cut open, the slope showing through it)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     return bm
 
 
