@@ -137,6 +137,32 @@ Most are contracts in the AGENTS.md files; these are the ones that shape how you
 - **three keys a mesh's draw on whether its instance count is over one** (`RenderObject`'s dynamic
   cache key): a count that crosses one between passes or frames rebuilds the draw. Per-pass counts
   stay on one side of it (`flora.ts`).
+- **Look at a model before the game.** A Cycles still of the `.glb` on a snow plane (tools/blender
+  AGENTS.md, *Verification*) showed the shrubs' first try as kinked little trees, the spruces' snow
+  as strips, the boots' toes: each fixed at its generator before the user saw it.
+- **A garment drawn onto its own hull** loses the hollows between parts that touch (toes in a boot:
+  `survivor.py` `boot`), but can't web parts held apart (the fingers in the bind pose): a mitten
+  needs a pouch modelled as a mesh of its own.
+- **A wrapped terminator doesn't survive a shadow map** (PLAN, S3): the map already darkens a form's
+  far side, so the wrap's light dies there or, unshadowed, leaks into every cast shadow.
+
+## Where the pass stands, and what's next
+
+Built in this pass, each a checkpoint on main (PLAN, *The AAA plan*, says how): L1 (two shadow
+maps, contact hardening), L2 (the land's sky, rock occlusion), A7 (one frame waiting) and the scans
+at half size on Low, S3 (the snow's lighting model, glints on boughs and caps), K1 (the held
+camera), W2 (lamps in the air, fog on the wind, mist in hollows), K2 (fringe, shutter, grain), S2
+(snow pillows on stones), F3 (bare shrubs), F1 begun (rounded bough loads), F5 begun (roof snow and
+icicles), C1 begun (boots on a last); then the fixes a review of all of it found.
+
+Decisions: L5 waits for the user's eyes on the frames (an exposure curve and a grade are judged by
+looking); three's `CSMShadowNode` was passed over for one live map and the held one (each live
+cascade costs the CPU its draws every frame).
+
+Next, by what the eye gains: the mittens' pouch and the coat's volume (C1); scanned needle sprays
+for the spruces (F1: a CC0 source to agree with the user first); the held lantern's shadow (L4,
+drawn into a spot map with the flora's near-box instances); L5 with the user; a finer trail map near
+the feet (S1: the upload is the cost); hex tiling on the snow (Phase 0, item 3).
 
 ## Phase 0: what the material pass left
 
