@@ -15,7 +15,6 @@ import {
   exp,
   Fn,
   float,
-  fract,
   instancedDynamicBufferAttribute,
   int,
   ivec2,
@@ -48,12 +47,19 @@ import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
 import * as S from "./shapes";
+import type { Surfaces } from "./surfaces";
 
 type Node1 = THREE.Node<"float">;
 type Node3 = ReturnType<typeof vec3>;
 type Node2 = THREE.Node<"vec2">;
-type Node4 = THREE.Node<"vec4">;
-type Tex = { ground0: THREE.Texture; detail: THREE.Texture; atlas: THREE.Texture; level: THREE.Texture };
+type Tex = {
+  ground0: THREE.Texture;
+  detail: THREE.Texture;
+  atlas: THREE.Texture;
+  level: THREE.Texture;
+  /** the photographed rock */
+  surfaces: Surfaces;
+};
 
 /**
  * Instance attributes for one (variant, detail) pair, and the TSL that places a vertex with them:
@@ -352,70 +358,38 @@ function bladeMat(P: Place, mood: MoodState) {
 }
 
 /**
- * Stone, projected three ways in world space so big rocks and their neighbours share one grain:
- * a coarse and a fine fetch per face for colour, a relief from the coarse one's slope for the normal,
- * beds on the faces, lichen and (where it's damp) moss on what faces the sky.
+ * Stone: the photographed rock (surfaces.ts) laid from three sides in world space, so big rocks,
+ * their neighbours and the cliffs behind them share one grain; its colour the scan's variation over
+ * the kind's own tone, its relief the scan's. Lichen on its raised parts, moss (where it's damp) on
+ * what faces the sky, and snow on every small ledge of its relief, not only on the top.
  */
-/** `near`: the full shader; far off, one projection's worth of fetches and no relief. */
+/** `near`: the full shader; far off, the scan's colour alone, the shape's own normal. */
 function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolean, near: boolean) {
   const m = new THREE.MeshStandardNodeMaterial();
   if (P.position) m.positionNode = P.position;
   const wp = positionWorld;
   const nw = P.world;
-  const tw0 = nw.abs().pow(vec3(4)),
-    tw = tw0.div(tw0.x.add(tw0.y).add(tw0.z));
-  const tri = (k: number, o: number) => {
-    const X = texture(t.detail, wp.zy.mul(k).add(o)),
-      Y = texture(t.detail, wp.xz.mul(k).add(o + 0.3)),
-      Z = texture(t.detail, wp.xy.mul(k).add(o + 0.6));
-    return {
-      X,
-      Y,
-      Z,
-      mix: (f: (v: typeof X) => Node3["x"]) => f(X).mul(tw.x).add(f(Y).mul(tw.y)).add(f(Z).mul(tw.z)),
-    };
-  };
-  const big = tri(0.3, 0),
-    fine = near ? tri(1.4, 0.17) : big;
-  const n = big.mix((v) => v.x),
-    g = fine.mix((v) => v.y),
-    cell = fine.mix((v) => v.z);
-  // beds on the faces, broken by the noise
-  const beds = smoothstep(0.35, 0.65, fract(wp.y.mul(1.2).add(n.mul(1.6)))).mul(float(1).sub(tw.y));
-  const base = color(tint)
-    .mul(0.75)
-    .mul(n.mul(0.9).add(0.5))
-    .mul(g.mul(0.5).add(0.75))
-    .mul(mix(float(1), float(0.72), beds))
-    .mul(P.seed.mul(0.25).add(0.85));
-  // relief: the slope of the coarse noise on each face, bent back into world space
-  const e = 1 / 512;
-  const grad = (uvf: Node2, v: Node4) =>
-    vec2(
-      texture(t.detail, uvf.add(vec2(e, 0))).x.sub(v.x),
-      texture(t.detail, uvf.add(vec2(0, e))).x.sub(v.x),
-    ).mul(22);
-  const gX = grad(wp.zy.mul(0.3), big.X),
-    gY = grad(wp.xz.mul(0.3).add(0.3), big.Y),
-    gZ = grad(wp.xy.mul(0.3).add(0.6), big.Z);
-  const relief = vec3(
-    gY.x.mul(tw.y).add(gZ.x.mul(tw.z)),
-    gX.y.mul(tw.x).add(gZ.y.mul(tw.z)),
-    gX.x.mul(tw.x).add(gY.y.mul(tw.y)),
-  );
-  m.normalNode = near ? transformNormalToView(normalize(nw.sub(relief.mul(0.6)))) : P.normal;
-  const up = smoothstep(0.45, 0.85, nw.y.add(g.sub(0.5).mul(0.5)));
-  const lichen = smoothstep(0.62, 0.8, cell.add(n.mul(0.3))).mul(up.add(0.25).min(1));
+  const R = t.surfaces.triplanar("rock", wp, nw);
+  // (a small noise breaking the edges of the moss, lichen and snow)
+  const g = texture(t.detail, wp.xz.mul(1.4).add(wp.y.mul(0.17))).y;
+  const h = near ? R.height : g,
+    upward = near ? R.normal.y : nw.y;
+  const base = color(tint).mul(0.75).mul(R.color).mul(P.seed.mul(0.25).add(0.85));
+  m.normalNode = near ? transformNormalToView(R.normal) : P.normal;
+  const up = smoothstep(0.45, 0.85, upward.add(g.sub(0.5).mul(0.5)));
+  const lichen = smoothstep(0.62, 0.8, h.mul(0.7).add(g.mul(0.4))).mul(up.add(0.25).min(1));
   const stone = mix(base, mix(vec3(0.16, 0.16, 0.1), vec3(0.2, 0.11, 0.05), P.seed), lichen.mul(0.4));
   // standing in the river: dark and wet up to a forearm over the water, glazed with clear ice, a
   // collar of white ice where the water laps it; no snow on the wet part (a cap of it on top)
   const lvl = texture(t.level, wp.xz.add(HALF).div(SIZE)).r;
   const above = wp.y.sub(lvl);
   const splash = smoothstep(0.7, 0.05, above).mul(smoothstep(-0.6, -0.2, above));
-  const collar = smoothstep(0.09, 0.0, above.abs()).mul(smoothstep(0.35, 0.6, g.add(n.mul(0.3))));
-  m.roughnessNode = mix(float(0.88), float(0.15), splash);
-  // snow caps on every top, a rim on the ledges, plastered on the face to the wind
-  const snow = mood.snowOn(nw.y.add(g.sub(0.5).mul(0.4)), wp, nw).mul(float(1).sub(splash));
+  const collar = smoothstep(0.09, 0.0, above.abs()).mul(smoothstep(0.35, 0.6, g.add(h.mul(0.3))));
+  m.roughnessNode = mix(float(R.rough), float(0.15), splash);
+  // snow caps on every top and on each ledge of the rock's relief, plastered on the face to the wind
+  const snow = mood
+    .snowOn(upward.add(h.sub(0.5).mul(0.3)).add(g.sub(0.5).mul(0.2)), wp, nw)
+    .mul(float(1).sub(splash));
   const wetStone = mix(stone.mul(float(1).sub(splash.mul(0.55))), vec3(0.55, 0.62, 0.68), collar.mul(0.8));
   if (!mossy) {
     m.colorNode = mix(wetStone, mood.SNOW, snow);

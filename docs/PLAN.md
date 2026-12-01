@@ -613,9 +613,15 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   their colour is the scan's variation over the mood's calibrated snow, their normal the snow's
   relief, and thin snow lies in the scan's hollows first. The glints, trails, drift banks and wind
   ripples sit on top. Still to do: parallax occlusion near the camera; wind-packed and slush scans.
-- **M3. Rock, scanned.** Cliff rock with strata on the terrain's steep faces and the crags,
-  triplanar; snow decided from the detailed normal so it lies on every small ledge with dark rock
-  between (Crimson Desert's cliff, RDR2's Grizzlies).
+- **M3. Rock, scanned.** Built: Poly Haven's dark layered rock (`dark_rock_02`) from three sides
+  (`surfaces.ts` `triplanar`, Golus's whiteout blend) on the land's steep faces (`gfx/terrain.ts`),
+  the crags, boulders, slabs and graves (`gfx/flora.ts` `stoneMat`) and the mine's rock
+  (`gfx/stone.ts` `makeCave`), its colour the scan's variation over each one's own grey, its relief
+  the scan's; the rock and the ground meet by the rock's height, raggedly. Snow is decided from the
+  rock's own relief, so it lies on every small shelf of a cliff with the dark face between (Crimson
+  Desert's cliff, RDR2's Grizzlies). The procedural strata and their eight lookups are gone (the scan
+  takes six). The ground's fragment stage was at sixteen textures with the scans, WebGPU's limit:
+  the water's level and the ice moved to the vertex stage, leaving it at fourteen.
 - **M4. Bark and wood, scanned.** Spruce, oak and birch bark; weathered logs, planks and shingles for
   the village, on trim sheets.
 - **M5. The rest of the ground.** Frozen soil, gravel, ice and its cracks, the river's banks.

@@ -27,6 +27,7 @@ import {
 import * as THREE from "three/webgpu";
 import { bump } from "./bump";
 import { rand } from "./rand";
+import type { Surfaces } from "./surfaces";
 
 type V4 = ReturnType<typeof vec3> & { w: ReturnType<typeof float> };
 
@@ -120,23 +121,22 @@ export function makeRuins(world: World, detail: THREE.Texture) {
   return mesh;
 }
 
-export function makeCave(world: World, detail: THREE.Texture) {
+export function makeCave(world: World, detail: THREE.Texture, surfaces: Surfaces) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(world.cave.positions, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(world.cave.normals, 3));
   g.setIndex(new THREE.BufferAttribute(world.cave.indices, 1));
   g.computeBoundingSphere();
   const m = new THREE.MeshStandardNodeMaterial();
+  // the photographed rock (surfaces.ts), the cliffs' own, a shade darker down here, with its relief
+  const R = surfaces.triplanar("rock", positionWorld, normalLocal);
   const d = tri(detail, 0.09, "x"),
-    d2 = tri(detail, 0.5, "y"),
-    w = tri(detail, 0.04, "w");
-  const strata = smoothstep(0.35, 0.65, fract(positionWorld.y.mul(0.18).add(d.mul(1.5))));
-  // grey stone in bands, darker in the cracks; moss and grass on the ledges that face the sky
-  const ledge = smoothstep(0.55, 0.85, normalLocal.y.add(d2.sub(0.5).mul(0.4)));
+    d2 = tri(detail, 0.5, "y");
+  m.normalNode = transformNormalToView(R.normal);
+  // moss and grass on the ledges of its relief that face the sky
+  const ledge = smoothstep(0.55, 0.85, R.normal.y.add(d2.sub(0.5).mul(0.4)));
   m.colorNode = mix(
-    mix(vec3(0.055, 0.056, 0.06), vec3(0.12, 0.112, 0.1), strata.mul(0.6).add(d2.mul(0.4))).mul(
-      w.mul(0.6).add(0.65),
-    ),
+    vec3(0.09, 0.088, 0.085).mul(R.color),
     mix(vec3(0.035, 0.06, 0.02), vec3(0.09, 0.085, 0.04), d),
     ledge.mul(0.85),
   );

@@ -295,7 +295,7 @@ async function boot() {
   // (what roofs the ground keeps the snow off what's under it: gfx/cover.ts)
   const built = new THREE.Group().add(
     roofs(makeRuins(world, detail)),
-    roofs(makeCave(world, detail)),
+    roofs(makeCave(world, detail, surfaces)),
     makeColumn(world, detail, mood),
     roofs(makeTowers(world, models, detail)),
     roofs(village.group),
@@ -353,7 +353,7 @@ async function boot() {
     const terrain = makeTerrain(tex, detail, mood, v.shadows, trails, v.distance, surfaces);
     const flora = makeFlora(
       world,
-      { ground0: tex.ground0, detail, atlas, level: tex.level },
+      { ground0: tex.ground0, detail, atlas, level: tex.level, surfaces },
       mood,
       v.distance,
       models,

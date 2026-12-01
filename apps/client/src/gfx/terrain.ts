@@ -436,41 +436,26 @@ export function groundShade(
   const high = mix(field, vec3(0.1, 0.085, 0.06), smoothstep(0.55, 0.8, C.x.add(D.y.mul(0.3)).sub(0.15))).mul(
     grain,
   );
-  // rock, projected three ways so cliffs aren't smeared: strata run level along the faces
+  // (how square the land faces each axis: the bare ground's relief leans on the top projection)
   const tw0 = macro.abs().pow(vec3(4));
   const tw = tw0.div(tw0.x.add(tw0.y).add(tw0.z));
-  const RX = texture(detail, vec2(wp.y, wp.z).div(13)),
-    RZ = texture(detail, vec2(wp.y, wp.x).div(13));
-  const RX2 = texture(detail, wp.zy.div(3.1)),
-    RZ2 = texture(detail, wp.xy.div(3.1));
-  const rn = RX.x.mul(tw.x).add(RZ.x.mul(tw.z)).add(B.x.mul(tw.y));
-  const rs = RX.w.mul(tw.x).add(RZ.w.mul(tw.z)).add(A.w.mul(tw.y));
-  const rf = RX2.y.mul(tw.x).add(RZ2.y.mul(tw.z)).add(C.y.mul(tw.y));
-  // strata only on faces: flat rock is scree, not stripes
-  const strata = smoothstep(0.25, 0.75, rs.add(wp.y.mul(0.11).sin().mul(0.2))).mul(
-    smoothstep(0.8, 0.4, tw.y),
-  );
-  // lichen in pale green and rust on the faces that see the sky
-  const rcell = RX2.z.mul(tw.x).add(RZ2.z.mul(tw.z)).add(D.z.mul(tw.y));
-  const lichen = smoothstep(0.55, 0.8, rcell.mul(0.6).add(rf.mul(0.6)).sub(0.1))
+  // The rock, photographed (surfaces.ts): dark layered rock laid from three sides so the cliffs aren't
+  // smeared, at its real size; its colour the scan's variation over a weathered grey, its own relief
+  // for the normal. Lichen, pale green and rust, on its raised parts where they see the sky.
+  const R = surfaces.triplanar("rock", wp, macro);
+  const lichen = smoothstep(0.55, 0.8, R.height.mul(0.6).add(D.z.mul(0.5)).sub(0.1))
     .mul(smoothstep(-0.2, 0.6, macro.y))
     .mul(smoothstep(0.45, 0.6, A.y));
+  const rock = mix(
+    vec3(0.13, 0.125, 0.115).mul(R.color),
+    mix(vec3(0.15, 0.16, 0.09), vec3(0.2, 0.1, 0.04), smoothstep(0.4, 0.7, A.x)),
+    lichen.mul(0.55),
+  );
   // the winter's snow on everything that faces the sky (mood.ts), and the peaks' own above 225 m
   const snow = smoothstep(225, 265, wp.y.add(A.x.mul(45)).add(B.x.mul(10)))
     .mul(smoothstep(0.55, 0.8, macro.y.add(B.y.mul(0.15))))
     .max(mood.snowOn(macro.y.add(B.y.sub(0.5).mul(0.12)), wp))
     .toVar();
-  const rock = mix(
-    mix(
-      mix(vec3(0.14, 0.13, 0.115), vec3(0.05, 0.047, 0.045), strata)
-        .mul(rn.mul(0.8).add(0.55))
-        .mul(rf.mul(0.6).add(0.7)),
-      mix(vec3(0.15, 0.16, 0.09), vec3(0.2, 0.1, 0.04), smoothstep(0.4, 0.7, A.x)),
-      lichen.mul(0.55),
-    ),
-    vec3(0.62, 0.66, 0.72).mul(C.x.mul(0.2).add(0.85)),
-    snow,
-  );
   // packed dirt with gravel and the odd larger stone pressed in
   const road = mix(
     vec3(0.11, 0.084, 0.058),
@@ -479,8 +464,8 @@ export function groundShade(
   ).mul(B.x.mul(0.4).add(0.75).mul(grain));
   const sum = max(g0.x.add(g0.y).add(g0.z).add(g0.w), 0.001);
   const regional = forest.mul(g0.x).add(mire.mul(g0.y)).add(keep.mul(g0.z)).add(high.mul(g0.w)).div(sum);
-  // height-blend: rock wins where its detail is high, so the edge is ragged, not a smear
-  const rk = smoothstep(0.35, 0.65, rockW.add(B.x.sub(0.5).mul(0.5)));
+  // height-blend: rock wins where its own relief stands high, so the edge is ragged, not a smear
+  const rk = smoothstep(0.35, 0.65, rockW.add(B.x.sub(0.5).mul(0.3)).add(R.height.sub(0.5).mul(0.4)));
   const rd = smoothstep(0.3, 0.6, g1.y.add(C.y.sub(0.5).mul(0.3)));
   // loose stones: gravel on the roads, a scatter on dry ground, none in the mire
   // (stream beds are cobbled: the water took the soil and left the stones)
@@ -569,14 +554,20 @@ export function groundShade(
   const well = { dip: varying(w0.dip), slope: varying(w0.slope) };
   // the splash line along open water (world: river.ts): the bank a hand to a forearm above it is wet
   // stone glazed with ice, no snow on it (where the water's frozen, the snow runs out onto the ice)
-  const lvl = texture(tex.level, wp.xz.add(HALF).div(SIZE)).r;
-  const iceNear = texture(tex.ice, uv).level(float(2)).r;
+  // (both read per vertex, smooth as they are: the fragment stage holds sixteen textures and the
+  // ground's already reads fourteen)
+  const lvl = varying(texture(tex.level, wp.xz.add(HALF).div(SIZE)).level(float(0)).r);
+  const iceNear = varying(texture(tex.ice, uv).level(float(2)).r);
   const splash = smoothstep(lvl.add(0.8), lvl.add(0.04), wp.y)
     .mul(smoothstep(0.03, 0.0, iceNear))
     .mul(smoothstep(-0.3, 0.1, wp.y.sub(lvl)))
     .toVar();
   // and under the water, the bed: no snow, wet stone and silt (seen through it: water.ts)
   const bed = smoothstep(lvl.add(0.02), lvl.sub(0.06), wp.y).toVar();
+  // Snow on every ledge of the rock, the dark face showing between (Crimson Desert's cliffs, RDR2's
+  // Grizzlies): decided by the rock's own relief, not the land's slope, so a cliff the slope would
+  // leave bare holds snow on each small shelf that faces the sky.
+  const ledge = mood.snowOn(R.normal.y.add(R.height.sub(0.5).mul(0.2)), wp).mul(rk);
   // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
   const cover = snow
     .mul(float(1).sub(channel.mul(0.5)))
@@ -588,6 +579,7 @@ export function groundShade(
         dr.add(B.y.sub(0.5).mul(0.4)).add(C.x.sub(0.5).mul(0.15)).sub(powder.height.sub(0.5).mul(0.2)),
       ),
     )
+    .max(ledge)
     .mul(float(1).sub(splash.mul(0.9)))
     .mul(float(1).sub(bed))
     .toVar();
@@ -657,7 +649,7 @@ export function groundShade(
     .mul(float(1).sub(splash.mul(0.45)))
     .mul(float(1).sub(bed.mul(0.4)))
     .mul(shade);
-  // detail normal: the ground's slope from the top projection, the rock's from the side ones
+  // detail normal: the bare ground's slope from the top projection (the rock brings its own)
   const e = 1 / 512;
   // (gradients of the plain fetches: the blended ones would differ by the blend, not the slope)
   const dB = vec2(
@@ -668,22 +660,7 @@ export function groundShade(
     texture(detail, s2.add(vec2(e, 0))).x.sub(C0.x),
     texture(detail, s2.add(vec2(0, e))).x.sub(C0.x),
   );
-  const bump = dB.mul(mix(float(6), float(12), rk)).add(dC.mul(mix(float(3), float(7), rk.max(rd))));
-  const sx = vec2(wp.y, wp.z).div(13),
-    sz = vec2(wp.y, wp.x).div(13);
-  const gX = vec2(
-    texture(detail, sx.add(vec2(e, 0))).x.sub(RX.x),
-    texture(detail, sx.add(vec2(0, e))).x.sub(RX.x),
-  ).mul(36);
-  const gZ = vec2(
-    texture(detail, sz.add(vec2(e, 0))).x.sub(RZ.x),
-    texture(detail, sz.add(vec2(0, e))).x.sub(RZ.x),
-  ).mul(36);
-  const side = vec3(
-    gZ.y.negate().mul(tw.z),
-    gX.x.negate().mul(tw.x).sub(gZ.x.mul(tw.z)),
-    gX.y.negate().mul(tw.x),
-  ).mul(rk);
+  const bump = dB.mul(6).add(dC.mul(mix(float(3), float(7), rd)));
   // each stone rounded up out of the soil
   // (the stone texture is laid turned: turn its slope back into world x and z)
   const dS = vec2(
@@ -702,22 +679,26 @@ export function groundShade(
     .cos()
     .mul(smoothstep(0.35, 0.75, A.y.add(C.y.mul(0.4))))
     .mul(0.09);
+  // bare: the ground's relief, or the rock's own; under snow: the snow's relief and the wind's
+  // ripples over the land's slope (over the rock's on a ledge, so the snow on a shelf faces up)
+  const bareN = mix(
+    normalize(
+      macro.add(vec3(bump.x.add(dD.x).negate(), 0, bump.y.add(dD.y).negate()).mul(tw.y.mul(0.7).add(0.3))),
+    ),
+    R.normal,
+    rk,
+  );
+  const snowN0 = mix(macro, R.normal, rk)
+    .add(snowSlope)
+    .add(vec3(wd.x, 0, wd.y).mul(ripple).mul(float(1).sub(trail)));
   const n0 = normalize(
-    macro
-      .add(
-        vec3(bump.x.add(dD.x).negate(), 0, bump.y.add(dD.y).negate())
-          .mul(tw.y.mul(0.7).add(0.3))
-          .mul(float(1).sub(cover)),
-      )
-      .add(side.mul(float(1).sub(cover)))
-      .add(snowSlope.mul(cover))
-      .add(vec3(wd.x, 0, wd.y).mul(ripple).mul(cover).mul(float(1).sub(trail)))
+    mix(bareN, snowN0, cover)
       .add(vec3(bankN.x.negate(), 0, bankN.y.negate()))
       .add(trailN),
   );
   const rough0 = mix(
     mix(
-      mix(mix(float(0.95), float(0.85), rk), float(0.78), peb),
+      mix(mix(float(0.95), float(R.rough), rk), float(0.78), peb),
       float(0.25),
       wet.mul(g0.y).max(channel.mul(0.45)),
     ),

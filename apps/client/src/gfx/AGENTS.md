@@ -34,6 +34,9 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 - **Each system reads its own video level where it's made** (`video.ts`).
 - **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame
   budget*).
+- **The ground's fragment stage reads fourteen textures of sixteen** (WebGPU's guaranteed limit,
+  counted with the shadow map, the sky's light and three's DFG table): count before adding one, and
+  read what's smooth per vertex instead (`varying`, as the water's level and the ice are).
 - **A shader's random comes from `rand.ts`,** never from three's `hash` on a float: `hash` takes an
   unsigned integer, so negative seeds clamp to 0 and fractions drop to their whole part.
 - **Motion vectors see the positionNode.** `post.ts` makes three take a vertex's last position after
