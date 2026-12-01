@@ -634,7 +634,9 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 - **L1. Cascaded shadows** (A3): four cascades, the nearest 25 m redrawn every frame (the figures'
   shadows live, sharp at the body), farther ones in turn; penumbras that widen with the distance to
-  the caster; the marched air reading the cascades.
+  the caster; the marched air reading the cascades. Until then the figures cast into a 24 m map of
+  their own drawn every frame (`gfx/mood.ts`), so a body's shadow moves with it while the sun's map
+  stays held.
 - **L2. Occlusion at every scale.** The land's sky visibility baked from the heightmap (gullies and
   forest floors darker than open snow); occlusion baked into every asset in Blender; specular
   occlusion so the shade doesn't shine.

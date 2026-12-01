@@ -42,7 +42,7 @@ import {
 import { poseAt, type Remote } from "../net";
 import { bump } from "./bump";
 import type { Rig } from "./models";
-import type { MoodState } from "./mood";
+import { FIGURES, type MoodState } from "./mood";
 import type { Puffs } from "./puffs";
 import type { Wind } from "./wind";
 
@@ -469,6 +469,8 @@ export function makeWanderers(
       if (!sk.isMesh) return;
       sk.material = mat;
       sk.castShadow = sk.receiveShadow = true;
+      // (on their own layer: they cast only into the figures' shadow map, drawn every frame: mood.ts)
+      sk.layers.set(FIGURES);
       sk.frustumCulled = false;
       meshes.push(sk);
     });

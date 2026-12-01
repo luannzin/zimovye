@@ -34,11 +34,15 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
   analytically, so neither counts the other's air. What the march can't see (the overlay) takes
   `mood.fogAll`, the whole way.
 - **Each region's look is a mood** (`mood.ts` `MOODS`); the clock's night is `mood.night`.
+- **The sun's shadow map is held** and redrawn only when its box moves 3 m or the sun turns, so
+  nothing that moves may cast into it. The figures live on their own layer (`mood.ts` `FIGURES`) and
+  cast into a small map round the camera drawn every frame, which the sun's shadow multiplies in;
+  a camera that should see them enables that layer.
 - **Each system reads its own video level where it's made** (`video.ts`).
 - **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame
   budget*).
-- **The ground's fragment stage reads thirteen textures of sixteen** (WebGPU's guaranteed limit,
-  counted with the shadow map, the sky's light and three's DFG table): count before adding one, and
+- **The ground's fragment stage reads fourteen textures of sixteen** (WebGPU's guaranteed limit,
+  counted with both shadow maps, the sky's light and three's DFG table): count before adding one, and
   read what's smooth per vertex instead (`varying`, as the water's level and the ice are).
 - **A shader's random comes from `rand.ts`,** never from three's `hash` on a float: `hash` takes an
   unsigned integer, so negative seeds clamp to 0 and fractions drop to their whole part.

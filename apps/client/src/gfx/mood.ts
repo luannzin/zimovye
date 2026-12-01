@@ -14,10 +14,12 @@ import {
   max,
   min,
   mix,
+  mul,
   normalize,
   positionWorld,
   pow,
   select,
+  shadow,
   sin,
   smoothstep,
   texture,
@@ -28,6 +30,10 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+
+/** The layer the figures are drawn on: everything that moves and casts (wanderers.ts). */
+export const FIGURES = 4;
+
 import { rand } from "./rand";
 import type { Wind } from "./wind";
 
@@ -363,6 +369,23 @@ export function makeMood(
   // the shadow map is redrawn only when the box moves a few metres or the sun turns (abyssal-garden
   // draws its once); swaying leaves keep the shadow of where they were, which nobody can see
   sun.shadow.autoUpdate = false;
+  // ...so the figures aren't in it: a body moving under a held map would leave its shadow behind.
+  // They cast into a small map of their own round the camera, drawn every frame from the same sun,
+  // and the sun's shadow is both maps' at once (only the figures in that map: a few draws).
+  // (the sun's shadow camera keeps a second layer, or three hands it the view's, figures and all)
+  sun.shadow.camera.layers.enable(31);
+  const bodies = new THREE.DirectionalLight();
+  bodies.castShadow = true;
+  bodies.shadow.bias = -0.0003;
+  bodies.shadow.normalBias = 0.03;
+  bodies.shadow.camera.layers.set(FIGURES);
+  const B = 12;
+  Object.assign(bodies.shadow.camera, { left: -B, right: B, top: B, bottom: -B, near: 1, far: 120 });
+  bodies.shadow.camera.updateProjectionMatrix();
+  (sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = mul(
+    shadow(sun) as never,
+    shadow(bodies) as never,
+  );
   const lastBox = new THREE.Vector3(),
     lastSun = new THREE.Vector3();
   let S = 95;
@@ -375,6 +398,7 @@ export function makeMood(
     S = shadows > 2 ? 120 : 95;
     // (the shadow node resizes its map to this on its next draw)
     sun.shadow.mapSize.set(size, size);
+    bodies.shadow.mapSize.setScalar(shadows > 1 ? 2048 : 1024);
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 900 });
     sun.shadow.camera.updateProjectionMatrix();
     lastBox.set(1e9, 0, 0);
@@ -720,6 +744,16 @@ export function makeMood(
       sun.position.copy(lastBox).addScaledVector(lastSun, 450);
       sun.target.updateMatrixWorld();
     }
+    // the figures' map follows every frame, along the sun as it is now (snapped the same way)
+    const fine = (B * 2) / bodies.shadow.mapSize.x;
+    bodies.target.position
+      .copy(right)
+      .multiplyScalar(Math.round(p.dot(right) / fine) * fine)
+      .addScaledVector(up2, Math.round(p.dot(up2) / fine) * fine)
+      .addScaledVector(L, c2);
+    bodies.position.copy(bodies.target.position).addScaledVector(L, 60);
+    bodies.updateMatrixWorld();
+    bodies.target.updateMatrixWorld();
     dome.position.copy(p);
   }
 

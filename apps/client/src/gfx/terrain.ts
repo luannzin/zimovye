@@ -281,7 +281,10 @@ export function makeTerrain(
     // long shadows past the shadow map's box: hills and ridges shading the land beyond them
     // (inside the box the shadow map has it, and a 1 m heightmap would only add stair-steps)
     const longShadow = shadows > 1 ? mix(float(1), far, beyond) : float(1);
-    m.receivedShadowNode = Fn(([s]: [THREE.Node<"float">]) => s.mul(dapple).mul(longShadow)) as never;
+    // (three calls this once for each of the sun's two shadow maps, its own and the figures' (mood.ts):
+    // each takes the square root, so the two together darken by the whole factor once)
+    const own = dapple.mul(longShadow).sqrt().toVar();
+    m.receivedShadowNode = Fn(([s]: [THREE.Node<"float">]) => s.mul(own)) as never;
     return m;
   }
 

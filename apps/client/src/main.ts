@@ -52,7 +52,7 @@ import { makeFlora } from "./gfx/flora";
 import { makeGrass } from "./gfx/grass";
 import { makeLoot } from "./gfx/loot";
 import { loadModels, loadRig } from "./gfx/models";
-import { makeMood } from "./gfx/mood";
+import { FIGURES, makeMood } from "./gfx/mood";
 import { overlay } from "./gfx/overlay";
 import { makeParticles } from "./gfx/particles";
 import { makePost } from "./gfx/post";
@@ -267,6 +267,7 @@ async function boot() {
   await breathe();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 3200);
+  camera.layers.enable(FIGURES);
   const tex = groundTextures(world);
   const detail = detailTexture();
   const wind = makeWind(world.seed);
