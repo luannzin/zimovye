@@ -23,6 +23,7 @@ import {
   mix,
   normalize,
   normalLocal,
+  positionGeometry,
   positionLocal,
   positionWorld,
   pow,
@@ -57,7 +58,7 @@ type Tex = {
   detail: THREE.Texture;
   atlas: THREE.Texture;
   level: THREE.Texture;
-  /** the photographed rock */
+  /** the photographed surfaces: rock, bark, wood */
   surfaces: Surfaces;
 };
 
@@ -98,6 +99,13 @@ type Place = {
   position: THREE.Node<"vec3"> | null;
   normal: THREE.Node<"vec3">;
   world: THREE.Node<"vec3">;
+  /**
+   * The vertex in the model's own frame at its placed size, still in the wind: what a texture laid on
+   * the shape follows. (Under a positionNode three hands `positionLocal` the placed position.)
+   */
+  local: THREE.Node<"vec3">;
+  /** A direction in the model's own frame turned as the instance stands. */
+  turn: (v: THREE.Node<"vec3">) => THREE.Node<"vec3">;
   seed: Node1;
   /** how loaded this vertex's bough is with snow (1 off the spruces) */
   load: Node1;
@@ -109,6 +117,8 @@ function still(): Place {
     position: null,
     normal: transformNormalToView(normalLocal),
     world: normalLocal,
+    local: positionGeometry,
+    turn: (v) => v,
     seed: float(0.5),
     load: float(1),
   };
@@ -160,60 +170,67 @@ function placed(s: Slot, wind: number, flutter: number, boughs?: Boughs): Place 
     }
     return vec3(c.mul(lp.x).add(sn.mul(lp.z)), lp.y, sn.negate().mul(lp.x).add(c.mul(lp.z))).add(inst.xyz);
   })();
-  const nl = normalLocal;
-  const world = vec3(c.mul(nl.x).add(sn.mul(nl.z)), nl.y, sn.negate().mul(nl.x).add(c.mul(nl.z)));
+  const turn = (v: THREE.Node<"vec3">) =>
+    vec3(c.mul(v.x).add(sn.mul(v.z)), v.y, sn.negate().mul(v.x).add(c.mul(v.z)));
+  const world = turn(normalLocal);
   const normal = transformNormalToView(world);
-  return { position, normal, world, seed: rand(inst.x.mul(0.37).add(inst.z.mul(1.71))), load };
+  return {
+    position,
+    normal,
+    world,
+    local: positionGeometry.mul(sc),
+    turn,
+    seed: rand(inst.x.mul(0.37).add(inst.z.mul(1.71))),
+    load,
+  };
 }
 
-/** `crown`: the height (the model's own) above which the limbs are inside a crown, out of most of the driven snow. */
-function barkMat(P: Place, t: Tex, mood: MoodState, tint: number, moss: number, crown = Infinity) {
+/**
+ * Bark, photographed (surfaces.ts: `skin`), laid from three sides in the tree's own frame (Blender's
+ * skinned trunks have no UVs), so it runs up the trunk and stays put as the tree sways; its colour the
+ * scan's variation over the kind's own tone, its relief the scan's. `crown`: the height (the model's
+ * own) above which the limbs are inside a crown, out of most of the driven snow.
+ */
+function barkMat(
+  P: Place,
+  t: Tex,
+  mood: MoodState,
+  skin: string,
+  tint: number,
+  moss: number,
+  crown = Infinity,
+) {
   const m = new THREE.MeshStandardNodeMaterial();
   if (P.position) m.positionNode = P.position;
-  m.normalNode = P.normal;
-  // bark projected from the sides in the tree's own space (Blender's skinned trunks have no UVs):
-  // the ridge channel stretched up the trunk is the furrows
-  const pl = positionLocal,
-    nl = normalLocal;
-  const wx = nl.x.abs().pow(3),
-    wz = nl.z.abs().pow(3),
-    ws = wx.add(wz).add(0.0001);
-  const side = (k: Node2) =>
-    texture(t.detail, vec2(pl.z, pl.y).mul(k))
-      .mul(wx)
-      .add(texture(t.detail, vec2(pl.x, pl.y).mul(k).add(0.5)).mul(wz))
-      .div(ws);
-  const d = side(vec2(1.4, 0.3));
-  const d2 = side(vec2(3.1, 1.6));
-  // furrows dark and deep, the plates between them lighter
-  const furrow = smoothstep(0.15, 0.65, d.w);
+  const B = t.surfaces.triplanar(skin, P.local, normalLocal);
+  const nw = P.turn(B.normal);
+  m.normalNode = transformNormalToView(nw);
   // (deep in a spruce's crown the trunk is in the boughs' shade)
   const shut = attribute("ao", "float");
   // (the wind's side of a limb in the crown is turned from it: the crown breaks the wind)
-  const lee =
-    crown < Infinity ? float(1).sub(smoothstep(crown, crown + 2.5, positionLocal.y).mul(0.7)) : float(1);
+  const lee = crown < Infinity ? float(1).sub(smoothstep(crown, crown + 2.5, P.local.y).mul(0.7)) : float(1);
   const nWind = vec3(P.world.x.mul(lee), P.world.y, P.world.z.mul(lee));
-  const base = color(tint)
-    .mul(furrow.mul(0.8).add(0.3))
-    .mul(d2.x.mul(0.5).add(0.75))
-    .mul(shut.mul(0.6).add(0.4));
-  const up = smoothstep(0.1, 0.8, normalLocal.y.add(d2.y.mul(0.5)));
-  const low = smoothstep(4, 0.5, positionLocal.y);
-  // moss on the roots and what faces up; over it, snow along the tops of the boughs and plastered
-  // up the side of the trunk that faces the wind, where nothing keeps it off (`ao`: a spruce's own
-  // crown shelters its trunk; off a bough that's let its snow go, less)
+  const base = B.color.mul(color(tint)).mul(shut.mul(0.6).add(0.4));
+  // moss in the furrows near the roots and on what faces up, the plates between them bare
+  const up = smoothstep(0.35, 0.85, nw.y.add(B.height.sub(0.5).mul(0.6)));
+  const low = smoothstep(1.8, 0.2, P.local.y).mul(smoothstep(0.7, 0.35, B.height));
+  // over it, snow along the tops of the boughs and caught on the bark's plates, plastered up the side
+  // of the trunk that faces the wind, where nothing keeps it off (`ao`: a spruce's own crown shelters
+  // its trunk; off a bough that's let its snow go, less)
   m.colorNode = mix(
-    mix(base, vec3(0.05, 0.085, 0.025).mul(d2.x.add(0.6)), max(up, low).mul(moss)),
+    mix(base, vec3(0.05, 0.085, 0.025).mul(B.color), max(up, low).mul(moss)),
     mood.SNOW,
     mood
-      .snowOn(P.world.y.add(d2.y.sub(0.5).mul(0.3)), positionWorld, nWind)
+      .snowOn(nw.y.add(B.height.sub(0.5).mul(0.3)), positionWorld, nWind)
       .mul(0.9)
       // (squared: a little snow on dark bark already reads pale)
       .mul(shut.pow(2))
       .mul(P.load.mul(0.7).add(0.3)),
   );
-  m.normalNode = bump(P.normal as never, furrow.mul(0.035).add(d2.y.mul(0.008)));
-  m.roughnessNode = float(0.92);
+  // (the furrows a little rougher than the plates the weather has worn)
+  m.roughnessNode = float(B.rough)
+    .add(smoothstep(0.6, 0.2, B.height).mul(0.06))
+    .min(1);
   return m;
 }
 
@@ -326,8 +343,8 @@ function snowMat(P: Place, t: Tex, mood: MoodState) {
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 });
   if (P.position) m.positionNode = P.position;
   const wp = positionWorld;
-  const n1 = texture(t.detail, positionLocal.xz.mul(0.9).add(positionLocal.y.mul(0.37))),
-    n2 = texture(t.detail, positionLocal.xy.mul(3.1).add(positionLocal.z.mul(0.5)));
+  const n1 = texture(t.detail, wp.xz.mul(0.9).add(wp.y.mul(0.37))),
+    n2 = texture(t.detail, wp.xy.mul(3.1).add(wp.z.mul(0.5)));
   // where the weather has little, the ridges break up; the wind's side holds more
   const lies = mood.snowOn(P.world.y.add(0.55), wp, P.world);
   const patch = n1.x.mul(0.7).add(n2.y.mul(0.3));
@@ -463,8 +480,8 @@ export function makeFlora(
     (wind: number, flutter: number, mat: (P: Place) => THREE.MeshStandardNodeMaterial, b?: Boughs): Part =>
     (s) =>
       mat(s ? placed(s, wind, flutter, b) : still());
-  const bark = (tint: number, wind: number, moss: number, b?: Boughs, crown?: number): Part =>
-    at(wind, 0, (P) => barkMat(P, t, mood, tint, moss, crown), b);
+  const bark = (skin: string, tint: number, wind: number, moss: number, b?: Boughs, crown?: number): Part =>
+    at(wind, 0, (P) => barkMat(P, t, mood, skin, tint, moss, crown), b);
   const leaf = (a: number, c: number, wind: number): Part => at(wind, 0.05, (P) => leafMat(P, t, mood, a, c));
   const stone = (tint: number, mossy: boolean, near = true): Part =>
     at(0, 0, (P) => stoneMat(P, t, mood, tint, mossy, near && q > 0));
@@ -485,11 +502,11 @@ export function makeFlora(
         return {
           near: [
             // oaks keep their dead leaves through the winter
-            [g("bark", 0), bark(0x5a4a3c, 0.25, 1, undefined, 4)],
+            [g("bark", 0), bark("bark_oak", 0x5a4a3c, 0.25, 1, undefined, 4)],
             [g("leaves", 0), leaf(0xb3967a, 0xc49a6c, 0.3)],
           ],
           far: [
-            [g("bark", 1), bark(0x5a4a3c, 0.25, 1, undefined, 4)],
+            [g("bark", 1), bark("bark_oak", 0x5a4a3c, 0.25, 1, undefined, 4)],
             [g("leaves", 1), leaf(0xb3967a, 0xc49a6c, 0.3)],
           ],
         };
@@ -508,7 +525,7 @@ export function makeFlora(
       variants: range(3).map((i) => {
         const g = (part: string, lod: number) => model(models, `spruce${i}_${part}_lod${lod}`);
         const parts = (lod: number): [THREE.BufferGeometry, Part][] => [
-          [g("bark", lod), bark(0x40332a, 0.12, 0.25, boughs)],
+          [g("bark", lod), bark("bark_spruce", 0x4a3d33, 0.12, 0.25, boughs)],
           [g("leaves", lod), at(0.15, 0.03, (P) => needleMat(P, t, mood), boughs)],
           [g("snow", lod), at(0.15, 0.03, (P) => snowMat(P, t, mood), boughs)],
         ];
@@ -522,8 +539,8 @@ export function makeFlora(
       radius: 9,
       shadow: true,
       variants: range(3).map((i) => ({
-        near: [[model(models, `dead${i}_bark_lod0`), bark(0x4c4640, 0.12, 0.35)]],
-        far: [[model(models, `dead${i}_bark_lod1`), bark(0x4c4640, 0.12, 0.35)]],
+        near: [[model(models, `dead${i}_bark_lod0`), bark("wood", 0x6a655e, 0.12, 0.35)]],
+        far: [[model(models, `dead${i}_bark_lod1`), bark("wood", 0x6a655e, 0.12, 0.35)]],
       })),
     },
     // (no ferns: the winter has laid them flat under the snow; the world still places them)

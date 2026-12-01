@@ -1,4 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -34,10 +36,38 @@ const shots = (): Plugin => ({
   },
 });
 
+/**
+ * three's Basis transcoder, which its KTX2 loader fetches by name from one folder (gfx/surfaces.ts),
+ * served at `basis/` in dev and written there in the build, straight from the installed three so it
+ * always matches the loader. (The loader's own default, a URL beside itself, points nowhere once the
+ * dev server has pre-bundled it.)
+ */
+const basis = (): Plugin => {
+  const dir = dirname(
+    createRequire(import.meta.url).resolve("three/examples/jsm/libs/basis/basis_transcoder.js"),
+  );
+  const files = { "basis_transcoder.js": "text/javascript", "basis_transcoder.wasm": "application/wasm" };
+  return {
+    name: "basis",
+    configureServer(server) {
+      server.middlewares.use("/basis", (req, res, next) => {
+        const name = (req.url ?? "").slice(1) as keyof typeof files;
+        if (!(name in files)) return next();
+        res.setHeader("Content-Type", files[name]);
+        res.end(readFileSync(join(dir, name)));
+      });
+    },
+    generateBundle() {
+      for (const name of Object.keys(files))
+        this.emitFile({ type: "asset", fileName: `basis/${name}`, source: readFileSync(join(dir, name)) });
+    },
+  };
+};
+
 export default defineConfig({
   // relative asset paths: the same build works at a domain root and under a subpath
   base: "./",
-  plugins: [react(), tailwindcss(), shots()],
+  plugins: [react(), tailwindcss(), shots(), basis()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: { target: "es2023", chunkSizeWarningLimit: 2000 },
   worker: { format: "es" },

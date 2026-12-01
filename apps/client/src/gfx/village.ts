@@ -24,18 +24,24 @@ import {
   texture,
   time,
   transformNormalToView,
-  vec2,
   vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { type Models, model } from "./models";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
+import type { Surfaces } from "./surfaces";
 import { placedMesh, turn } from "./towers";
 
 type F = ReturnType<typeof float>;
 
-export function makeVillage(world: World, models: Models, detail: THREE.Texture, mood: MoodState) {
+export function makeVillage(
+  world: World,
+  models: Models,
+  detail: THREE.Texture,
+  mood: MoodState,
+  surfaces: Surfaces,
+) {
   const group = new THREE.Group();
   const V = world.village;
 
@@ -43,28 +49,29 @@ export function makeVillage(world: World, models: Models, detail: THREE.Texture,
   const material = (A: V4, S: V4) => {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     m.positionNode = turn(positionLocal as never, A.w).add(A.xyz);
-    const nw = turn(normalLocal as never, A.w);
-    m.normalNode = transformNormalToView(nw);
     const id = attribute("sway", "float"),
       ao = attribute("ao", "float"),
       flag = attribute("extra", "float");
     const is = (v: number) => smoothstep(0.1, 0.0, id.sub(v).abs());
     const wp = positionWorld;
+    // The wood, photographed (surfaces.ts): weathered grey, split along its grain, laid from three
+    // sides in the piece's own frame with the grain lying along the walls; logs, boards and trim
+    // (under its paint too) take its relief.
+    const W = surfaces.triplanar("wood", positionGeometry, normalLocal, true);
+    const isWood = is(0).add(is(0.2)).add(is(0.4));
+    const nw = turn(mix(normalLocal, W.normal, isWood) as never, A.w);
+    m.normalNode = transformNormalToView(nw);
     // one random per placed piece, for its paint and whether anyone's home
     const seed = rand(A.x.mul(0.173).add(A.z.mul(0.311)));
-    // grain: the detail noise stretched along whichever horizontal axis the face runs
-    const grain = vec2(0.25, 2.2);
     const n1 = texture(detail, wp.xz.mul(0.35).add(wp.y.mul(0.11))).x,
-      n2 = texture(detail, wp.xy.mul(grain))
-        .y.mul(nw.z.abs())
-        .add(texture(detail, wp.zy.mul(grain)).y.mul(nw.x.abs())),
       big = texture(detail, wp.xz.mul(0.05).add(wp.y.mul(0.03))).x;
     // silver-grey weathered pine, the lower logs darker with damp; char where it burned
-    const log = mix(color(0x2a221b), color(0x4a4239), n2.mul(0.6).add(n1.mul(0.4)))
-      .mul(0.55)
+    const log = W.color
+      .mul(color(0x3a3229))
+      .mul(0.7)
       .mul(mix(float(0.7), float(1), smoothstep(0.0, 1.6, positionGeometry.y)));
     const charred = mix(log, color(0x070605), flag.mul(smoothstep(0.3, 0.7, n1.add(0.3))));
-    const plank = mix(color(0x34302b), color(0x544c43), n2).mul(0.5);
+    const plank = W.color.mul(color(0x443e37)).mul(0.6);
     // trim: white, sky blue, green or ochre, peeling to bare wood
     const paint = mix(
       mix(color(0x9ea4a6), color(0x3f6d8c), step(0.3, seed)),
@@ -91,14 +98,20 @@ export function makeVillage(world: World, models: Models, detail: THREE.Texture,
       .add(iron.mul(is(0.6)))
       .add(glass.mul(is(0.8)))
       .add(masonry.mul(is(1)));
-    // (a thin board seen from behind faces the other way: its back isn't plastered)
+    // (a thin board seen from behind faces the other way: its back isn't plastered; on wood the snow
+    // catches along the grain's splits first)
     const snow = mood
-      .snowOn(nw.y.add(n1.sub(0.5).mul(0.3)), wp, nw.mul(faceDirection))
+      .snowOn(
+        nw.y.add(n1.sub(0.5).mul(0.3)).add(W.height.sub(0.5).mul(isWood).mul(0.25)),
+        wp,
+        nw.mul(faceDirection),
+      )
       .mul(float(1).sub(is(0.8)));
     m.colorNode = mix(base.mul(ao), mood.SNOW, snow);
     m.roughnessNode = mix(
-      float(0.9)
-        .mul(is(0).add(is(0.2)).add(is(0.4)).add(is(1)))
+      float(W.rough)
+        .mul(isWood)
+        .add(float(0.9).mul(is(1)))
         .add(mix(float(0.45), float(0.85), rust).mul(is(0.6)))
         .add(float(0.08).mul(is(0.8))),
       float(0.6),

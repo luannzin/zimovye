@@ -17,7 +17,7 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 | `survivor.py` | The survivor: body, clothes and gear variants, motion |
 | `mocap.py` | Retargeting motion capture onto the survivor |
 | `items.py` | The small things' pictures for the HUD: each Soviet object modelled, lit and outlined, rendered in Cycles to a 256 px PNG (`-- apps/client/public/items [kind ...]`; a list of kinds renders only those). Given `-- apps/client/public/models/items.glb` instead, the things that lie about as models at their real size and a quarter of the detail, each part's colour in COLOR_0 (`gfx/loot.ts`) |
-| `surfaces.py` | The scanned surfaces: Poly Haven's CC0 photographed snow and rock, fetched into `out/surfaces` (gitignored) and packed for the game's texture arrays into `apps/client/public/surfaces` (a colour and a surface image each, and `surfaces.json`); writes `assets/LICENSES.md` from its list |
+| `surfaces.py` | The scanned surfaces (CC0, from Poly Haven and ambientCG): four snows, rock, two barks, weathered wood, leaf litter, soil, pebbles. Fetched into `out/surfaces` (gitignored), packed into two KTX2 texture arrays in `apps/client/public/surfaces` (`color.ktx2` with height in alpha, `normal.ktx2` at half size) and `surfaces.json`; writes `assets/LICENSES.md` from its list. Encodes with Khronos's `ktx` (KTX-Software 4.4: on the PATH, or its Windows installer unpacked with 7-Zip into `out/ktx`); about 12 minutes |
 | `setup.sh` | Fetches what `survivor.py` needs into `out/` (gitignored) |
 
 ## Local contracts
@@ -27,8 +27,8 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 - **Outside data comes in through two scripts.** The survivor starts from MPFB's CC0 human
   (anatomy), CMU motion capture and Mixamo's locomotion (`setup.sh` says where each goes; build it
   with `BLENDER_USER_RESOURCES` pointing at `tools/blender/out/blender-user`, the header of
-  `setup.sh`). The surfaces start from Poly Haven's CC0 scans (`surfaces.py`). Every outside asset
-  is in `assets/LICENSES.md`.
+  `setup.sh`). The surfaces start from Poly Haven's and ambientCG's CC0 scans (`surfaces.py`). Every
+  outside asset is in `assets/LICENSES.md`.
 
 ## Verification
 

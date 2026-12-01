@@ -24,7 +24,7 @@ kit and the shared world's rules, and meets other players through a Trystero lob
 | `src/gfx/` | Drawing (own `AGENTS.md`) |
 | `src/ui/` | The interface (own `AGENTS.md`) |
 | `src/components/ui/` | coss ui components, copied as they are and never edited |
-| `public/models/`, `public/items/`, `public/surfaces/` | Blender outputs (`tools/blender`): the models, the small things' pictures, the scanned surfaces (`surfaces.py`); never edited by hand |
+| `vite.config.ts` | Dev only: frames and bench tables written to `shots/` (`__shot`); always: three's Basis transcoder at `basis/`, for the scanned surfaces' KTX2 (`gfx/surfaces.ts`) || `public/models/`, `public/items/`, `public/surfaces/` | Blender outputs (`tools/blender`): the models, the small things' pictures, the scanned surfaces (`surfaces.py`); never edited by hand |
 
 ## Local contracts
 

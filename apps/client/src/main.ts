@@ -242,8 +242,8 @@ async function boot() {
     ),
     loadModels(["rocks.glb", "trees.glb", "architecture.glb", "village.glb", "items.glb"]),
     loadRig("survivor.glb"),
-    // the photographed snow and rock (gfx/surfaces.ts)
-    loadSurfaces(),
+    // the photographed surfaces: snow, rock, bark, wood and ground (gfx/surfaces.ts)
+    loadSurfaces(renderer),
   ]);
   const refresh = intervals.length > 20 ? intervals.sort((a, b) => a - b)[intervals.length >> 1] : 1000 / 60;
   say("Iluminando o mundo…", 0.85);
@@ -291,7 +291,7 @@ async function boot() {
     wind,
     puffs,
   );
-  const village = makeVillage(world, models, detail, mood);
+  const village = makeVillage(world, models, detail, mood, surfaces);
   // (what roofs the ground keeps the snow off what's under it: gfx/cover.ts)
   const built = new THREE.Group().add(
     roofs(makeRuins(world, detail)),
