@@ -32,6 +32,13 @@ own rules, this one at the root.
 - **A planned pass goes step by step:** build one step, review it for feel (juice, the AAA bar)
   and for over-engineering, commit a checkpoint to main, push, then wait for the user's play test
   before the next step.
+- **In the graphics passes,** every turn ships something the user can see or feel (frame rate or
+  fidelity), grounded in the references (`refs/`, `docs/REFERENCES.md`) and in web research, with
+  root causes traced into three's own source. Measure once; ask for a bench only when a decision
+  hangs on it, and say why. The user reads the frame rate from `H` at viewpoints 6 and 7.
+- **In the interface,** nudge the HUD toward GTA VI (`refs/gta6-hud/`): no frames, bands or cut
+  corners over the world, pieces compact, motion choreographed (the emil-design-eng skill), every
+  tip one short line with its keys.
 - Docs, comments and commit messages are plain English prose.
 
 ## Rules for the whole repo

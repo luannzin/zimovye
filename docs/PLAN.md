@@ -263,45 +263,33 @@ changing the image, or spends frame time measured in advance on something the ey
 
 ### Where it stands
 
-Play test, Ultra at 100% with dynamic resolution on: about 40 fps, the render scale held at 52%.
-The scale is the symptom. Dynamic resolution aims for the display's own rate (165 Hz) and can't
-reach it, so it settles at its floor and the image is rebuilt from about a quarter of the pixels.
-Saved frames (`shots/mvp-fire-day.png`, `shots/review-river.png`, `refs/ui-now/hud-play.webp`) show
-the cost, worst first:
+December 2026, on the dev machine (RX 7600, 1440p, Ultra at 100%, dynamic resolution off): 56 to
+57 fps in play, from about 45 when this pass began. Built so far, each a checkpoint on main:
 
-1. **Blocky, stair-stepped edges** on the survivor, the crags, the log walls, the oak's leaves and the
-   far spruces: the temporal upscaler rebuilding from too few pixels. Grass, leaves and cloth also
-   tear at their edges, because the wind moves them in the vertex shader and the motion vectors the
-   upscaler reads only see whole objects move.
-2. **A pepper of dark dots on the snow**: noise from ambient occlusion, contact shadows or the
-   dither, left unsettled at the low scale.
-3. **Flat light.** The snow has no sparkle and no blue in its shade; nothing bounces light into the
-   shadows; shadows are soft blobs, since one map covers 240 m; the fog is one veil, where the
-   references stack lit layers.
-4. **Thin ground.** Hills are smooth domes where the references have scree, ledges and snow-capped
-   stones everywhere; the crags read as smears, without strata or fine detail; spruces in the
-   middle distance read as sticks where the references load them with heavy clumps of snow.
-5. **The figures:** blocky silhouettes and flat cloth (step 7 of *The AAA pass*).
-6. **The lens:** no eye adaptation, a flat tone curve.
+- **A.** The bench (A0: `H`, `B`, `N`); real motion vectors and dynamic resolution off by default
+  (A1); only the instances in view uploaded, empty meshes hidden (A4); occlusion and contact shadows
+  laid before the upscaler, the grass only where the camera looks (A5).
+- **B.** Glints on the snow, and a shader random that holds everywhere (B1); the air marched near
+  the camera in place of the god rays (B2); AgX, with the old curve behind `T` (B6).
+- **M** (*The AAA plan*). The scanned surfaces: the pipeline and the licence ledger, the snow, the
+  rock (M1 to M3). Under way: bark and wood (M4), the rest of the ground (M5).
 
-What the code shows as likely costs, before measuring:
+What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms),
+the grass (about 2), the near oaks' leaf cards (about 2); everything far costs little. Frames queue
+about 3.7 deep behind the GPU (A7).
 
-- **Lights.** The renderer evaluates every light in the scene for every lit pixel, lights at zero
-  intensity included. Every figure carries its own lantern light (`gfx/wanderers.ts` `figure`):
-  with the player's lantern, the fire and the kit's key light, about 9 lights alone and about 15
-  with eight players. A change in their number recompiles every material, which stalls the frame.
-- **The shadow map.** One map over a 240 m box (`gfx/mood.ts` `configure`), 4096 px on Ultra,
-  redrawn whole each time the box moves 3 m: a spike every few steps while walking, and coarse texels
-  at the body. Figures cast into it, but it isn't redrawn while they move; their shadows may lag.
-- **The lens at full resolution.** Temporal upscaling, ambient occlusion at 16 samples, sun shafts at
-  60 steps plus a bilateral blur, bloom, a depth-of-field blur, sharpening, and a separate pass for
-  the overlay (`gfx/post.ts`).
-- **The CPU.** `gfx/flora.ts` `update` walks every prop in the world each frame and uploads every
-  instance buffer whole, whether anything moved or not.
-- **Overdraw.** Double-sided, alpha-tested leaf cards: already measured as the largest single cost on
-  an integrated GPU (*Frame budget*).
-- **Not yet timed since they changed:** the water's screen-space reflection and the wave
-  simulation's compute (65k cells, 60 times a second).
+**Next,** by *The AAA plan*'s order: L1 (cascaded shadows), L2 (occlusion at every scale), L5
+(exposure and grade), then F1 to F3. Threads left open inside the steps built: parallax occlusion
+on the near snow; wind-packed and slush scans; KTX2 compression of the scans; glints on the trees'
+and roofs' snow; A7's cap on the frames in flight.
+
+**Picking it up on another machine.** Everything the game needs is in git, the scans' outputs
+included (`apps/client/public/surfaces`): `bun install`, then `bun run dev`. Blender 5.1 is needed
+only to change a scan (`tools/blender/surfaces.py` fetches its sources again into its gitignored
+cache). How the user runs these passes is in AGENTS.md (*User preferences*). The decisions that
+stand: AgX is the tone curve (ACES kept behind `T`), dynamic resolution is off by default, and the
+best source wins (CC0 scans, licensed assets, Blender, code; every outside asset in
+`assets/LICENSES.md`, never another game's files).
 
 ### What the references teach about cost
 
