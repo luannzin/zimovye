@@ -14,7 +14,7 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 | Water | `water.ts`, `ripples.ts` (wave simulation, WebGPU only), `steam.ts` |
 | Bodies | `wanderers.ts` (every survivor and villager: pose, gear, snow on the coat) |
 | The village's life | `fire.ts`, `cabinet.ts`, `loot.ts` (what lies about to be picked up: items.py's models on the snow, dropping in when first seen, with a glint) |
-| The frame | `mood.ts` (each region's light, the night, the air's density and light), `air.ts` (the air near the camera marched, lit and shadowed by the sun), `post.ts` (upscaling, occlusion, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts`, `rand.ts` (a shader's random from any float), `surfaces.ts` (the scanned snow, rock, bark, wood, ground and ice, as two compressed texture arrays; flat, three-sided and parallax sampling), `profile.ts` (what a frame costs, pass by pass, for `H` and the bench) |
+| The frame | `mood.ts` (each region's light, the night, the air's density and light), `air.ts` (the air near the camera marched, lit and shadowed by the sun), `post.ts` (upscaling, occlusion, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts`, `rand.ts` (a shader's random from any float), `surfaces.ts` (the scanned snow, rock, bark, wood, ground and ice, as two compressed texture arrays; flat, three-sided and parallax sampling, and `where`: layers read in a branch only where they weigh), `profile.ts` (what a frame costs, pass by pass, for `H` and the bench) |
 | Loading | `survey.ts`: the district raised from the fire to the horizon while the world builds, from the world's coarse `survey`; drawn until the intro's black covers the cut to the world |
 | The map | `relief.ts`: the district in relief under the survey sheet, drawn in the world's place while the map is open; it moves by the map screen's gestures, puts its pins on the screen and picks the land under a point (survey.ts's contour ink and Column, shared) |
 
@@ -44,6 +44,10 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 - **The ground's fragment stage reads fourteen textures of sixteen** (WebGPU's guaranteed limit,
   counted with both shadow maps, the sky's light and three's DFG table): count before adding one, and
   read what's smooth per vertex instead (`varying`, as the water's level and the ice are).
+- **The ground's scans are read only where they show** (`terrain.ts` `groundShade`, through
+  `surfaces.ts` `where`): each read is given a weight that bounds every use of it, and where the
+  weight is under a step of 8-bit colour it reads its layer's mean instead. A new use of a layer
+  there weighs no more than its read's weight, or the read's weight grows to cover it.
 - **A shader's random comes from `rand.ts`,** never from three's `hash` on a float: `hash` takes an
   unsigned integer, so negative seeds clamp to 0 and fractions drop to their whole part.
 - **Motion vectors see the positionNode.** `post.ts` makes three take a vertex's last position after
@@ -59,6 +63,8 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
     `Loop`, read with `.grad()` or `.level()`; `If` and `Loop` live only inside a `Fn`; and every
     value a branch reads is settled with `.toVar()` at the `Fn`'s top, before the branch, or its
     first use lands inside it (`surfaces.ts` `parallax`).
+  - A `Fn` that hands back several values returns a `struct`, read with `.get()` (`surfaces.ts`
+    `where`); three generates its body once however many times it's read.
   - A vector met with a bare number in `max`, `min` or `clamp` isn't valid WGSL: give `vec3(0.7)`.
   - A node from a raw constructor (`shadow()`) has no chaining: combine it with `mul()` and friends.
   - A material's `receivedShadowNode` runs once per shadow map, and the sun has two: a factor in it

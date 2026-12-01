@@ -136,18 +136,10 @@ Most are contracts in the AGENTS.md files; these are the ones that shape how you
 
 The rationale and the list are in docs/PLAN.md, *Next*. Build them in this order.
 
-1. **P1 for the ground.**
-   - Problem: `groundShade` reads about twenty scan fetches on every pixel, though most weigh
-     nothing there.
-   - Approach:
-     - Group the reads by where they weigh: the bare ground (soil, litter, pebbles), the snow (four
-       kinds), the rock (three-sided).
-     - Take each group's gradients at the shader's top, then read it inside `If(weight > ε)` with
-       `.grad()`.
-     - Settle every value the branches read first, as `surfaces.ts` `parallax` does.
-     - Keep the blend outputs as variables assigned inside the branches, with defaults outside.
-   - Done when: the ground's GPU time at viewpoint 6 (8.9 ms of terrain in the N bench) falls
-     clearly, and no seams show where branches meet.
+1. **P1 for the ground.** Built (PLAN, *Where it stands*): `surfaces.ts` `where` reads layers in a
+   branch only where they weigh, and `groundShade` weighs the rock, each snow and the bare ground
+   before reading them. The user reads its gain from `H` at viewpoint 6 (8.9 ms of terrain in the
+   N bench before it).
 2. **The scans at Low.**
    - Drop the arrays' top mip when the textures setting is lowest: about 84 MB of video memory down
      to about 21.

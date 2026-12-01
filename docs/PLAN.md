@@ -274,18 +274,21 @@ December 2026, on the dev machine (RX 7600, 1440p, Ultra at 100%, dynamic resolu
 - **M** (*The AAA plan*), M1 to M5. Every surface photographed: the pipeline and the licence
   ledger, compressed as KTX2; four snows with parallax near the eye; the rock; bark and wood; soil,
   leaf litter and pebbles.
+- **P1 for the ground.** Its scans are read only where they show (`gfx/surfaces.ts` `where`, in
+  `gfx/terrain.ts`): the rock where it could show with its relief at the highest, each snow where it
+  lies under the most snow that could, the bare ground where the least snow would leave it showing,
+  each read in a branch with gradients taken before it. A pixel of open snow reads 2 of the 20 scan
+  fetches it read before, bare ground 6 to 12; the trails' eight slope fetches are read only in or
+  near a print. The image is the same: whatever is skipped weighs under a step of 8-bit colour.
 
-What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms),
-the grass (about 2), the near oaks' leaf cards (about 2); everything far costs little. Frames queue
-about 3.7 deep behind the GPU (A7).
+What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms
+before P1, not yet re-timed), the grass (about 2), the near oaks' leaf cards (about 2); everything
+far costs little. Frames queue about 3.7 deep behind the GPU (A7).
 
 **Next,** by *The AAA plan*'s order: L1 (cascaded shadows: it retires the figures' own shadow map),
 L2 (occlusion at every scale), L5 (exposure and grade), then F1 to F3. What the built steps still
 leave, by what it buys:
 
-- **P1 for the ground** (2 to 9 ms, the frame's largest pass): every ground pixel reads all of its
-  scans (about twenty fetches), though most weigh nothing there. The scans can be read in branches
-  with explicit gradients, as the parallax is, so a pixel pays only for the layers it shows.
 - **The scans at Low:** the arrays' top mip dropped on the lowest textures setting (84 MB of video
   memory to about 21), for integrated GPUs.
 - **Repeats on wide flats:** the snows' two-metre tile is turned and drifted; hex-tile stochastic
@@ -335,6 +338,11 @@ for the steps below. Figures from secondary sources are marked; the rest come fr
   high-priority issue #30560. What lowers the CPU's time is fewer render items: meshes that never
   move and share a material merged into one, repeats drawn as instances. At about 40 microseconds an
   item (*The second bench*), every 25 fewer is a millisecond. Shapes A4.
+- **A branch saves only what a whole wave skips.** The GPU shades pixels in waves of 32 or 64 and
+  jumps over a branch only when none of them takes it (AMD's `s_cbranch_execz`), so a branch pays
+  where what it guards comes in broad patches, as snowfields and bare ground do, and costs a little
+  where it doesn't. Inside one, WGSL allows only fetches with explicit gradients or levels, so the
+  gradients are taken before it, where every pixel runs. Shapes P1.
 
 **A sharp, quiet image**
 
@@ -712,7 +720,7 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 *P. Performance, paying for the rest.*
 
-- **P1.** The ground's shader paying only for what shows. **P2.** GPU culling and indirect draws for
+- **P1.** The ground's shader paying only for what shows (built: *Where it stands*). **P2.** GPU culling and indirect draws for
   grass, clutter and flora. **P3.** Texture streaming and compression. **P4.** LODs and octahedral
   impostors everywhere. **P5.** The Quality mode (75% under the upscaler) for weaker GPUs.
 
@@ -903,5 +911,5 @@ What was done with it, without changing what's drawn:
   blur over the contact shadows only smeared it. Settled over frames, the occlusion takes half the
   samples a frame, and the contact shadows drop their blur.
 
-Next on the GPU: the ground's shader paying only for what shows (the bare ground's layers skipped
-under full snow, the trails' fetches only near a print), then A6's leaf cards.
+Next on the GPU: A6's leaf cards. (The ground's shader pays only for what shows since P1, *Where it
+stands*.)
