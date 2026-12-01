@@ -467,24 +467,26 @@ def arch(w, c):
 
 
 def snow_ridge(m, b, W, segs, across, idc, rng, ao_at):
-    """The snow along a bough's top: a ridge thickest where the bough is broad, broken into lumps,
-    tapering to nothing at the trunk and the tip, its edges tucked under the needles."""
+    """The snow along a bough's top: a rounded load (RDR2's spruces, refs/trees) over most of the
+    bough's breadth, thickest where it's broad, in lumps that rarely break, tapering to nothing at the
+    trunk and the tip, its edges tucked under the needles so their green shows round it."""
     bid, th, P, T, S, U, L = b
     base = len(m.v)
     ph = rng.random() * 50
-    depth = 0.07 + 0.05 * (1 - abs(th - 0.35) * 1.6) + rng.uniform(-0.015, 0.015)
+    depth = 0.1 + 0.07 * (1 - abs(th - 0.35) * 1.6) + rng.uniform(-0.02, 0.02)
     for i in range(segs + 1):
         s = 0.12 + 0.86 * i / segs
-        # in rounded lumps, now and then broken
-        lump = smooth(-0.25, 0.4, noise.noise(Vector((s * 4.1 + ph, bid * 0.7, 0.5))))
+        # in rounded lumps, now and then thinning
+        lump = smooth(-0.45, 0.3, noise.noise(Vector((s * 4.1 + ph, bid * 0.7, 0.5))))
         end = math.sin(math.pi * (i / segs)) ** 0.5
         wr = spray_w(W, s)
-        w = wr * 0.3 * (0.6 + 0.4 * math.sin(math.pi * s)) * (0.25 + 0.75 * lump) * end + 0.004
-        h = depth * (0.3 + 0.7 * lump) * end + 0.002
+        w = wr * 0.42 * (0.6 + 0.4 * math.sin(math.pi * s)) * (0.4 + 0.6 * lump) * end + 0.004
+        h = depth * (0.35 + 0.65 * lump) * end + 0.002
         for j in range(across):
             f = j / (across - 1) * math.pi
             x = math.cos(f)
-            yv = math.sin(f)
+            # (a fuller profile than a half circle: a pillow, not a ridge)
+            yv = math.sin(f) ** 0.6
             # lying on top of the needles (the sprays stand up to a tenth of their width over the
             # bough), its edges tucked into them
             c = x * w / (wr / 2)

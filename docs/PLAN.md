@@ -698,7 +698,10 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 - **F1. Spruces and pines, rebuilt.** Built in Blender from scanned needle cards and bark (or a
   licensed pack as the base), snow-loaded variants with rounded clumps on each bough's upper face
   and the boughs drooping under them, a wind hierarchy (trunk, bough, twig), four LODs and
-  octahedral impostors.
+  octahedral impostors. Begun: each bough's snow is a rounded load over two fifths of its breadth,
+  10 to 17 cm deep, its lumps rarely breaking (`tools/blender/trees.py` `snow_ridge`), where it was a
+  narrow ridge of 7 to 12 cm, the white strips the eye read as drawn. The needles are still the
+  atlas drawn in code (`gfx/textures.ts`); scanned sprays are the next of it.
 - **F2. Rocks and cliffs as kits.** Scanned rock models placed where the world puts crags and
   boulders; a cliff kit with strata for the steep faces.
 - **F3. Ground clutter.** Built in part: bare shrubs, hazel or willow, on one in three of the
