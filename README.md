@@ -91,8 +91,9 @@ Console helpers while `bun run dev` runs:
 Start at `AGENTS.md`: the rules, the checks, and an `AGENTS.md` in every folder with its own. The
 game's design and its phases are in `docs/GAME.md`; the look in `DESIGN.md`.
 
-Everything is generated: the land, the river, the cave and the sky from one seed when the page
-opens, the trees, rocks, village and survivor by the Blender scripts in `tools/blender`. Players
+The land, the river, the cave and the sky come from one seed when the page opens; the trees, rocks,
+village and survivor from the Blender scripts in `tools/blender` and licensed assets
+(`assets/LICENSES.md`). Players
 meet on public Nostr relays through [Trystero](https://github.com/dmotz/trystero) and talk over
 WebRTC; the link's secret never leaves the page.
 

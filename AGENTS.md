@@ -42,8 +42,12 @@ own rules, this one at the root.
   world package knows about neither. The interface meets the game only in
   `apps/client/src/ui/store.ts`.
 - **Zero per-frame allocations in the hot loop.** Preallocate; reuse vectors.
-- **Everything is generated:** textures and small meshes in code, models by the Blender scripts in
-  `tools/blender`. Edit the generator and rerun it, never its output.
+- **The best source wins.** Whatever looks best and is ours to use goes in: photoscanned CC0
+  materials and models (Poly Haven, ambientCG), assets under a licence that covers a web game (Fab's
+  Standard licence, bought packs), models sculpted or built in Blender, textures and meshes made in
+  code. Every outside asset is listed with its source and licence in `assets/LICENSES.md` before it
+  ships; nothing from another game's files, ever. What a script makes (`tools/blender`, code) is
+  edited at its script and rerun, never in its output.
 - **Nothing from the network is trusted:** every message and every save is checked where it's read.
 
 ## Verification

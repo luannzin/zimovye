@@ -20,7 +20,8 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 
 ## Local contracts
 
-- **Textures are made in `textures.ts`, small meshes in `shapes.ts`;** no texture files.
+- **Textures made in code live in `textures.ts`, small meshes in `shapes.ts`;** texture files (scanned
+  materials, compressed to KTX2) come in through the asset pipeline (docs/PLAN.md, *The AAA plan*).
 - **Small see-through things go in the overlay** (`overlay.ts`: `additive`, `behindWorld`), not
   the main scene: the temporal upscaler would erase them and the occlusion would shade squares
   behind them.

@@ -44,8 +44,9 @@ friends.
 
 - Up to eight players a world; the host runs the shared rules, and everything from the network or a
   save is checked where it's read.
-- Everything is generated: the land from the seed, textures and small meshes in code, models by
-  Blender scripts. No image or model files are edited by hand.
+- The land comes from the seed; what stands on it and how it looks comes from the best source that's
+  ours to use: photoscanned CC0 and licensed assets, Blender, code. Every outside asset's licence is
+  on file (`assets/LICENSES.md`).
 - Keyboard and mouse only. Gamepad support is undecided and would be its own change.
 - The frame budget holds on an integrated laptop GPU (Ryzen 5700U) at Medium.
 - **Language:** the game speaks Brazilian Portuguese. Russian stays as the setting's flavour: under

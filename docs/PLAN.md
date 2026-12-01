@@ -543,41 +543,147 @@ lens, which A5 answers.
 - **B7. The figures.** Step 7 of *The AAA pass*: normal and occlusion maps baked in Cycles, real
   mittens and hands, wet clothes darker.
 
-**The biggest gains left, against the references** (December 2026, after the air and AgX, from
-`refs/trees/rdr2-spruce-valley-fog.webp`, `refs/mountains/rdr2-grizzlies.webp`,
-`refs/snow-world/rdr2-trench-fog.webp` and `refs/crimson-desert/white-mountains-cliff-1.webp`).
-What those frames have that ours don't, the largest share of the screen first:
+### The AAA plan
 
-1. **Snow on every ledge, rock between** (shader, small). Crimson Desert's cliff and RDR2's
-   Grizzlies read as enormously detailed because snow lies on every small ledge and the rock shows
-   dark between: a high-frequency white-on-dark pattern over every steep face. Ours decides snow
-   from the coarse normal, so a crag is either white or grey. Snow decided from the detailed normal
-   (the bump and the triplanar strata) puts it on the micro-ledges of the crags, rocks, cliffs and
-   walls. Shapes B4.
-2. **The ground near the camera** (new instanced field, medium). Crimson Desert's scree is thousands
-   of stones each with a cap of snow; RDR2's slopes have bare shrubs and dry stalks standing out of
-   the drift. Ours is smooth snow to the feet. Stones, twig bushes and dry tufts, generated and
-   scattered by the same noise as the grass, near the camera only. Shapes B4.
-3. **Spruces** (Blender, medium to large). RDR2's spruces carry heavy, rounded clumps of snow on
-   drooping boughs with dark gaps and undersides between, and the crown shades itself. Ours read as
-   dark cones with white strips. `tools/blender/trees.py`: clumped snow on each bough's upper face,
-   droop under the load; the needles darker inside the crown. Shapes B5.
-4. **Light that grounds things** (medium). RDR2's tree shadows lie crisp and blue across the
-   slopes, the gullies are darker than the open snow, and the shade is lit by the snow around it.
-   Cascaded shadows near the body (A3), the land's sky occlusion baked from the heightmap and a
-   bounce off the snow (B3).
-5. **The snow's surface** (small to medium). The trench's soft rounded walls and blue inside, a lip
-   of clods; glints on the trees' and roofs' snow; light scattered blue into the shade (B1).
-6. **The air, second pass** (small). Halos round the lanterns in falling snow; the regions' layers
-   tuned so the ridges stand as flats (B2).
-7. **The figures** (large). B7.
+Written December 2026, after the air and AgX, when the user judged the frame good but far below
+the AAA references, and lifted the rule that everything be generated in code (AGENTS.md: the best
+source that's ours to use wins). Goal: the most graphic quality the browser allows, measured
+against `refs/` (RDR2's spruce valley, trench and Grizzlies; Crimson Desert's cliff and blizzard).
 
-The land's own shape (ledges and outcrops at every scale where ours are smooth domes) is the
-world's, from the seed (`packages/world`): a change there is a pass of its own, after these.
+**Why we're short.** AAA isn't one effect. RDR2 and Crimson Desert stand on six things at once,
+and we're weakest in the first three:
 
-What isn't used: other games' files. Their assets are their makers' work under copyright, and here
-everything is generated (AGENTS.md). Screenshots and talks are references; nothing is copied from
-them.
+1. **Captured materials.** Their snow, rock, bark and wood are photographed from the real thing
+   (photogrammetry) and shown at a high texel density: every surface carries the real world's
+   micro-detail. Ours are noise in code, which reads as computer graphics at any quality.
+2. **Light that holds together.** Bounce light (global illumination), crisp near shadows that soften
+   with distance, occlusion at every scale, lanterns that light the air, a calibrated exposure and
+   grade. Ours: one shadow map, a hemisphere and an environment map.
+3. **Form at every scale.** Cliffs with strata and ledges, scree with a cap of snow on each stone,
+   spruces under rounded loads of snow, log walls with notched corners. Ours: smooth domes, cones
+   with white strips, boxes.
+4. **Air and weather.** The marched air is a first step (B2); clouds are still a painted dome.
+5. **People and motion.** Scanned or sculpted bodies, cloth, hair, motion capture.
+6. **The camera.** Framing, eye adaptation, a graded look, a lens with character.
+
+**What the browser gives us** (three r187, already installed): cascaded shadows
+(`CSMShadowNode`), an irradiance probe grid (`LightProbeGrid`) and a light baker (`LightMapper`),
+voxel cone traced GI (`VXGINode`) and screen-space GI (`SSGINode`), forward+ clustered lights
+(`ClusteredLighting`), screen-space reflections (`SSRNode`), skin subsurface
+(`MeshSSSNodeMaterial`), bokeh depth of field, 3D LUT grading (`Lut3DNode`), lens flare, film
+grain, motion blur, KTX2 compressed textures (`KTX2Loader`), Draco and meshopt meshes. What it
+lacks: hardware ray tracing (Crimson Desert's GI), mesh shaders (Nanite), async compute. Probes,
+baking and screen-space light stand in for the first; LODs, impostors and GPU culling for the
+second.
+
+**Where assets come from** (each entered in `assets/LICENSES.md` before it ships):
+
+- Poly Haven: CC0, photoscanned textures at 8K and up, scanned models (rocks, logs), HDRIs.
+- ambientCG: CC0 scanned materials.
+- Fab: its Standard licence covers any engine; its EULA is read for web redistribution before a
+  Fab asset ships. Legacy Quixel downloads are Unreal-only and aren't used.
+- MPFB2 (MakeHuman for Blender): CC0 bodies, the base of the survivor and villagers.
+- Bought packs (spruces, conifers, clothing), only with a licence covering a web game on file.
+- Our own Blender work: sculpts, bakes, kits; our generators where they're the best source.
+- Never: another game's files (GTA VI's, RDR2's), MetaHuman (its licence is Unreal-only).
+
+**The pipeline** (`tools/assets`): a manifest lists each asset, its source URL and licence; a
+script fetches it, Blender in batch makes its LODs and bakes normals and occlusion, textures are
+packed (colour; normal; occlusion, roughness and height in one) and compressed to KTX2 (UASTC for
+normals, ETC1S for colour), meshes to glTF with meshopt. A region's assets stream in as the camera
+nears it. Download budget: about 300 MB for the whole district, the first view in under 60 MB.
+
+**The steps**, in the order of what the eye gains for the work. Each is built, reviewed and pushed,
+then played, as every pass here; each says its frame cost, and the performance steps (P) pay for
+them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
+
+*M. Materials: the largest single gain.*
+
+- **M1. The pipeline and the licence ledger** (above), proven on one material.
+- **M2. Snow, scanned.** Fresh, wind-packed, trampled and slush from scans, blended by height
+  (snow fills the low parts first), with parallax occlusion near the camera so its relief has depth
+  without tessellation; the glints, trails and drift banks kept on top.
+- **M3. Rock, scanned.** Cliff rock with strata on the terrain's steep faces and the crags,
+  triplanar; snow decided from the detailed normal so it lies on every small ledge with dark rock
+  between (Crimson Desert's cliff, RDR2's Grizzlies).
+- **M4. Bark and wood, scanned.** Spruce, oak and birch bark; weathered logs, planks and shingles for
+  the village, on trim sheets.
+- **M5. The rest of the ground.** Frozen soil, gravel, ice and its cracks, the river's banks.
+
+*L. Light.*
+
+- **L1. Cascaded shadows** (A3): four cascades, the nearest 25 m redrawn every frame (the figures'
+  shadows live, sharp at the body), farther ones in turn; penumbras that widen with the distance to
+  the caster; the marched air reading the cascades.
+- **L2. Occlusion at every scale.** The land's sky visibility baked from the heightmap (gullies and
+  forest floors darker than open snow); occlusion baked into every asset in Blender; specular
+  occlusion so the shade doesn't shine.
+- **L3. Bounce light.** An irradiance probe grid round the camera, updated a few probes a frame:
+  sunlit snow lighting the shade around it, the fire warming the walls near it, interiors lit
+  through their windows. Screen-space GI for the last metre, if the budget allows.
+- **L4. Local lights.** Forward+ clustered lights for every lantern, window and fire; the held
+  lantern casting shadows (RDR2's lantern); lanterns lighting the marched air (halos in falling
+  snow).
+- **L5. Exposure and grade.** Eye adaptation from a luminance histogram (Unreal's rates: 3 stops a
+  second brightening, 1 darkening); a 3D LUT per region, graded against the reference frames.
+
+*F. Form.*
+
+- **F1. Spruces and pines, rebuilt.** Built in Blender from scanned needle cards and bark (or a
+  licensed pack as the base), snow-loaded variants with rounded clumps on each bough's upper face
+  and the boughs drooping under them, a wind hierarchy (trunk, bough, twig), four LODs and
+  octahedral impostors.
+- **F2. Rocks and cliffs as kits.** Scanned rock models placed where the world puts crags and
+  boulders; a cliff kit with strata for the steep faces.
+- **F3. Ground clutter.** Scree with a cap of snow on each stone, bare shrubs, dry stalks, fallen
+  branches, stumps: instanced near the camera, culled on the GPU (Ghost of Tsushima's grass).
+- **F4. The land's shape** (`packages/world`): erosion that leaves ledges, outcrops and gullies at
+  every scale where ours are smooth domes; a finer mesh near the camera.
+- **F5. The village.** Izbas rebuilt in Blender: notched log corners, carved window frames, the
+  roof's snow curling over the eave, icicles, lit interiors.
+
+*W. Weather and sky.*
+
+- **W1. Volumetric clouds**, raymarched from a weather map (Horizon's Nubis, RDR2's cloud map), in
+  place of the painted dome; their shadows sliding over the land (already analytic).
+- **W2. The air, second pass.** Lanterns and fire lighting it; local fog lying in the valleys and
+  over open water; fog carried by the wind (Crimson Desert's fluid air).
+- **W3. Snowfall.** Lit flakes, streaks at speed, near flakes soft in the lens, sheets of snow in
+  the gusts.
+
+*S. The snow's surface.*
+
+- **S1. Trails.** A finer deformation map, soft rounded walls, a lip of clods, blue inside, packed
+  snow darker (Batman: Arkham Origins, God of War Ragnarök).
+- **S2. Snow on everything.** Accumulation on every asset's upper faces, the figures included; wet
+  and melting by the fire.
+- **S3. Snow's light.** Light scattered through it, blue in its shade; glints on all of it.
+
+*C. People.*
+
+- **C1. The survivor and villagers, rebuilt.** MPFB2 bodies dressed in Blender (telogreika, ushanka,
+  valenki, mittens), scanned fabric and leather, cloth simulated and baked, hair cards; skin with
+  subsurface scattering.
+- **C2. Motion.** Motion capture for walking, wading, carrying; feet placed on the snow by IK; the
+  pack and straps swinging; breath.
+- **C3. Faces.** Blinks and expressions for the villagers in talk.
+
+*K. The camera.*
+
+- **K1. Framing.** Crimson Desert's play camera: close behind, low, the body left of centre; a
+  spring arm with lag; a faint handheld drift.
+- **K2. The lens.** Bokeh depth of field in talk and close up, motion blur per object (subtle), a
+  lens flare from the sun and lanterns, film grain.
+
+*P. Performance, paying for the rest.*
+
+- **P1.** The ground's shader paying only for what shows. **P2.** GPU culling and indirect draws for
+  grass, clutter and flora. **P3.** Texture streaming and compression. **P4.** LODs and octahedral
+  impostors everywhere. **P5.** The Quality mode (75% under the upscaler) for weaker GPUs.
+
+**The order**, by what the eye gains: M1, M2, M3 (the world turns from drawn to real); L1, L2, L5
+(light that holds together); F1, F2, F3 (form); W1, W2; L3, L4; S1 to S3; C1 to C3; F4, F5; K1,
+K2. P steps whenever the frame passes its budget.
 
 **C. Lock it in.**
 
