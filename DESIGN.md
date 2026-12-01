@@ -117,6 +117,8 @@ What Elden Ring does, at a browser's budget:
   distance. Past forty metres a held map takes over, redrawn only when its box moves or the sun turns.
 - **The lens stays on the survivor.** With depth of field on, the world past the body softens a
   little, the far ridges most and never fully, as through a long lens (Crimson Desert's).
+- **A lens, not a window.** The colours part faintly toward the corners, a quick turn smears a
+  little as a shutter would, and a fine grain lives in the midtones.
 
 | Place | Russian | Light | Air | What moves |
 |---|---|---|---|---|

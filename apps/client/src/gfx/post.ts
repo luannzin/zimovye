@@ -23,6 +23,7 @@ import {
   float,
   interleavedGradientNoise,
   max,
+  min,
   mix,
   mrt,
   normalView,
@@ -49,6 +50,7 @@ import { SCALE_MIN, type Video } from "../video";
 import { makeAir, REACH } from "./air";
 import type { MoodState } from "./mood";
 import { overlay, sceneDepth } from "./overlay";
+import { rand } from "./rand";
 
 type V3 = ReturnType<typeof vec3>;
 
@@ -213,8 +215,31 @@ export function makePost(
   const bl = bloom(finite(vec4(col.rgb.mul(float(1).sub(fxc.a)).add(fxc.rgb), 1)), 1, 0.65, 0.25);
   owned.push(bl);
 
+  // A lens with character (K2): the colours part a little toward the corners, as a real lens's do (a
+  // few pixels at the very corner, none in the middle); what moves fast across the frame smears
+  // along its way over a third of the frame's time (its motion vectors, the upscaler's own), up to
+  // 2% of the screen, as a film camera's shutter would; and a fine grain lies over the midtones.
+  const velocityTex = temporal ? scenePass.getTextureNode("velocity") : null;
+  const grainSeed = uniform(0);
   const graded = Fn(() => {
-    const c = col.rgb.toVar();
+    const q = screenUV.sub(0.5);
+    const fringe = q.mul(dot(q, q)).mul(0.012);
+    let sharp: THREE.Node<"vec3"> = vec3(
+      col.sample(screenUV.add(fringe)).r,
+      col.sample(screenUV).g,
+      col.sample(screenUV.sub(fringe)).b,
+    );
+    if (velocityTex) {
+      // (the vectors are in the image's NDC, y up: half of them is uv, y down)
+      const v = velocityTex.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(0.33);
+      const vl = v.length();
+      const sweep = v.mul(min(vl, 0.02).div(max(vl, 1e-5)));
+      let sum = sharp;
+      for (const s of [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5])
+        sum = sum.add(col.sample(screenUV.add(sweep.mul(s))).rgb);
+      sharp = sum.div(7);
+    }
+    const c = sharp.toVar();
     // metres to what this pixel shows
     const z = perspectiveDepthToViewZ(depth.sample(screenUV).r, camNear, camFar).negate();
     if (soft) {
@@ -274,7 +299,12 @@ export function makePost(
     const n = interleavedGradientNoise(screenCoordinate.xy)
       .add(interleavedGradientNoise(screenCoordinate.xy.add(37)))
       .sub(1);
-    return vec4(s.add(n.div(255)), 1);
+    // the grain: new each frame, strongest in the midtones (none in black or white), 1.5% at grey
+    const ls = dot(s, vec3(0.2126, 0.7152, 0.0722)).clamp(0, 1);
+    const grain = rand(screenCoordinate.x.mul(1.618).add(screenCoordinate.y.mul(3001)).add(grainSeed))
+      .sub(0.5)
+      .mul(ls.mul(ls.oneMinus()).mul(0.12));
+    return vec4(s.add(n.div(255)).add(grain), 1);
   })();
   // the upscaler's resolve is soft: a contrast-adaptive sharpen gives the detail back (more of it
   // the further the image was scaled up)
@@ -335,8 +365,10 @@ export function makePost(
       apply();
     }
   }
+  let grains = 0;
   function frame() {
     aspect.value = camera.aspect;
+    grainSeed.value = ((grains++ * 0.618034) % 1) * 1000;
     air?.frame();
   }
   return {

@@ -757,8 +757,12 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   and down, so the ground's bumps don't nod it: the body leads as it sets off and settles back as
   it stops, as a camera operator's would), draws back half a metre at a run, and drifts as a held
   camera does (three slow sines, a tenth of a degree, more at a run).
-- **K2. The lens.** Bokeh depth of field in talk and close up, motion blur per object (subtle), a
-  lens flare from the sun and lanterns, film grain.
+- **K2. The lens.** Built in part (`gfx/post.ts`, `graded`): the colours part toward the corners
+  (red out, blue in, by the square of the distance from the middle: a few pixels at the very
+  corner), motion blur from the upscaler's own motion vectors (seven taps along a third of the
+  frame's travel, at most 2% of the screen: the camera's turns and anything quick smear a little,
+  as a film shutter's would), and a film grain new each frame over the midtones (1.5% at grey, none
+  in black or white). Still to come: bokeh depth of field in talk, a flare from the sun and lanterns.
 
 *P. Performance, paying for the rest.*
 
