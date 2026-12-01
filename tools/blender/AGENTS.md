@@ -10,7 +10,7 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 
 | File | Makes |
 |---|---|
-| `trees.py` | Spruces bough by bough with their snow, winter oaks, dead trees |
+| `trees.py` | Spruces bough by bough with their snow, winter oaks, dead trees, bare shrubs (many stems from one stool, twigs no finer than 1.4 cm) |
 | `rocks.py` | Crags and boulders, with occlusion cast from each vertex over the rock and the ground at its foot (COLOR_0 g) |
 | `village.py` | Zarechye's houses and props |
 | `architecture.py` | The ostrog's roofs, finials and banners |
@@ -36,7 +36,10 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 
 ## Verification
 
-The script runs and writes its `.glb`. The user checks the model in the game. After `surfaces.py`,
+The script runs and writes its `.glb`. A model's form can be looked at before the game: a few lines
+of Blender Python that import the `.glb`, keep the named meshes, set them on a snow-white plane
+under a low sun and render a still with Cycles show its silhouette (the game's own shading isn't
+there: cards render as solid quads). The user checks the model in the game. After `surfaces.py`,
 `bun tools/blender/surfaces.check.ts` transcodes both arrays with three's own Basis transcoder (the
 one the game ships) and checks every layer against `surfaces.json`: the normal level, the
 roughness in blue, the height in the colour's alpha. It prints `ok`.

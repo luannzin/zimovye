@@ -701,8 +701,14 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   octahedral impostors.
 - **F2. Rocks and cliffs as kits.** Scanned rock models placed where the world puts crags and
   boulders; a cliff kit with strata for the steep faces.
-- **F3. Ground clutter.** Scree with a cap of snow on each stone, bare shrubs, dry stalks, fallen
-  branches, stumps: instanced near the camera, culled on the GPU (Ghost of Tsushima's grass).
+- **F3. Ground clutter.** Built in part: bare shrubs, hazel or willow, on one in three of the
+  world's fern sites (the woods' understory; the ferns themselves lie flat under the snow): three
+  variants of ten to fourteen straight stems fanning from a stool, arching a little, alternate twigs
+  up their upper two thirds and twiglets off the longest (`tools/blender/trees.py` `shrub`, about
+  6000 triangles near, 2400 from 10 to 18 m), drawn out to 35 to 65 m, swaying, the weathered wood
+  scan on them and snow on their upper sides (`gfx/flora.ts`, the `fern` kind, `keep`). Twigs end
+  at 1.4 cm across, as fine as stays steady under the upscaler a few metres off. Still to come:
+  scree with a cap of snow on each stone, dry stalks, fallen branches, stumps; culled on the GPU.
 - **F4. The land's shape** (`packages/world`): erosion that leaves ledges, outcrops and gullies at
   every scale where ours are smooth domes; a finer mesh near the camera.
 - **F5. The village.** Izbas rebuilt in Blender: notched log corners, carved window frames, the

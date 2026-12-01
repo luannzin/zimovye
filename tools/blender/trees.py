@@ -510,12 +510,84 @@ def dead(seed):
     bark(f"dead{seed}_bark_lod1", nodes, parents, r, 0.055, 0, 0.4, seed)
 
 
+def shrub(seed):
+    """A bare winter shrub, hazel or willow: ten to fourteen straight stems from one stool, fanning up
+    and out and arching a little, alternate twigs up their upper two thirds and twiglets off the
+    longer twigs, about head high. Twigs end at 1.4 cm across: finer would shimmer under a pixel a few
+    metres off. COLOR_0: sway (the tips move, the stool doesn't), sky seen (less low and inside)."""
+    rng = random.Random(seed + 40)
+    h = 1.7 + rng.random() * 0.8
+    n = rng.randint(10, 14)
+    stems = []
+    for i in range(n):
+        az = (i + rng.uniform(-0.35, 0.35)) / n * math.tau
+        out = Vector((math.cos(az), math.sin(az), 0))
+        tilt = math.radians(rng.uniform(6, 36))
+        L = h * rng.uniform(0.7, 1.05) / math.cos(tilt * 0.8)
+        base = out * rng.uniform(0.02, 0.14) + Vector((0, 0, -0.25))
+        pts = []
+        for k in range(9):
+            s = k / 8
+            # leaning out, more so toward the top (an arch), a little wander
+            a = tilt * (0.7 + 0.6 * s)
+            pts.append(
+                base
+                + out * (math.sin(a) * L * s)
+                + Vector((0, 0, math.cos(a) * L * s))
+                + Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)) * 0.02 * s
+            )
+        stems.append((pts, rng.uniform(0.013, 0.019)))
+
+    def colour(p, tip):
+        up = max(0.0, min(1.0, p.z / h))
+        return (min(1.0, up * up * 0.8 + tip * 0.25), 0.5 + 0.45 * up, 0.0)
+
+    def twig(m, start, d, L, r0, sides, kids):
+        pts = [start + d * (L * k / 3) + Vector((0, 0, 0.04 * L * (k / 3) ** 2)) for k in range(4)]
+        rads = [max(0.007, r0 * (1 - 0.35 * k / 3)) for k in range(4)]
+        tube(m, pts, rads, sides, lambda i, k: colour(pts[i], 1.0))
+        for _ in range(kids):
+            s = rng.uniform(0.35, 0.8)
+            p = pts[0].lerp(pts[3], s)
+            side = d.cross(Vector((0, 0, 1)))
+            if side.length < 1e-3:
+                side = Vector((1, 0, 0))
+            sd = (d + side.normalized() * rng.choice((-1, 1)) * 0.8 + Vector((0, 0, 0.5))).normalized()
+            q = [p + sd * (0.16 * L * k / 2) for k in range(3)]
+            tube(m, q, [0.007] * 3, 3, lambda i, k: colour(q[i], 1.0))
+
+    for lod in (0, 1):
+        m = Mesh()
+        for pts, r0 in stems:
+            rads = [max(0.007, r0 * (1 - 0.55 * k / 8)) for k in range(9)]
+            tube(m, pts, rads, 5 if lod == 0 else 4, lambda i, k, pts=pts: colour(pts[i], i / 8))
+            # alternate twigs up the upper two thirds, longest in the middle
+            k = 0
+            s = rng.uniform(0.3, 0.4)
+            while s < 0.95:
+                i = int(s * 8)
+                p = pts[i].lerp(pts[min(8, i + 1)], s * 8 - i)
+                t = (pts[min(8, i + 1)] - pts[i]).normalized()
+                side = t.cross(Vector((0, 0, 1)))
+                if side.length < 1e-3:
+                    side = Vector((1, 0, 0))
+                turn = side.normalized() * (1 if k % 2 else -1)
+                d = (t * 0.7 + turn * 0.75 + Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 0.1))).normalized()
+                L = (0.22 + 0.4 * math.sin(math.pi * s)) * rng.uniform(0.8, 1.2)
+                twig(m, p, d, L, 0.0095, 4 if lod == 0 else 3, (1 if L > 0.38 else 0) if lod == 0 else 0)
+                k += 1
+                s += rng.uniform(0.11, 0.17)
+        m.make(f"shrub{seed}_bark_lod{lod}")
+
+
 for s in range(4):
     oak(s)
 for s in range(3):
     dead(s)
 for s in range(3):
     spruce(s)
+for s in range(3):
+    shrub(s)
 
 bpy.ops.export_scene.gltf(
     filepath=out,

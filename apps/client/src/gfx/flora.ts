@@ -509,6 +509,8 @@ type Spec = {
   impostor?: { at: number; w: number; h: number; bottom: number; px: number; py: number };
   /** each instance's row in the boughs' texture (the spruces near you: boughs.ts) */
   rows?: Int16Array;
+  /** only one of this many of the world's sites is drawn */
+  keep?: number;
 };
 
 /** `distance`: the view distance setting (video.ts), 0..3: how far each kind reaches and keeps detail */
@@ -613,7 +615,20 @@ export function makeFlora(
         far: [[model(models, `dead${i}_bark_lod1`), bark("wood", false, 0x6a655e, 0.12, 0.35)]],
       })),
     },
-    // (no ferns: the winter has laid them flat under the snow; the world still places them)
+    // the ferns are laid flat under the snow; one of their sites in three holds a bare shrub, hazel
+    // or willow, the understory of the woods (tools/blender/trees.py `shrub`)
+    {
+      kind: "fern",
+      keep: 3,
+      reach: [35, 45, 55, 65][q],
+      lodAt: [10, 12, 15, 18][q],
+      radius: 1.8,
+      shadow: true,
+      variants: range(3).map((i) => ({
+        near: [[model(models, `shrub${i}_bark_lod0`), bark("wood", true, 0x5a4a40, 0.35, 0.2)]],
+        far: [[model(models, `shrub${i}_bark_lod1`), bark("wood", false, 0x5a4a40, 0.35, 0.2)]],
+      })),
+    },
     {
       kind: "reed",
       reach: q > 1 ? 90 : 60,
@@ -809,8 +824,9 @@ export function makeFlora(
         rows = spec.rows;
       // the impostor fades in from `at` over BAND metres; the mesh goes once it's whole
       const i0 = spec.impostor ? spec.impostor.at ** 2 : Infinity,
-        i1 = spec.impostor ? (spec.impostor.at + BAND) ** 2 : Infinity;
-      for (let i = 0; i < f.n; i++) {
+        i1 = spec.impostor ? (spec.impostor.at + BAND) ** 2 : Infinity,
+        keep = spec.keep ?? 1;
+      for (let i = 0; i < f.n; i += keep) {
         const o = i * 5,
           x = data[o],
           z = data[o + 2],
@@ -823,7 +839,7 @@ export function makeFlora(
           sphere.radius = spec.radius * data[o + 4];
           if (!frustum.intersectsSphere(sphere)) continue;
         }
-        const l = f.lists[i % f.nv];
+        const l = f.lists[(i / keep) % f.nv];
         if (d2 >= i0 && l.flat) put(l.flat, data, o, Math.min(1, (Math.sqrt(d2) - spec.impostor!.at) / BAND));
         if (d2 >= i1) continue;
         const near = !(d2 > lod2 && l.far);
