@@ -133,7 +133,18 @@ What Elden Ring does, at a browser's budget:
 - Snow builds up on you in the open snowfall, stops under cover and comes off there and, slowly, by
   your lantern; a coat of it chills you, and standing in a wall's lee keeps the wind off. The side
   you held to the wind whitens first, and stays white when you turn.
-- Roads are trodden: grey slush with ruts and the soil showing.
+- Every surface is photographed, at its real size (CC0 scans, `tools/blender/surfaces.py`): powder
+  in the open; a wind-packed crust in low dunes lying across the wind on open ground that faces it
+  and on the bare highlands; trodden snow with prints along the trails; churned snow and dirt on the
+  roads. Close to you the snow has depth: its lumps and prints shift against each other as you move.
+- Roads are churned: grey snow lumped with dirt, ruts with the soil showing, gravel worked in where
+  it's bare.
+- Bare ground is real soil and grit; under the crowns, fallen needles and leaves; stream beds are
+  river pebbles. Through thin snow the stones' crowns come up dark, the snow lying between them.
+- Open snow is clean, as RDR2's is: no debris, its depth in blue in every print and hollow.
+- Bark is photographed: plates on the spruces, deep furrows on the oaks, moss in the furrows near
+  the roots and on what faces up, snow caught on the plates. Dead trees and the village's logs and
+  boards are weathered grey wood split along its grain, the logs' grain running along the walls.
 - Grass is last summer's: straw, rust and reed heads standing out of the snow, in tussocks with bare
   snow between. Every blade is buried as deep as the snow lies, so the pale sedge is a gauge: tall
   stems ahead, shallow going; only their tips, deep.

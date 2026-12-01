@@ -5,9 +5,10 @@
 import { DRIFT, HALF, SIZE, WATER_Y, WELL_CELL, WELL_FLOOR, WELL_N } from "@zimovye/world";
 import {
   cameraPosition,
+  dFdx,
+  dFdy,
   Fn,
   float,
-  fract,
   instancedDynamicBufferAttribute,
   int,
   ivec2,
@@ -32,12 +33,13 @@ import {
 import * as THREE from "three/webgpu";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
-import type { Surfaces } from "./surfaces";
+import type { Grad, Surfaces } from "./surfaces";
 import { type GroundTex, WELL_ROW } from "./textures";
 import type { Trails } from "./trails";
 
 type Node1 = THREE.Node<"float">;
 type Node2 = THREE.Node<"vec2">;
+type Node3 = THREE.Node<"vec3">;
 type Node4 = THREE.Node<"vec4">;
 
 const CHUNK = 64,
@@ -152,7 +154,7 @@ export function makeTerrain(
   trails: Trails,
   /** the view distance setting (video.ts): how finely the snow layer is meshed (40, 20 or 13 cm) */
   distance: number,
-  /** the photographed snow and rock */
+  /** the photographed surfaces: snows, rock, soil, litter, pebbles */
   surfaces: Surfaces,
 ) {
   const group = new THREE.Group();
@@ -397,26 +399,23 @@ export function groundShade(
     C0 = texture(detail, s2);
   const B = mix(B0, texture(detail, rot(wp.xz).div(9.3).add(0.37)), smoothstep(0.42, 0.58, A.y));
   const C = mix(C0, texture(detail, rot(wp.xz).div(2.3).add(0.61)), smoothstep(0.4, 0.6, B.y));
-  // grain and gravel, about 7 cm: fades with its own mips
-  const s3 = rot(rot(wp.xz)).div(0.83);
-  const D = texture(detail, s3);
-  const grain = C.y.mul(0.5).add(0.75).mul(D.y.mul(0.45).add(0.78));
+  // The bare ground, photographed (surfaces.ts): soil with its grit, a forest floor of leaves and
+  // needles, river pebbles; and the snow's four kinds. Laid flat at their real sizes, turned off the
+  // world's axes and drifted by the slow noise, so no repeat lines up into rows.
+  const flatUV = rot(wp.xz).add(A.xy.sub(0.5).mul(0.8));
+  const soil = surfaces.layer("soil").at(flatUV),
+    leaves = surfaces.layer("litter").at(flatUV),
+    stones = surfaces.layer("pebbles").at(flatUV);
+  // the soil's own grain, and the slow swell of the ground's tone
+  const grain = soil.color.mul(C.y.mul(0.4).add(0.8));
   // steepness: rock shows through
   const steep = smoothstep(0.84, 0.66, macro.y);
   const rockW = max(g1.x, steep).add(carved.mul(smoothstep(0.95, 0.8, macro.y)).mul(0.45));
   const field = fieldTint(wp.xz, g0, detail, false);
-  // region albedos (linear). Gloamwood: moss, and leaf litter speckled brown, rust and old gold
-  const hue = fract(C.y.mul(7.3).add(D.x.mul(2.1)));
-  const litter = mix(
-    mix(vec3(0.065, 0.042, 0.026), vec3(0.12, 0.058, 0.022), smoothstep(0.25, 0.5, hue)),
-    vec3(0.13, 0.1, 0.038),
-    smoothstep(0.62, 0.9, hue),
-  );
-  const forest = mix(
-    mix(vec3(0.03, 0.048, 0.017), field.mul(0.8), B.y),
-    litter,
-    smoothstep(0.48, 0.68, A.x.add(B.y.mul(0.35)).add(D.x.sub(0.5).mul(0.2))),
-  ).mul(grain);
+  // region albedos (linear). Gloamwood: moss, and the fallen leaves in drifts, brown and rust
+  const litterW = smoothstep(0.48, 0.68, A.x.add(B.y.mul(0.35)).add(leaves.height.sub(0.5).mul(0.3)));
+  const litter = vec3(0.1, 0.062, 0.032).mul(leaves.color);
+  const forest = mix(mix(vec3(0.03, 0.048, 0.017), field.mul(0.8), B.y).mul(grain), litter, litterW);
   // the mire: peat and algae, black where it's wet
   const wet = smoothstep(WATER_Y + 1.2, WATER_Y - 0.2, wp.y);
   const mire = mix(
@@ -433,9 +432,11 @@ export function groundShade(
       .mul(smoothstep(0.85, 0.95, macro.y)),
   ).mul(grain);
   // the highlands: the meadow's own patches of green, straw and heather, thin soil between
-  const high = mix(field, vec3(0.1, 0.085, 0.06), smoothstep(0.55, 0.8, C.x.add(D.y.mul(0.3)).sub(0.15))).mul(
-    grain,
-  );
+  const high = mix(
+    field,
+    vec3(0.1, 0.085, 0.06),
+    smoothstep(0.55, 0.8, C.x.add(soil.height.mul(0.3)).sub(0.15)),
+  ).mul(grain);
   // (how square the land faces each axis: the bare ground's relief leans on the top projection)
   const tw0 = macro.abs().pow(vec3(4));
   const tw = tw0.div(tw0.x.add(tw0.y).add(tw0.z));
@@ -443,7 +444,7 @@ export function groundShade(
   // smeared, at its real size; its colour the scan's variation over a weathered grey, its own relief
   // for the normal. Lichen, pale green and rust, on its raised parts where they see the sky.
   const R = surfaces.triplanar("rock", wp, macro);
-  const lichen = smoothstep(0.55, 0.8, R.height.mul(0.6).add(D.z.mul(0.5)).sub(0.1))
+  const lichen = smoothstep(0.55, 0.8, R.height.mul(0.6).add(C.z.mul(0.5)).sub(0.1))
     .mul(smoothstep(-0.2, 0.6, macro.y))
     .mul(smoothstep(0.45, 0.6, A.y));
   const rock = mix(
@@ -456,48 +457,31 @@ export function groundShade(
     .mul(smoothstep(0.55, 0.8, macro.y.add(B.y.mul(0.15))))
     .max(mood.snowOn(macro.y.add(B.y.sub(0.5).mul(0.12)), wp))
     .toVar();
-  // packed dirt with gravel and the odd larger stone pressed in
-  const road = mix(
-    vec3(0.11, 0.084, 0.058),
-    vec3(0.165, 0.145, 0.115),
-    smoothstep(0.72, 0.92, C.z).mul(0.6),
-  ).mul(B.x.mul(0.4).add(0.75).mul(grain));
+  // packed dirt, the soil trodden dark and smooth
+  const road = vec3(0.12, 0.092, 0.064).mul(B.x.mul(0.4).add(0.75)).mul(grain);
   const sum = max(g0.x.add(g0.y).add(g0.z).add(g0.w), 0.001);
   const regional = forest.mul(g0.x).add(mire.mul(g0.y)).add(keep.mul(g0.z)).add(high.mul(g0.w)).div(sum);
   // height-blend: rock wins where its own relief stands high, so the edge is ragged, not a smear
   const rk = smoothstep(0.35, 0.65, rockW.add(B.x.sub(0.5).mul(0.3)).add(R.height.sub(0.5).mul(0.4)));
   const rd = smoothstep(0.3, 0.6, g1.y.add(C.y.sub(0.5).mul(0.3)));
-  // loose stones: gravel on the roads, a scatter on dry ground, none in the mire
+  // loose stones: gravel worked into the roads, a scatter on dry ground, none in the mire
   // (stream beds are cobbled: the water took the soil and left the stones)
   const pebDens = mix(
     g0.x.mul(0.12).add(g0.z.mul(0.4)).add(g0.w.mul(0.18)).div(sum),
     float(0.75),
-    rd.max(rk.mul(0.5)).max(channel.mul(0.85)).max(silt.mul(0.35)),
+    rd.mul(0.6).max(rk.mul(0.5)).max(channel.mul(0.85)).max(silt.mul(0.35)),
   ).mul(float(1).sub(wet));
-  // two sizes of stone from the stone texture, each kept where its own random is under the density,
-  // which drifts with a slow noise so they gather in drifts rather than spread evenly
-  // (stones lie on ground that's near level: on a cliff they'd be smears; under the snow they're
-  // buried, and the snow is smooth over them)
+  // the density drifts with a slow noise so they gather in drifts rather than spread evenly
+  // (stones lie on ground that's near level: on a cliff they'd be smears; under deep snow they're
+  // buried, and through thin snow their crowns come up dark, Crimson Desert's scree: `cover` below)
   const pebArea = pebDens
     .mul(smoothstep(0.3, 0.7, C.x.mul(0.6).add(B.w.mul(0.4))))
-    .mul(smoothstep(0.88, 0.96, macro.y))
-    .mul(smoothstep(0.7, 0.3, snow))
-    .toVar();
-  const t1 = rot(wp.xz).div(1.6),
-    t2 = wp.xz.div(4.3).add(0.5);
-  const S1 = texture(tex.stones, t1),
-    S2 = texture(tex.stones, t2);
-  const k1 = smoothstep(pebArea.add(0.03), pebArea.sub(0.03), S1.y),
-    k2 = smoothstep(pebArea.mul(0.4).add(0.03), pebArea.mul(0.4).sub(0.03), S2.y);
-  const ph = max(S1.x.mul(k1), S2.x.mul(k2).mul(1.4)).toVar();
-  const peb = smoothstep(0.02, 0.25, ph).toVar();
-  const pebble = mix(
-    vec3(0.16, 0.15, 0.135),
-    vec3(0.11, 0.1, 0.09),
-    select(S2.x.mul(k2).greaterThan(S1.x.mul(k1)), S2.z, S1.z),
-  )
-    .mul(ph.mul(0.4).add(0.7))
-    .mul(D.y.mul(0.3).add(0.85));
+    .mul(smoothstep(0.88, 0.96, macro.y));
+  // the photographed pebbles by their own height: where they're sparse only the highest stones'
+  // crowns come up through the soil, where they're dense they cover it
+  const pebTop = float(1).sub(pebArea.mul(1.25));
+  const peb = smoothstep(pebTop.sub(0.06), pebTop.add(0.04), stones.height).toVar();
+  const pebble = vec3(0.15, 0.14, 0.125).mul(stones.color);
   // cloud shadows sliding over the land, along the sun
   const cs = texture(
     detail,
@@ -511,9 +495,8 @@ export function groundShade(
   // and leaves, rust and black, where the thin snow lets it show
   // (read per vertex: the canopy is 4 m a texel, and every fragment of the ground pays for a fetch)
   const canopy = varying(texture(tex.canopy, wp.xz.add(HALF).div(SIZE)).level(float(0)).x);
-  const needles = mix(vec3(0.075, 0.042, 0.024), vec3(0.03, 0.024, 0.018), smoothstep(0.4, 0.7, D.x)).mul(
-    grain,
-  );
+  const needles = vec3(0.06, 0.036, 0.022).mul(leaves.color);
+  const under = smoothstep(0.15, 0.6, canopy).mul(float(1).sub(rk));
   const ground = mix(
     mix(
       mix(regional, vec3(0.13, 0.115, 0.088).mul(grain), silt.mul(float(1).sub(rk)).mul(0.7)),
@@ -521,20 +504,17 @@ export function groundShade(
       channel.mul(0.6),
     ),
     needles,
-    smoothstep(0.15, 0.6, canopy).mul(float(1).sub(rk)),
+    under,
   );
-  // snow: wind-packed, a little darker in the drifts' lee; on the roads it's trodden to grey slush
-  // with the soil showing in the ruts; stones and the odd tussock break through where it's thin
+  // how much of the bare ground is the forest floor's leaves and needles (their relief, their sheen)
+  const leafy = max(litterW.mul(g0.x).div(sum), under);
+  // snow: a little darker in the drifts' lee; on the roads it's churned grey with the soil showing in
+  // the ruts; stones and the odd tussock break through where it's thin
   const drift = A.y.mul(0.5).add(C.x.mul(0.3)).add(0.55);
   const fresh = mood.SNOW.mul(drift.mul(0.12).add(0.9));
-  // The snow itself, photographed (surfaces.ts): powder, and trodden where the trails and roads run.
-  // Laid flat at its real size, turned off the world's axes and drifted by the slow noise, so its
-  // two-metre repeat never lines up into rows.
-  const snowUV = rot(wp.xz).add(A.xy.sub(0.5).mul(0.8));
-  const powder = surfaces.layer("snow").at(snowUV),
-    trodden = surfaces.layer("snow_trodden").at(snowUV);
   // the road under snow: packed grey, and two wheel ruts along it (bands of the road mask's rise from
   // its edge to its middle), wet and dark where the soil comes through, broken up by the noise
+  const roadW = rd.mul(float(1).sub(rk));
   const rutBand = g1.y.sub(0.72).div(0.08);
   const rut = rutBand
     .mul(rutBand)
@@ -546,6 +526,22 @@ export function groundShade(
     vec3(0.085, 0.074, 0.058),
     rut.mul(0.85),
   );
+  // Wind-packed where the wind has the snow: open ground facing it and the bare highlands, its low
+  // dunes lying across the wind (never under the crowns, where the powder lies soft)
+  const facing = smoothstep(0.0, 0.25, macro.x.mul(-tex.wind[0]).add(macro.z.mul(-tex.wind[1])));
+  const windW = smoothstep(
+    0.45,
+    0.75,
+    g0.w.div(sum).mul(0.5).add(facing.mul(0.5)).add(A.y.sub(0.5).mul(0.5)).add(B.x.sub(0.5).mul(0.3)),
+  )
+    .mul(float(1).sub(smoothstep(0.05, 0.4, canopy)))
+    .mul(float(1).sub(roadW))
+    .mul(0.9);
+  // (its frame: x across the wind, y down it)
+  const across = vec2(-tex.wind[1], tex.wind[0]);
+  const windUV = vec2(wp.xz.dot(across), wp.xz.dot(vec2(tex.wind[0], tex.wind[1]))).add(
+    A.xy.sub(0.5).mul(0.8),
+  );
   // the drifts: none under the eaves, scoured thin in the lee of every wall, banked on its windward
   // side (the bank's own slope, read here, shades it as the mesh lifts it)
   const dr = driftAt(tex, wp.xz, 0, 0);
@@ -555,7 +551,7 @@ export function groundShade(
   // the splash line along open water (world: river.ts): the bank a hand to a forearm above it is wet
   // stone glazed with ice, no snow on it (where the water's frozen, the snow runs out onto the ice)
   // (both read per vertex, smooth as they are: the fragment stage holds sixteen textures and the
-  // ground's already reads fourteen)
+  // ground's already reads thirteen)
   const lvl = varying(texture(tex.level, wp.xz.add(HALF).div(SIZE)).level(float(0)).r);
   const iceNear = varying(texture(tex.ice, uv).level(float(2)).r);
   const splash = smoothstep(lvl.add(0.8), lvl.add(0.04), wp.y)
@@ -568,21 +564,6 @@ export function groundShade(
   // Grizzlies): decided by the rock's own relief, not the land's slope, so a cliff the slope would
   // leave bare holds snow on each small shelf that faces the sky.
   const ledge = mood.snowOn(R.normal.y.add(R.height.sub(0.5).mul(0.2)), wp).mul(rk);
-  // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
-  const cover = snow
-    .mul(float(1).sub(channel.mul(0.5)))
-    // (and by the snow's own relief: thin snow lies in its hollows first)
-    .mul(
-      smoothstep(
-        0.12,
-        0.55,
-        dr.add(B.y.sub(0.5).mul(0.4)).add(C.x.sub(0.5).mul(0.15)).sub(powder.height.sub(0.5).mul(0.2)),
-      ),
-    )
-    .max(ledge)
-    .mul(float(1).sub(splash.mul(0.9)))
-    .mul(float(1).sub(bed))
-    .toVar();
   const bank = (dx: number, dz: number) => driftAt(tex, wp.xz, dx, dz).sub(1).max(0);
   const bankN = vec2(bank(1, 0).sub(bank(-1, 0)), bank(0, 1).sub(bank(0, -1)))
     .mul(mood.u.snow.mul(BANK * 0.5))
@@ -592,8 +573,8 @@ export function groundShade(
   // trails (trails.ts), on the snow layer: the trench and its prints, the floor packed and in shade,
   // the rim heaped beside it. The surface itself is displaced (makeTerrain); here its slope is read
   // finer than the mesh can hold, so a print's edge is crisp. Only where the snow lies.
-  let trail: Node1 = float(0),
-    rim: Node1 = float(0),
+  let press: Node1 = float(0),
+    heap: Node1 = float(0),
     hollow: Node1 = float(0),
     trailN: THREE.Node<"vec3"> = vec3(0, 0, 0);
   if (trails) {
@@ -613,8 +594,8 @@ export function groundShade(
     };
     const d0 = P(0, 0);
     const k = edge.toVar();
-    trail = smoothstep(0.02, 0.3, d0).mul(k).mul(cover);
-    rim = Bl(0, 0).sub(d0).max(0).mul(k).mul(cover);
+    press = smoothstep(0.02, 0.3, d0).mul(k);
+    heap = Bl(0, 0).sub(d0).max(0).mul(k);
     // how far below its surroundings a point lies: the walls hide that much of the sky
     hollow = d0.sub(Bl(0, 0)).max(0).mul(k);
     // the true slope: metres down over two texels (10 cm)
@@ -622,15 +603,80 @@ export function groundShade(
       k.mul(trails.deepest / 0.1),
     );
   }
-  // the scanned snow trodden where the trails press it and along the roads, its colour the scan's
-  // variation over the mood's own snow, its slope turned from the scan's frame back into the world's
-  const trodW = rd.mul(float(1).sub(rk)).max(trail);
-  const snowScan = mix(powder.color, trodden.color, trodW);
-  const snowN = mix(powder.normal, trodden.normal, trodW);
-  const snowSlope = vec3(
-    snowN.x.mul(0.825).add(snowN.y.mul(0.565)),
+  // The snow itself, photographed (surfaces.ts): powder; wind-packed where the wind has it; churned on
+  // the roads; trodden where the trails press it. Its colour the scan's variation over the mood's own
+  // snow, its slope turned from the scan's frame back into the world's.
+  let snowUV: Node2 = flatUV,
+    grad: Grad | undefined;
+  if (trails) {
+    // Near the eye the snow has depth (parallax occlusion over its height): powder's lumps, the
+    // footprints in the trodden snow, the churned road's clods, a few centimetres deep, shifting
+    // against each other as the eye moves. Faded out by 12 m, where it's under a pixel.
+    grad = [dFdx(flatUV), dFdy(flatUV)];
+    const eye = cameraPosition.sub(wp).normalize();
+    const view = vec3(eye.x.mul(0.825).sub(eye.z.mul(0.565)), eye.x.mul(0.565).add(eye.z.mul(0.825)), eye.y);
+    const worn = max(press, roadW);
+    const depth = mix(float(0.035), float(0.06), worn)
+      .mul(smoothstep(12, 6, wp.sub(cameraPosition).length()))
+      .mul(snow)
+      .mul(float(1).sub(windW))
+      .mul(float(1).sub(bed));
+    const other = select(
+      press.greaterThan(roadW),
+      surfaces.index("snow_trodden"),
+      surfaces.index("snow_slush"),
+    );
+    snowUV = surfaces.parallax("snow", other, worn, flatUV, grad, view, depth);
+  }
+  const powder = surfaces.layer("snow").at(snowUV, grad),
+    trodden = surfaces.layer("snow_trodden").at(snowUV, grad),
+    churned = surfaces.layer("snow_slush").at(snowUV, grad),
+    packed = surfaces.layer("snow_wind").at(windUV);
+  // (in the order they lie over each other: the wind's crust, the road over it, a trail over all)
+  const snowH = mix(
+    mix(mix(powder.height, packed.height, windW), churned.height, roadW),
+    trodden.height,
+    press,
+  );
+  // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
+  const cover = snow
+    .mul(float(1).sub(channel.mul(0.5)))
+    // (and by the snow's own relief: thin snow lies in its hollows first, and between the stones)
+    .mul(
+      smoothstep(
+        0.12,
+        0.55,
+        dr
+          .add(B.y.sub(0.5).mul(0.4))
+          .add(C.x.sub(0.5).mul(0.15))
+          .sub(snowH.sub(0.5).mul(0.2))
+          .sub(stones.height.sub(0.5).mul(pebArea).mul(0.6)),
+      ),
+    )
+    .max(ledge)
+    .mul(float(1).sub(splash.mul(0.9)))
+    .mul(float(1).sub(bed))
+    .toVar();
+  const trail = press.mul(cover),
+    rim = heap.mul(cover);
+  // (the open snow kept clean, as RDR2's is: the scans' bits of debris and their darkest cavities
+  // lifted, the hollows' depth left to the blue below and to the relief's own shading)
+  const snowScan = mix(
+    mix(mix(powder.color.max(vec3(0.7)), packed.color.max(vec3(0.7)), windW), churned.color, roadW),
+    trodden.color,
+    press,
+  );
+  // the wind's crust turned from its own frame (across the wind, down it), the rest from the flat one
+  const flat = (n: Node3) => vec3(n.x.mul(0.825).add(n.y.mul(0.565)), 0, n.y.mul(0.825).sub(n.x.mul(0.565)));
+  const crust = vec3(
+    packed.normal.x.mul(across.x).add(packed.normal.y.mul(tex.wind[0])),
     0,
-    snowN.y.mul(0.825).sub(snowN.x.mul(0.565)),
+    packed.normal.x.mul(across.y).add(packed.normal.y.mul(tex.wind[1])),
+  );
+  const snowSlope = mix(
+    flat(mix(mix(powder.normal, churned.normal, roadW), trodden.normal, press)),
+    crust,
+    windW.mul(float(1).sub(roadW)).mul(float(1).sub(press)),
   );
   const albedo = mix(
     mix(
@@ -638,9 +684,12 @@ export function groundShade(
       pebble.mul(channel.mul(-0.35).add(1)),
       peb,
     ),
-    mix(fresh, slush, rd.mul(float(1).sub(rk)))
+    mix(fresh, slush, roadW)
       // packed snow is denser: a little greyer and bluer than the powder around it
       .mul(mix(vec3(1, 1, 1), vec3(0.84, 0.88, 0.94), trail))
+      // and the light that reaches the bottom of a print or a hollow has come through snow, which
+      // drinks the red first: blue in every low place of the snow's own relief (RDR2's trenches)
+      .mul(mix(vec3(0.82, 0.9, 1), vec3(1, 1, 1), smoothstep(0.08, 0.5, snowH)))
       .mul(rim.mul(0.4).add(1))
       .mul(snowScan),
     cover,
@@ -649,27 +698,9 @@ export function groundShade(
     .mul(float(1).sub(splash.mul(0.45)))
     .mul(float(1).sub(bed.mul(0.4)))
     .mul(shade);
-  // detail normal: the bare ground's slope from the top projection (the rock brings its own)
-  const e = 1 / 512;
-  // (gradients of the plain fetches: the blended ones would differ by the blend, not the slope)
-  const dB = vec2(
-    texture(detail, s1.add(vec2(e, 0))).x.sub(B0.x),
-    texture(detail, s1.add(vec2(0, e))).x.sub(B0.x),
-  );
-  const dC = vec2(
-    texture(detail, s2.add(vec2(e, 0))).x.sub(C0.x),
-    texture(detail, s2.add(vec2(0, e))).x.sub(C0.x),
-  );
-  const bump = dB.mul(6).add(dC.mul(mix(float(3), float(7), rd)));
-  // each stone rounded up out of the soil
-  // (the stone texture is laid turned: turn its slope back into world x and z)
-  const dS = vec2(
-    texture(tex.stones, t1.add(vec2(e, 0))).x.sub(S1.x),
-    texture(tex.stones, t1.add(vec2(0, e))).x.sub(S1.x),
-  ).mul(k1.mul(14));
-  const dD = vec2(dS.x.mul(0.825).add(dS.y.mul(0.565)), dS.y.mul(0.825).sub(dS.x.mul(0.565)));
   // under snow the grain and the stones are buried: the drifts' long swells remain, and the wind's
-  // ripples, ridges a hand apart lying across it, broken and bent by the drift
+  // ripples, ridges a hand apart lying across it, broken and bent by the drift (the wind-packed
+  // crust has its own dunes)
   const wd = vec2(tex.wind[0], tex.wind[1]);
   const ripple = wp.xz
     .dot(wd)
@@ -678,16 +709,13 @@ export function groundShade(
     .add(C.x.mul(5))
     .cos()
     .mul(smoothstep(0.35, 0.75, A.y.add(C.y.mul(0.4))))
+    .mul(float(1).sub(windW))
     .mul(0.09);
-  // bare: the ground's relief, or the rock's own; under snow: the snow's relief and the wind's
-  // ripples over the land's slope (over the rock's on a ledge, so the snow on a shelf faces up)
-  const bareN = mix(
-    normalize(
-      macro.add(vec3(bump.x.add(dD.x).negate(), 0, bump.y.add(dD.y).negate()).mul(tw.y.mul(0.7).add(0.3))),
-    ),
-    R.normal,
-    rk,
-  );
+  // bare: the ground's relief from the scans (soil, the forest floor, the stones), leaning on the top
+  // projection, or the rock's own; under snow: the snow's relief and the wind's ripples over the
+  // land's slope (over the rock's on a ledge, so the snow on a shelf faces up)
+  const groundN = mix(mix(soil.normal, leaves.normal, leafy), stones.normal, peb);
+  const bareN = mix(normalize(macro.add(flat(groundN).mul(tw.y.mul(0.7).add(0.3)))), R.normal, rk);
   const snowN0 = mix(macro, R.normal, rk)
     .add(snowSlope)
     .add(vec3(wd.x, 0, wd.y).mul(ripple).mul(float(1).sub(trail)));
@@ -698,7 +726,11 @@ export function groundShade(
   );
   const rough0 = mix(
     mix(
-      mix(mix(float(0.95), float(R.rough), rk), float(0.78), peb),
+      mix(
+        mix(mix(float(soil.rough), float(leaves.rough), leafy), float(R.rough), rk),
+        float(stones.rough),
+        peb,
+      ),
       float(0.25),
       wet.mul(g0.y).max(channel.mul(0.45)),
     ),
@@ -725,16 +757,8 @@ export function groundShade(
   const facet = normalize(n0.add(vec3(gr(4), gr(5), gr(6)).sub(0.5).mul(0.5)));
   const n = normalize(mix(n0, facet, crystal));
   const rough = mix(rough0, float(0.12), crystal);
-  // soil settles dark in the gaps between stones and under the litter
-  const ao = float(1)
-    .sub(
-      float(1)
-        .sub(smoothstep(0.0, 0.3, ph))
-        .mul(pebArea)
-        .mul(0.5)
-        .mul(float(1).sub(cover)),
-    )
-    .mul(mix(C.y.mul(0.3).add(0.75), float(1), cover.mul(0.7)))
+  // (the scans carry their own small occlusion in their colour; this is the ground's slow swell)
+  const ao = mix(C.y.mul(0.3).add(0.75), float(1), cover.mul(0.7))
     // (snow is translucent and bright: a print is shaded, never a dark hole)
     .mul(float(1).sub(hollow.mul(0.9).min(0.25)))
     // down in a tree well the walls and the boughs hide the sky

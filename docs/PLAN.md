@@ -271,37 +271,20 @@ December 2026, on the dev machine (RX 7600, 1440p, Ultra at 100%, dynamic resolu
   laid before the upscaler, the grass only where the camera looks (A5).
 - **B.** Glints on the snow, and a shader random that holds everywhere (B1); the air marched near
   the camera in place of the god rays (B2); AgX, with the old curve behind `T` (B6).
-- **M** (*The AAA plan*). The scanned surfaces: the pipeline and the licence ledger, the snow, the
-  rock (M1 to M3). Under way: bark and wood (M4), the rest of the ground (M5).
+- **M** (*The AAA plan*), M1 to M5. Every surface photographed: the pipeline and the licence
+  ledger, compressed as KTX2; four snows with parallax near the eye; the rock; bark and wood; soil,
+  leaf litter and pebbles.
 
 What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms),
 the grass (about 2), the near oaks' leaf cards (about 2); everything far costs little. Frames queue
 about 3.7 deep behind the GPU (A7).
 
-**M4 and M5, as reviewed** (December 2026, not built yet):
-
-- **A bug to fix first.** Under a `positionNode`, three assigns the placed position to
-  `positionLocal` (NodeMaterial `setupPosition`), so in `gfx/flora.ts` `barkMat` it's the world
-  position, swaying: the bark's projection mixes world coordinates with the local normal's weights,
-  the roots' moss (`positionLocal.y < 4`) never shows, and the crown's lee is always on. Use
-  `positionGeometry` (scaled by the instance) for the tree's own space.
-- **The scans chosen** (Poly Haven, CC0, square): `pine_bark` on the spruces, `bark_brown_02` on the
-  oaks, `rough_wood` (weathered grey, no plank seams) on the village's logs, boards and trim and on
-  the dead trees (bare silver snags); for the ground, `forest_leaves_04` under the crowns,
-  `forest_ground_04` for bare soil and roads, `dry_river_pebbles` for stream beds, banks and gravel.
-  The soil's normal replaces the ground's procedural bump (four fetches), the pebbles replace the
-  stone texture (four fetches and a binding), so the ground ends with fewer fetches than now.
-- **Memory.** Every scan costs about 45 MB of video memory at 2K. Before adding six: height into the
-  colour array's alpha and the normal in an RG8 array (a quarter less, same two fetches); scans of a
-  metre or less fetched at 1K (the same texel density as the 2 m ones at 2K); the scans at 1K when
-  the textures detail is low. Compression (P3) after: BC1, BC4 and BC5 can be encoded in numpy.
-- Grain on the village's horizontal logs: the side projections transposed (`uv.yx`, the normal's
-  x and y swapped). Ice and its cracks need ambientCG (no ice on Poly Haven): left for later.
-
 **Next,** by *The AAA plan*'s order: L1 (cascaded shadows), L2 (occlusion at every scale), L5
-(exposure and grade), then F1 to F3. Threads left open inside the steps built: parallax occlusion
-on the near snow; wind-packed and slush scans; KTX2 compression of the scans; glints on the trees'
-and roofs' snow; A7's cap on the frames in flight.
+(exposure and grade), then F1 to F3. Threads left open inside the steps built: ice and its cracks
+(ambientCG has the scans; Poly Haven none); the river's bed seen through the water still the coded
+stones (`gfx/water.ts`, its fragment stage not yet counted for two more textures); roughness and
+occlusion per texel from the scans (today each scan's mean roughness); a cheap far shader for the
+bark past the near detail; glints on the trees' and roofs' snow; A7's cap on the frames in flight.
 
 **Picking it up on another machine.** Everything the game needs is in git, the scans' outputs
 included (`apps/client/public/surfaces`): `bun install`, then `bun run dev`. Blender 5.1 is needed
@@ -596,17 +579,20 @@ second.
 - Never: another game's files (GTA VI's, RDR2's), MetaHuman (its licence is Unreal-only).
 
 **The pipeline** (M1, built: `tools/blender/surfaces.py`, `gfx/surfaces.ts`). A list in the
-script names each scan, its Poly Haven id and what it is; Blender headless fetches the 2K sources
-once (cached, gitignored), packs each scan into two opaque images, colour with its occlusion
-multiplied in, and surface (the normal's x and y, height), written as WebP (lossless for the
-surface), with `surfaces.json` (layer order, real size in metres, mean colour and roughness) and
-the licence ledger `assets/LICENSES.md`. The game decodes them and stacks them into two texture
-arrays, so every scan costs a shader the same two textures. Each scan is sampled at its real size
-and divided by its mean colour, so it brings its variation and the game keeps its calibrated tone.
-Still to come: KTX2 compression (needs the KTX tools; until then the arrays sit uncompressed in
-video memory, about 130 MB for three scans at 2K), models through the same script, streaming by
-region. Download budget: about 300 MB for the whole district, the first view in under 60 MB (the
-three scans are 23 MB).
+script names each scan, its source (Poly Haven or ambientCG) and what it is; Blender headless
+fetches the 2K sources once (cached, gitignored) and packs each into two layers: colour with its
+occlusion multiplied in and its height in alpha, and the normal as X+Y, levelled (a tiling scan's
+slopes average out to flat; Poly Haven's snows came tilted 9 to 13 degrees). Khronos's `ktx` stacks
+them into two KTX2 arrays, UASTC under Zstandard with mipmaps made there, beside `surfaces.json`
+(layer order, real size in metres, mean colour and roughness) and the licence ledger
+`assets/LICENSES.md`. three's KTX2 loader transcodes them to BC7 on desktop GPUs and ASTC on
+phones, so eleven scans take about 77 MB of video memory (three took 130 uncompressed). The normal
+array is at half the colour's size: a texel of it is still under a pixel a few metres off, and a
+2K normal packs to over 4 MB a scan. Every scan costs a shader the same two textures, sampled at
+its real size and divided by its mean colour, so it brings its variation and the game keeps its
+calibrated tone. Download: about 60 MB for the eleven (UASTC holds these noisy scans' detail where
+Basis's smaller ETC1S loses it: 43 against 29 dB on the soil). Still to come: models through the
+same script, streaming by region. Budget: about 300 MB for the whole district.
 
 **The steps**, in the order of what the eye gains for the work. Each is built, reviewed and pushed,
 then played, as every pass here; each says its frame cost, and the performance steps (P) pay for
@@ -616,11 +602,14 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 - **M1. The pipeline and the licence ledger** (above), proven on one material.
 - **M2. Snow, scanned.** Built (`gfx/terrain.ts`): Poly Haven's powder (`snow_02`) over the ground's
-  snow, its trodden snow (`snow_01`) where the trails press and the roads run, laid at their real two
+  snow, its trodden snow (`snow_01`) where the trails press, laid at their real two
   metres, turned off the world's axes and drifted by the slow noise so the repeat never lines up;
   their colour is the scan's variation over the mood's calibrated snow, their normal the snow's
   relief, and thin snow lies in the scan's hollows first. The glints, trails, drift banks and wind
-  ripples sit on top. Still to do: parallax occlusion near the camera; wind-packed and slush scans.
+  ripples sit on top. Then: ambientCG's wind-packed crust (`Snow008A`) on open ground that faces the
+  wind and on the highlands, its dunes laid across the wind; Poly Haven's churned snow (`snow_03`)
+  on the roads; and within 12 m of the eye, parallax occlusion over the snows' height (ten steps,
+  `surfaces.ts` `parallax`, in a branch so the far ground pays nothing).
 - **M3. Rock, scanned.** Built: Poly Haven's dark layered rock (`dark_rock_02`) from three sides
   (`surfaces.ts` `triplanar`, Golus's whiteout blend) on the land's steep faces (`gfx/terrain.ts`),
   the crags, boulders, slabs and graves (`gfx/flora.ts` `stoneMat`) and the mine's rock
@@ -629,10 +618,17 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   rock's own relief, so it lies on every small shelf of a cliff with the dark face between (Crimson
   Desert's cliff, RDR2's Grizzlies). The procedural strata and their eight lookups are gone (the scan
   takes six). The ground's fragment stage was at sixteen textures with the scans, WebGPU's limit:
-  the water's level and the ice moved to the vertex stage, leaving it at fourteen.
-- **M4. Bark and wood, scanned.** Spruce, oak and birch bark; weathered logs, planks and shingles for
-  the village, on trim sheets.
-- **M5. The rest of the ground.** Frozen soil, gravel, ice and its cracks, the river's banks.
+  the water's level and the ice moved to the vertex stage, leaving it at fourteen (thirteen since
+  M5 dropped the coded stones).
+- **M4. Bark and wood, scanned.** Built: Poly Haven's `pine_bark` on the spruces, `bark_brown_02`
+  on the oaks, `rough_wood` on the dead trees and the village's logs, boards and trim (its grain
+  turned to run along the walls), each from three sides in the shape's own frame (`gfx/flora.ts`
+  `barkMat`, `gfx/village.ts`), so it stays on the trunk as the tree sways; moss in the furrows near
+  the roots, snow caught on the plates.
+- **M5. The rest of the ground.** Built (`gfx/terrain.ts`): `forest_ground_04` under every region's
+  bare ground and the roads, `forest_leaves_04` for the forest's litter and under the crowns,
+  `dry_river_pebbles` in the stream beds, on the roads and scattered, coming up through the soil by
+  their own height; their normals replace the coded bump and stones. Ice and its cracks: open.
 
 *L. Light.*
 
