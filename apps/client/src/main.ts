@@ -665,7 +665,7 @@ async function boot() {
         camera.updateProjectionMatrix();
       }
     }
-    mood.update(camera.position, dt);
+    mood.update(camera, dt);
     wind.update(dt, mood.u.snowfall.value);
     d.sky();
     warmSnow();

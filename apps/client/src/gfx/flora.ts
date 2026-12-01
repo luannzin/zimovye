@@ -73,7 +73,20 @@ function slot(n: number) {
     w: Node3["x"];
   };
   const sb = instancedDynamicBufferAttribute(b, "vec2") as unknown as Node2;
-  return { a, b, inst, sc: sb.x as unknown as Node3["x"], aux: sb.y as unknown as Node3["x"], count: 0 };
+  return {
+    a,
+    b,
+    inst,
+    sc: sb.x as unknown as Node3["x"],
+    aux: sb.y as unknown as Node3["x"],
+    /** the instances laid out this frame */
+    count: 0,
+    /** of them, those first whose shadow can fall in the near shadow box (mood.ts `nearBox`) */
+    boxed: 0,
+    /** where the rest are laid this frame, from the slot's end down, before they follow the boxed */
+    back: n,
+    n,
+  };
 }
 type Slot = ReturnType<typeof slot>;
 
@@ -84,6 +97,13 @@ type Slot = ReturnType<typeof slot>;
  * hidden, or three would still prepare it every frame and only skip it at the draw.
  */
 function show(s: Slot, meshes: THREE.Mesh[]) {
+  // the instances laid from the end follow the boxed ones
+  const rest = s.n - s.back;
+  if (rest) {
+    s.a.array.copyWithin(s.boxed * 4, s.back * 4, s.n * 4);
+    s.b.array.copyWithin(s.boxed * 2, s.back * 2, s.n * 2);
+  }
+  s.count = s.boxed + rest;
   for (const m of meshes) {
     m.count = s.count;
     m.visible = s.count > 0;
@@ -649,12 +669,22 @@ export function makeFlora(
       const near = slot(n),
         far = v.far ? slot(n) : null,
         flat = bake ? slot(n) : null;
-      // only the near detail casts: the shadow box (95 m) sits inside the near range
+      // only the near detail casts: the far shadow box (95 m) sits inside the near range
       const mk = (parts: [THREE.BufferGeometry, Part][], sl: Slot, near: boolean) =>
         parts.map(([g, part]) => {
           const mesh = new THREE.Mesh(g, part(sl));
           mesh.frustumCulled = false;
           mesh.castShadow = spec.shadow && near;
+          if (mesh.castShadow) {
+            // into the near shadow map, drawn every frame, only the instances that can cast into it
+            // (at least two: three keys a mesh's draw on whether it has more than one instance)
+            mesh.onBeforeShadow = (_r, _o, _c, cam) => {
+              if (cam === mood.nearCamera) mesh.count = Math.min(sl.count, Math.max(2, sl.boxed));
+            };
+            mesh.onAfterShadow = () => {
+              mesh.count = sl.count;
+            };
+          }
           mesh.receiveShadow = true;
           // (the cover map's 24 m reach sits inside every near range)
           if (spec.roof && near) mesh.layers.enable(COVER);
@@ -687,8 +717,9 @@ export function makeFlora(
   const sphere = new THREE.Sphere(),
     frustum = new THREE.Frustum(),
     m4 = new THREE.Matrix4();
-  function put(s: Slot, data: Float32Array, o: number, aux: number) {
-    const k = s.count++,
+  /** Lays an instance in a slot: among the boxed ones at the front, or else from the end down. */
+  function put(s: Slot, data: Float32Array, o: number, aux: number, boxed = true) {
+    const k = boxed ? s.boxed++ : --s.back,
       A = s.a.array as Float32Array,
       B = s.b.array as Float32Array;
     A[k * 4] = data[o];
@@ -698,6 +729,26 @@ export function makeFlora(
     B[k * 2] = data[o + 4];
     B[k * 2 + 1] = aux;
   }
+  /**
+   * Whether an instance's shadow can fall in the near shadow box: its bounds, a sphere about its
+   * middle reaching past its top, seen along the sun overlap the box.
+   */
+  const box = mood.nearBox;
+  function castsNear(x: number, y: number, z: number, r: number) {
+    const dx = x - box.center.x,
+      dy = y + r - box.center.y,
+      dz = z - box.center.z,
+      R = r * 1.2;
+    return (
+      Math.abs(dx * box.right.x + dz * box.right.z) < box.hx + R &&
+      Math.abs(dx * box.up.x + dy * box.up.y + dz * box.up.z) < box.hy + R
+    );
+  }
+  const empty = (s: Slot | null) => {
+    if (!s) return;
+    s.count = s.boxed = 0;
+    s.back = s.n;
+  };
   function update(camera: THREE.PerspectiveCamera) {
     m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(m4);
@@ -705,9 +756,9 @@ export function makeFlora(
       cz = camera.position.z;
     for (const f of fields) {
       for (const l of f.lists) {
-        l.near.count = 0;
-        if (l.far) l.far.count = 0;
-        if (l.flat) l.flat.count = 0;
+        empty(l.near);
+        empty(l.far);
+        empty(l.flat);
       }
       const { data, spec } = f,
         reach2 = spec.reach * spec.reach,
@@ -733,7 +784,13 @@ export function makeFlora(
         if (d2 >= i0 && l.flat) put(l.flat, data, o, Math.min(1, (Math.sqrt(d2) - spec.impostor!.at) / BAND));
         if (d2 >= i1) continue;
         const near = !(d2 > lod2 && l.far);
-        put(near ? l.near : l.far!, data, o, near && rows ? rows[i] : -1);
+        put(
+          near ? l.near : l.far!,
+          data,
+          o,
+          near && rows ? rows[i] : -1,
+          !near || !spec.shadow || castsNear(x, data[o + 1], z, spec.radius * data[o + 4]),
+        );
       }
       for (const l of f.lists) {
         show(l.near, l.nearMeshes);

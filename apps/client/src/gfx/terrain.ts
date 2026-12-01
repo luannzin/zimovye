@@ -283,9 +283,9 @@ export function makeTerrain(
     // (inside the box the shadow map has it, and a 1 m heightmap would only add stair-steps)
     const longShadow = shadows > 1 ? mix(float(1), far, beyond) : float(1);
     // and near the eye, the snow's own lumps shading it from the sun (`lit`, groundShade's parallax)
-    // (three calls this once for each of the sun's two shadow maps, its own and the figures' (mood.ts):
-    // each takes the square root, so the two together darken by the whole factor once)
-    const own = dapple.mul(longShadow).mul(shade.lit).sqrt();
+    // (three calls this once for each of the sun's two shadow maps, near and far (mood.ts), which are
+    // blended, not multiplied: each takes the whole factor)
+    const own = dapple.mul(longShadow).mul(shade.lit);
     m.receivedShadowNode = Fn(([s]: [THREE.Node<"float">]) => s.mul(own)) as never;
     return m;
   }

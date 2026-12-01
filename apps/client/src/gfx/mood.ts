@@ -6,33 +6,56 @@ import {
   abs,
   cameraPosition,
   cross,
+  dFdx,
+  dFdy,
   dot,
   exp,
   Fn,
   float,
   fog,
+  int,
+  interleavedGradientNoise,
+  lightShadowMatrix,
   max,
   min,
   mix,
-  mul,
   normalize,
   positionWorld,
   pow,
+  screenCoordinate,
   select,
   shadow,
   sin,
   smoothstep,
+  step,
   texture,
   time,
   uniform,
   vec2,
   vec3,
   vec4,
+  vogelDiskSample,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
-/** The layer the figures are drawn on: everything that moves and casts (wanderers.ts). */
+/**
+ * The layer the figures are drawn on: everything that moves and casts (wanderers.ts). The far shadow
+ * map never sees it; the near one does.
+ */
 export const FIGURES = 4;
+
+/** Half the near shadow box across the sun's way, metres (its texels: 2 cm at 2048). */
+const NEAR = 20;
+/** How far the near box reaches toward the sun for what casts into it, and past it, metres. */
+const NEAR_BACK = 300,
+  NEAR_DEPTH = 420;
+/** The widest a near penumbra gets, metres: as wide as the blocker search reaches. */
+const SOFT = 0.3;
+/**
+ * How much a penumbra widens per metre between what casts and what it falls on: a disc's radius.
+ * The sun is half a degree across (0.0047); the winter haze round it blurs it to about twice that.
+ */
+const SPREAD = 0.008;
 
 import { rand } from "./rand";
 import type { Wind } from "./wind";
@@ -362,34 +385,120 @@ export function makeMood(
   const lastEnv = new Float32Array(6),
     nowEnv = new Float32Array(6);
 
+  // The sun's shadow is two maps, a near one and a far one (docs/PLAN.md, L1), the near taking over
+  // inside its box and fading into the far one at its edge.
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
-  // the shadow map is redrawn only when the box moves a few metres or the sun turns (abyssal-garden
-  // draws its once); swaying leaves keep the shadow of where they were, which nobody can see
+  // The far map: everything but the figures, out to 95 or 120 m. It's redrawn only when its box moves
+  // a few metres or the sun turns, because the CPU is the frame's limit (a draw costs about 40 µs);
+  // swaying crowns keep the shadow of where they were, which nobody sees out there. So nothing that
+  // moves may cast into it: a body under a held map would leave its shadow behind.
   sun.shadow.autoUpdate = false;
-  // ...so the figures aren't in it: a body moving under a held map would leave its shadow behind.
-  // They cast into a small map of their own round the camera, drawn every frame from the same sun,
-  // and the sun's shadow is both maps' at once (only the figures in that map: a few draws).
   // (the sun's shadow camera keeps a second layer, or three hands it the view's, figures and all)
   sun.shadow.camera.layers.enable(31);
-  const bodies = new THREE.DirectionalLight();
-  bodies.castShadow = true;
-  bodies.shadow.bias = -0.0003;
-  bodies.shadow.normalBias = 0.03;
-  bodies.shadow.camera.layers.set(FIGURES);
-  const B = 12;
-  Object.assign(bodies.shadow.camera, { left: -B, right: B, top: B, bottom: -B, near: 1, far: 120 });
-  bodies.shadow.camera.updateProjectionMatrix();
-  (sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = mul(
+  // The near map: the ground round you and ahead of you, drawn every frame with everything on it, the
+  // figures and the swaying crowns too, at 2 cm a texel. Its box is 40 m across the sun's way and
+  // shorter up it: a low sun stretches each texel along its way over the ground (six times at 9°), so
+  // the map spends its texels there. Only what can cast into the box is drawn into it (flora.ts).
+  const near = new THREE.DirectionalLight();
+  near.castShadow = true;
+  near.shadow.camera.layers.set(0);
+  near.shadow.camera.layers.enable(FIGURES);
+  // (slopes are handled in its filter, tap by tap: a small constant bias is enough)
+  near.shadow.bias = -0.00004;
+  near.shadow.normalBias = 0.02;
+  Object.assign(near.shadow.camera, { left: -NEAR, right: NEAR, near: 1, far: NEAR_DEPTH });
+  /** the near box: its centre, its axes across and up the sun's way, and half its size along each */
+  const nearBox = {
+    center: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    up: new THREE.Vector3(),
+    hx: NEAR,
+    hy: NEAR,
+  };
+  const nearU = {
+    /** the box's size across and up the sun's way, metres */
+    extent: uniform(new THREE.Vector2(2 * NEAR, 2 * NEAR)),
+    /** a frame's turn of the filter's taps, so the upscaler averages them over frames */
+    turn: uniform(0),
+  };
+  const RANGE = NEAR_DEPTH - 1;
+  /**
+   * The near map's filter: contact hardening (Fernando's PCSS). Eight taps find how far the blockers
+   * stand in front of the receiver; ten more filter a disc whose radius grows with that distance (the
+   * sun's blur, `SPREAD`), so a shadow is sharp where it meets what casts it (feet, a trunk's foot,
+   * a post) and soft where it falls far from it (a head's, a crown's). Every tap compares at the depth
+   * of the receiver's own plane there (Isidoro's receiver plane depth bias), so a wide disc on ground
+   * the sun grazes doesn't shadow itself. WebGL can't read the map's depth raw: there the disc is fixed
+   * and small.
+   */
+  const contact = Fn(
+    (
+      { depthTexture, shadowCoord }: { depthTexture: THREE.DepthTexture; shadowCoord: Node3 },
+      builder: THREE.NodeBuilder,
+    ) => {
+      const z = shadowCoord.z;
+      // the receiver's plane: how its depth runs across the map's uv
+      const dx = dFdx(shadowCoord),
+        dy = dFdy(shadowCoord);
+      const det = dx.x.mul(dy.y).sub(dx.y.mul(dy.x));
+      const safe = select(abs(det).lessThan(1e-14), float(1e-14), det);
+      // (clamped: across an edge in the image the derivatives say nothing about the plane)
+      const dzdu = dy.y.mul(dx.z).sub(dx.y.mul(dy.z)).div(safe).clamp(-2, 2);
+      const dzdv = dx.x.mul(dy.z).sub(dy.x.mul(dx.z)).div(safe).clamp(-2, 2);
+      const zAt = (o: Node2) => z.add(dzdu.mul(o.x)).add(dzdv.mul(o.y));
+      const phi = interleavedGradientNoise(screenCoordinate.xy.add(nearU.turn)).mul(Math.PI * 2);
+      const perM = vec2(1, 1).div(nearU.extent);
+      const tap = (i: number, n: number, radius: Node1) =>
+        vogelDiskSample(int(i), int(n), phi).mul(perM.mul(radius));
+      const lit = (radius: Node1, n: number) => {
+        let s: Node1 = float(0);
+        for (let i = 0; i < n; i++) {
+          const o = tap(i, n, radius);
+          s = s.add(texture(depthTexture, shadowCoord.xy.add(o)).compare(zAt(o)).r);
+        }
+        return s.div(n);
+      };
+      if (!(builder.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend)
+        return lit(float(0.025), 8);
+      // the map's depth read raw: a binding of its own without the comparison (not merged with the
+      // compared reads, which would make its sampler a comparison one)
+      const raw = texture(depthTexture);
+      raw.mergeable = false;
+      const reversed = builder.renderer.reversedDepthBuffer;
+      const eps = float(0.03 / RANGE);
+      let sum: Node1 = float(0),
+        count: Node1 = float(0);
+      for (let i = 0; i < 8; i++) {
+        const o = tap(i, 8, float(SOFT));
+        const d = raw.sample(shadowCoord.xy.add(o)).x;
+        const zi = zAt(o);
+        const blocks = reversed ? step(zi.add(eps), d) : step(d, zi.sub(eps));
+        sum = sum.add(d.mul(blocks));
+        count = count.add(blocks);
+      }
+      const apart = abs(z.sub(sum.div(count.max(1)))).mul(RANGE);
+      return select(count.equal(0), float(1), lit(apart.mul(SPREAD).clamp(0.012, SOFT), 10));
+    },
+  );
+  (near.shadow as unknown as { filterNode: unknown }).filterNode = contact;
+  // inside the near box the shadow is the near map's; over its last fifth it fades into the far one
+  const inBox = lightShadowMatrix(near).mul(vec4(positionWorld, 1));
+  const edge = max(abs(inBox.x.sub(0.5)), abs(inBox.y.sub(0.5))).mul(2);
+  (sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = mix(
     shadow(sun) as never,
-    shadow(bodies) as never,
+    shadow(near) as never,
+    smoothstep(1, 0.8, edge).mul(step(inBox.z, float(1))),
   );
   const lastBox = new THREE.Vector3(),
-    lastSun = new THREE.Vector3();
-  let S = 95;
-  /** The shadow map's size and box (shadows 0..3), and whether the sky lights the scene. */
+    lastSun = new THREE.Vector3(),
+    fwd = new THREE.Vector3(),
+    look = new THREE.Vector3();
+  let S = 95,
+    frame = 0;
+  /** The shadow maps' sizes and the far one's box (shadows 0..3), and whether the sky lights the scene. */
   function configure(shadows: number, skyLight: boolean) {
     useEnv = skyLight;
     lastEnv.fill(Number.NaN);
@@ -398,7 +507,9 @@ export function makeMood(
     S = shadows > 2 ? 120 : 95;
     // (the shadow node resizes its map to this on its next draw)
     sun.shadow.mapSize.set(size, size);
-    bodies.shadow.mapSize.setScalar(shadows > 1 ? 2048 : 1024);
+    // the far map's disc about as wide as the near map's penumbras where the two meet (12 cm)
+    sun.shadow.radius = Math.max(1, 0.12 / ((2 * S) / size));
+    near.shadow.mapSize.setScalar(shadows > 1 ? 2048 : 1024);
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 900 });
     sun.shadow.camera.updateProjectionMatrix();
     lastBox.set(1e9, 0, 0);
@@ -677,8 +788,9 @@ export function makeMood(
     return lying.max(plaster.mul(0.85));
   };
 
-  /** Blends the moods for a camera at `p` and eases the uniforms toward them. */
-  function update(p: THREE.Vector3, dt: number) {
+  /** Blends the moods for the camera's place and eases the uniforms toward them; lays the shadow boxes. */
+  function update(camera: THREE.Camera, dt: number) {
+    const p = camera.position;
     const edge = land.weights(p.x, p.z, tmp);
     tmp[4] += edge;
     const covered = underRock(world.field, p.x, p.y, p.z) ? 1 : 0;
@@ -744,16 +856,36 @@ export function makeMood(
       sun.position.copy(lastBox).addScaledVector(lastSun, 450);
       sun.target.updateMatrixWorld();
     }
-    // the figures' map follows every frame, along the sun as it is now (snapped the same way)
-    const fine = (B * 2) / bodies.shadow.mapSize.x;
-    bodies.target.position
+    // the near box every frame, along the sun as it is now: up the sun's way only as far as 20 m of
+    // ground reaches (plus 8 m for what stands on it), centred 9 m ahead of the camera where it looks,
+    // a little under it, snapped to its texels the same way
+    const hy = Math.min(NEAR, NEAR * Math.max(L.y, 0) + 8);
+    const cam = near.shadow.camera;
+    if (cam.top !== hy) {
+      cam.top = hy;
+      cam.bottom = -hy;
+      cam.updateProjectionMatrix();
+    }
+    const tx = (2 * NEAR) / near.shadow.mapSize.x,
+      ty = (2 * hy) / near.shadow.mapSize.y;
+    fwd.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
+    look.copy(p).addScaledVector(fwd, NEAR * 0.45);
+    look.y -= 1.5;
+    nearBox.center
       .copy(right)
-      .multiplyScalar(Math.round(p.dot(right) / fine) * fine)
-      .addScaledVector(up2, Math.round(p.dot(up2) / fine) * fine)
-      .addScaledVector(L, c2);
-    bodies.position.copy(bodies.target.position).addScaledVector(L, 60);
-    bodies.updateMatrixWorld();
-    bodies.target.updateMatrixWorld();
+      .multiplyScalar(Math.round(look.dot(right) / tx) * tx)
+      .addScaledVector(up2, Math.round(look.dot(up2) / ty) * ty)
+      .addScaledVector(L, look.dot(L));
+    nearBox.right.copy(right);
+    nearBox.up.copy(up2);
+    nearBox.hy = hy;
+    near.target.position.copy(nearBox.center);
+    near.position.copy(nearBox.center).addScaledVector(L, NEAR_BACK);
+    near.updateMatrixWorld();
+    near.target.updateMatrixWorld();
+    nearU.extent.value.set(2 * NEAR, 2 * hy);
+    // (Jimenez's step for interleaved gradient noise over frames)
+    nearU.turn.value = (frame++ % 64) * 5.588238;
     dome.position.copy(p);
   }
 
@@ -779,6 +911,9 @@ export function makeMood(
     night: 0,
     u,
     sun,
+    /** the near shadow box (flora.ts draws into it only what can cast into it) and its camera */
+    nearBox,
+    nearCamera: near.shadow.camera,
     hemi,
     dome,
     fogNode,

@@ -102,7 +102,10 @@ What Elden Ring does, at a browser's budget:
 - **Albedos are real.** Soil 0.03 to 0.15, snow 0.65 to 0.8. The sun under the overcast is weak, the
   sky does most of the lighting, the grade carries the mood.
 - **Nothing is still.** Snow falls and drifts on the wind, reeds bend in gusts, the camera breathes.
-- **Static light is computed once.** The shadow map redraws only when its box moves or the sun turns.
+- **Shadows sharp where they touch, soft where they fall far.** Round you the sun's shadow is drawn
+  every frame, everything moving in it, at two centimetres a texel: a boot's shadow meets the boot
+  crisp, a head's falls soft on the snow ten metres off, as the low sun's blur widens with the
+  distance. Past forty metres a held map takes over, redrawn only when its box moves or the sun turns.
 - **The lens stays on the survivor.** With depth of field on, the world past the body softens a
   little, the far ridges most and never fully, as through a long lens (Crimson Desert's).
 

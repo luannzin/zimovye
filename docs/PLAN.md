@@ -280,12 +280,13 @@ December 2026, on the dev machine (RX 7600, 1440p, Ultra at 100%, dynamic resolu
   each read in a branch with gradients taken before it. A pixel of open snow reads 2 of the 20 scan
   fetches it read before, bare ground 6 to 12; the trails' eight slope fetches are read only in or
   near a print. The image is the same: whatever is skipped weighs under a step of 8-bit colour.
+- **L1** (*The AAA plan*). Two shadow maps blended in place of the figures' own map (`gfx/mood.ts`).
 
 What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms
 before P1, not yet re-timed), the grass (about 2), the near oaks' leaf cards (about 2); everything
 far costs little. Frames queue about 3.7 deep behind the GPU (A7).
 
-**Next,** by *The AAA plan*'s order: L1 (cascaded shadows: it retires the figures' own shadow map),
+**Next,** by *The AAA plan*'s order:
 L2 (occlusion at every scale), L5 (exposure and grade), then F1 to F3. What the built steps still
 leave, by what it buys:
 
@@ -653,11 +654,22 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 *L. Light.*
 
-- **L1. Cascaded shadows** (A3): four cascades, the nearest 25 m redrawn every frame (the figures'
-  shadows live, sharp at the body), farther ones in turn; penumbras that widen with the distance to
-  the caster; the marched air reading the cascades. Until then the figures cast into a 24 m map of
-  their own drawn every frame (`gfx/mood.ts`), so a body's shadow moves with it while the sun's map
-  stays held.
+- **L1. Two cascades.** Built (`gfx/mood.ts`, `gfx/flora.ts`, `gfx/terrain.ts`). A near map drawn
+  every frame over a box 40 m across the sun's way, centred 9 m ahead of the camera, with
+  everything in it (the figures, the swaying crowns): 2 cm a texel at 2048. A low sun stretches each
+  texel along its way over the ground by 1 / sin of its height (6.4 times at 9°), so the box is only
+  as tall up the sun's way as 20 m of ground and 8 m of what stands on it need, and spends its texels
+  there (4 to 7 cm on the ground along the sun's way, against 38 in the far map). Its filter is
+  contact hardening (Fernando's PCSS: 8 taps find the blockers, 10 filter a disc 0.8 cm wide per metre
+  between blocker and receiver, from 1.2 to 30 cm) with every tap compared at the receiver's own
+  plane (Isidoro's receiver plane depth bias), so wide discs don't shadow ground the sun grazes. The
+  far map stays held (95 or 120 m), its disc widened to 12 cm to meet the near one's penumbras; the
+  near fades into it over the box's last fifth. Only the flora instances whose shadow can reach the
+  box are drawn into it (laid first in each slot, `onBeforeShadow`), about a third of those near.
+  Chosen over three's `CSMShadowNode` (three or four cascades fitted to the view, every one redrawn
+  every frame): the CPU's 40 µs a draw makes each live cascade a few milliseconds, and the held map
+  already serves the far ones. The marched air still reads the far map (its 100 m sit inside it).
+  Not yet timed: the bench at viewpoints 6 and 7 says what the near map's draws cost.
 - **L2. Occlusion at every scale.** The land's sky visibility baked from the heightmap (gullies and
   forest floors darker than open snow); occlusion baked into every asset in Blender; specular
   occlusion so the shade doesn't shine.

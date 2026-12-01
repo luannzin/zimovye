@@ -34,10 +34,13 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
   analytically, so neither counts the other's air. What the march can't see (the overlay) takes
   `mood.fogAll`, the whole way.
 - **Each region's look is a mood** (`mood.ts` `MOODS`); the clock's night is `mood.night`.
-- **The sun's shadow map is held** and redrawn only when its box moves 3 m or the sun turns, so
-  nothing that moves may cast into it. The figures live on their own layer (`mood.ts` `FIGURES`) and
-  cast into a small map round the camera drawn every frame, which the sun's shadow multiplies in;
-  a camera that should see them enables that layer.
+- **The sun's shadow is two maps, blended** (`mood.ts`). The far one is held, redrawn only when its
+  box moves 3 m or the sun turns, so nothing that moves may cast into it: the figures live on their
+  own layer (`FIGURES`), which only the near map's camera sees (a camera that should see them
+  enables that layer). The near one covers a box ahead of the camera (`nearBox`), drawn every frame
+  with everything in it and filtered with contact hardening (`contact`). Every draw into it is CPU
+  time each frame: an instanced mesh that casts lays first the instances that can cast into the box
+  and draws only those there (`flora.ts`, `onBeforeShadow`).
 - **Each system reads its own video level where it's made** (`video.ts`).
 - **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame
   budget*).
@@ -67,8 +70,11 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
     `where`); three generates its body once however many times it's read.
   - A vector met with a bare number in `max`, `min` or `clamp` isn't valid WGSL: give `vec3(0.7)`.
   - A node from a raw constructor (`shadow()`) has no chaining: combine it with `mul()` and friends.
-  - A material's `receivedShadowNode` runs once per shadow map, and the sun has two: a factor in it
-    takes its square root (`terrain.ts`).
+  - A material's `receivedShadowNode` runs once per shadow map, and the sun blends two: a factor in
+    it scales both, so the blend keeps it whole (`terrain.ts`).
+  - A depth texture read both compared and raw needs the raw reads on a node of their own with
+    `mergeable = false`, or three merges them into one binding with a comparison sampler
+    (`mood.ts` `contact`).
 
 ## Verification
 

@@ -85,12 +85,12 @@ What's built, briefly; the files and docs above hold the detail.
     in `gfx/water.ts`.
   - The KTX tool lives in `tools/blender/out/ktx` (gitignored). On a new machine, the KTX-Software
     4.4.2 Windows installer is unpacked there with 7-Zip; ask the user first.
-- **Shadows.**
-  - The sun's map is held: redrawn every 3 m or when the sun turns, because the CPU is the frame's
-    limit (about 40 µs a draw, 110 to 170 draws).
-  - The figures live on their own layer and cast into a 24 m map drawn every frame. The sun's
-    shadow multiplies the two (`gfx/mood.ts`).
-  - The marched air reads the sun's map (`gfx/air.ts`).
+- **Shadows** (L1, built: PLAN, *The AAA plan*).
+  - Two maps blended (`gfx/mood.ts`). The far one is held: redrawn every 3 m or when the sun turns,
+    because the CPU is the frame's limit (about 40 µs a draw, 110 to 170 draws).
+  - The near one, 40 m across ahead of the camera, is drawn every frame with everything in it, the
+    figures included (their layer, `FIGURES`, only it sees), and filtered with contact hardening.
+  - The marched air reads the far map (`gfx/air.ts`).
 - **The lens.**
   - Temporal upscaling with real motion vectors (`gfx/post.ts`), GTAO, bloom, AgX.
   - The air near the camera is marched: shafts and haze (`gfx/air.ts`).
@@ -131,6 +131,12 @@ Most are contracts in the AGENTS.md files; these are the ones that shape how you
   so far or masked pixels skip them (the parallax costs nothing past 12 m).
 - **The reference wins over taste.** RDR2's open snow is clean, and its prints go blue. Crimson
   Desert's scree shows dark stone crowns through thin snow. Both changed the shaders.
+- **A low sun stretches every shadow texel along its way** by 1 / sin of its height: six times at
+  the woods' 9°. A shadow box square in light space wastes most of its texels on ground far up the
+  sun's way; the near map's box is short that way for it (`mood.ts`).
+- **three keys a mesh's draw on whether its instance count is over one** (`RenderObject`'s dynamic
+  cache key): a count that crosses one between passes or frames rebuilds the draw. Per-pass counts
+  stay on one side of it (`flora.ts`).
 
 ## Phase 0: what the material pass left
 
@@ -161,34 +167,13 @@ research is in *What the craft says, in numbers*.
 
 ### L1. Cascaded shadows
 
-**What the player sees:** shadows sharp at the body and softening with distance, every moving thing
-casting live, no held map popping.
+Built as two maps, near and far (PLAN, *The AAA plan*, L1, says what and why). Left open:
 
-**Approach:** three's `CSMShadowNode` (`three/addons/csm/CSMShadowNode.js`), set as the sun's
-`shadow.shadowNode`, with 3 or 4 cascades. Things to know first, all from its source:
-
-- **It builds one directional light and one `shadow()` node per cascade,** all updating every frame
-  by default.
-  - The nearest (about 25 m) redraws every frame.
-  - Cache the far ones: `autoUpdate = false`, redrawn in turn, one a frame. A held cascade must also
-    hold its camera, as `mood.ts` holds the sun's box, or its lookup slides off its map.
-- **Every cascade draws every mesh whose `frustumCulled` is false,** and the flora's instanced
-  meshes all are.
-  - Give each instanced mesh a bounding sphere from its instances each frame, or limit which
-    cascades the flora's near detail casts into (layers on the cascade cameras).
-  - Count draws in the `H` overlay before and after: shadows are a CPU cost here.
-- **The received-shadow hook runs once per shadow node.**
-  - `terrain.ts` takes the square root of its factor because the sun now multiplies two maps.
-    Cascades are selected, not multiplied, so re-derive the factor.
-  - Retire the figures' own map and the `FIGURES` layer, or keep it only if the near cascade can't
-    redraw every frame within budget.
-- **`air.ts` reads `sun.shadow.map` directly.** Point it at the cascades (the nearest covers the
-  march's 100 m, or pick by distance).
-- **Penumbras that widen with the caster's distance:** a PCSS-style blocker search in the shadow
-  filter (`shadow.filterNode`), near cascade only.
-
-**Budget:** shadows 1.5 ms of GPU, and the CPU's submit no worse than now. **Research:** RDR2's four
-1024 px cascades and Bend's screen-space shadows (both in PLAN), and three's own CSM examples.
+- The bench at viewpoints 6 and 7 says what the near map's draws cost the CPU each frame. If it's
+  too much, the terrain's chunks can be laid the way the flora's are (only those that can cast into
+  the box drawn there).
+- The far map's disc is fixed (12 cm); contact hardening there too if the seam at 20 m shows.
+- The marched air reads only the far map, so the figures and the live crowns don't shadow the air.
 
 ### L2. Occlusion at every scale
 
