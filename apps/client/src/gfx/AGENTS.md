@@ -14,14 +14,15 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 | Water | `water.ts`, `ripples.ts` (wave simulation, WebGPU only), `steam.ts` |
 | Bodies | `wanderers.ts` (every survivor and villager: pose, gear, snow on the coat) |
 | The village's life | `fire.ts`, `cabinet.ts`, `loot.ts` (what lies about to be picked up: items.py's models on the snow, dropping in when first seen, with a glint) |
-| The frame | `mood.ts` (each region's light, the night, the air's density and light), `air.ts` (the air near the camera marched, lit and shadowed by the sun), `post.ts` (upscaling, occlusion, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts`, `rand.ts` (a shader's random from any float), `profile.ts` (what a frame costs, pass by pass, for `H` and the bench) |
+| The frame | `mood.ts` (each region's light, the night, the air's density and light), `air.ts` (the air near the camera marched, lit and shadowed by the sun), `post.ts` (upscaling, occlusion, bloom, grade, depth of field), `overlay.ts`, `textures.ts`, `bump.ts`, `rand.ts` (a shader's random from any float), `surfaces.ts` (the scanned snow and rock, as texture arrays), `profile.ts` (what a frame costs, pass by pass, for `H` and the bench) |
 | Loading | `survey.ts`: the district raised from the fire to the horizon while the world builds, from the world's coarse `survey`; drawn until the intro's black covers the cut to the world |
 | The map | `relief.ts`: the district in relief under the survey sheet, drawn in the world's place while the map is open; it moves by the map screen's gestures, puts its pins on the screen and picks the land under a point (survey.ts's contour ink and Column, shared) |
 
 ## Local contracts
 
-- **Textures made in code live in `textures.ts`, small meshes in `shapes.ts`;** texture files (scanned
-  materials, compressed to KTX2) come in through the asset pipeline (docs/PLAN.md, *The AAA plan*).
+- **Textures made in code live in `textures.ts`, small meshes in `shapes.ts`;** scanned materials
+  come from `tools/blender/surfaces.py` and are read only through `surfaces.ts`, as layers of two
+  texture arrays (a shader stage gets sixteen textures, and the ground already reads a dozen).
 - **Small see-through things go in the overlay** (`overlay.ts`: `additive`, `behindWorld`), not
   the main scene: the temporal upscaler would erase them and the occlusion would shade squares
   behind them.

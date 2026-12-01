@@ -587,11 +587,18 @@ second.
 - Our own Blender work: sculpts, bakes, kits; our generators where they're the best source.
 - Never: another game's files (GTA VI's, RDR2's), MetaHuman (its licence is Unreal-only).
 
-**The pipeline** (`tools/assets`): a manifest lists each asset, its source URL and licence; a
-script fetches it, Blender in batch makes its LODs and bakes normals and occlusion, textures are
-packed (colour; normal; occlusion, roughness and height in one) and compressed to KTX2 (UASTC for
-normals, ETC1S for colour), meshes to glTF with meshopt. A region's assets stream in as the camera
-nears it. Download budget: about 300 MB for the whole district, the first view in under 60 MB.
+**The pipeline** (M1, built: `tools/blender/surfaces.py`, `gfx/surfaces.ts`). A list in the
+script names each scan, its Poly Haven id and what it is; Blender headless fetches the 2K sources
+once (cached, gitignored), packs each scan into two opaque images, colour with its occlusion
+multiplied in, and surface (the normal's x and y, height), written as WebP (lossless for the
+surface), with `surfaces.json` (layer order, real size in metres, mean colour and roughness) and
+the licence ledger `assets/LICENSES.md`. The game decodes them and stacks them into two texture
+arrays, so every scan costs a shader the same two textures. Each scan is sampled at its real size
+and divided by its mean colour, so it brings its variation and the game keeps its calibrated tone.
+Still to come: KTX2 compression (needs the KTX tools; until then the arrays sit uncompressed in
+video memory, about 130 MB for three scans at 2K), models through the same script, streaming by
+region. Download budget: about 300 MB for the whole district, the first view in under 60 MB (the
+three scans are 23 MB).
 
 **The steps**, in the order of what the eye gains for the work. Each is built, reviewed and pushed,
 then played, as every pass here; each says its frame cost, and the performance steps (P) pay for
