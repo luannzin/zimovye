@@ -12,7 +12,7 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 |---|---|
 | `trees.py` | Spruces bough by bough with their snow, winter oaks, dead trees, bare shrubs (many stems from one stool, twigs no finer than 1.4 cm) |
 | `rocks.py` | Crags and boulders, with occlusion cast from each vertex over the rock and the ground at its foot (COLOR_0 g) |
-| `village.py` | Zarechye's houses and props |
+| `village.py` | Zarechye's houses and props; the izbas' roofs under a blanket of snow with its lip over the eaves, and icicles (COLOR_0 r: the material, the snow and the ice among them) |
 | `architecture.py` | The ostrog's roofs, finials and banners |
 | `survivor.py` | The survivor: body, clothes and gear variants, motion |
 | `mocap.py` | Retargeting motion capture onto the survivor |

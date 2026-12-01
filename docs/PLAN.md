@@ -715,7 +715,13 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 - **F4. The land's shape** (`packages/world`): erosion that leaves ledges, outcrops and gullies at
   every scale where ours are smooth domes; a finer mesh near the camera.
 - **F5. The village.** Izbas rebuilt in Blender: notched log corners, carved window frames, the
-  roof's snow curling over the eave, icicles, lit interiors.
+  roof's snow curling over the eave, icicles, lit interiors. Built in part: the logs already lock at
+  the corners with their ends out and the windows wear carved, painted frames; now each slope of an
+  izba's roof carries a blanket of snow a quarter metre deep in slow lumps, thinner toward the ridge
+  and gone at the gable ends, its edge a rounded lip over the eave that sags a little, and under it
+  icicles, mostly short, a few half a metre (`tools/blender/village.py` `roof_snow`; two material
+  codes, snow 0.1 and ice 0.3, read by `gfx/village.ts`). Still to come: lit interiors, the porch's
+  and shed's roofs.
 
 *W. Weather and sky.*
 

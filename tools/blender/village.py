@@ -6,7 +6,8 @@
 #
 #   blender -b --factory-startup -t 4 --python tools/blender/village.py -- apps/client/public/models/village.glb
 #
-# COLOR_0: r = material (0 log, 0.2 plank, 0.4 painted trim, 0.6 iron, 0.8 glass, 1 stone or brick),
+# COLOR_0: r = material (0 log, 0.1 the roofs' snow, 0.2 plank, 0.3 ice, 0.4 painted trim, 0.6 iron,
+# 0.8 glass, 1 stone or brick),
 # g = baked occlusion (1 open .. 0 shut in), b = a flag per material (brick against stone; glass
 # that can be lit from inside; paint on a car body; char on burnt wood). Deterministic.
 import math
@@ -21,6 +22,8 @@ out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 LOG, PLANK, TRIM, IRON, GLASS, STONE = 0.0, 0.2, 0.4, 0.6, 0.8, 1.0
+# (between them: the roofs' snow, and the icicles under the eaves)
+SNOW, ICE = 0.1, 0.3
 
 
 class Kit:
@@ -120,6 +123,51 @@ def window(k, c, yaw, w, h, paint=True, lit=1.0):
     # shutters, folded back against the logs
     for s in (-1, 1):
         k.box(at(s * (w / 2 + 0.36), 0.05, 0), (w / 2 - 0.02, 0.04, h + 0.04), TRIM, 0.9, 0, yaw)
+
+
+def roof_snow(k, s, eave, ridge, pitch, y0, y1, rnd, seed):
+    """The winter's snow on one slope of a roof (RDR2's cabins, refs/buildings): a blanket a quarter
+    metre deep in slow lumps, thinner toward the ridge and gone at the gable ends, its edge over the
+    eave a rounded lip that sags a little; under the lip, icicles, mostly short, a few long.
+    `eave`, `ridge`: points on the slope's lower and upper edges (their y ignored); y0..y1 its run."""
+    n = Vector((s * math.sin(pitch), 0, math.cos(pitch)))
+    out_ = Vector((s * math.cos(pitch), 0, -math.sin(pitch)))
+    down = Vector((0, 0, 1))
+    nv = max(4, int((y1 - y0) / 0.22))
+    nu = 8
+
+    def deep(y, u):
+        ends = min(1.0, max(0.0, min(y - y0, y1 - y) / 0.35))
+        lump = noise.noise(Vector((y * 0.85, u * 2.2, seed * 0.37)))
+        return 0.26 * (0.8 + 0.45 * lump) * (ends * ends * (3 - 2 * ends)) * (1 - 0.4 * u * u) + 0.004
+
+    rows = []
+    for j in range(nv + 1):
+        y = y0 + (y1 - y0) * j / nv
+        e = Vector((eave.x, y, eave.z))
+        r = Vector((ridge.x, y, ridge.z))
+        t = deep(y, 0.0)
+        # the lip: round from under the eave to the blanket's top, its middle sagging 3 cm
+        c = e + n * (0.03 + t / 2) + out_ * 0.03 - down * 0.03
+        col = [c + n * (t / 2 * math.cos(f)) + out_ * (t / 2 * math.sin(f)) for f in (math.pi, 0.75 * math.pi, 0.5 * math.pi, 0.25 * math.pi)]
+        col += [e + (r - e) * (i / nu) + n * (0.03 + deep(y, i / nu)) for i in range(nu + 1)]
+        rows.append([k.bm.verts.new(p) for p in col])
+    for j in range(nv):
+        for i in range(len(rows[0]) - 1):
+            q = (rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1])
+            k.bm.faces.new(q if s > 0 else q[::-1])
+    for row in rows:
+        # (under the lip it's in its own shade)
+        k.paint(row[:2], SNOW, 0.6, ground=False)
+        k.paint(row[2:], SNOW, 1.0, ground=False)
+    # icicles from the lip's underside
+    y = y0 + 0.15
+    while y < y1 - 0.15:
+        if rnd.random() < 0.7:
+            top = Vector((eave.x, y, eave.z)) + out_ * 0.05 + n * 0.01 - down * 0.02
+            L = 0.04 + rnd.random() ** 2.2 * 0.5
+            k.cyl(top, top - down * L, 0.01 + L * 0.05, 0.002, 5, ICE, 1.0)
+        y += rnd.uniform(0.1, 0.25)
 
 
 def izba(name, W, D, courses, front, sides, seed, burnt=0.0, annex=False):
@@ -235,6 +283,7 @@ def izba(name, W, D, courses, front, sides, seed, burnt=0.0, annex=False):
         for y in (-D / 2 - ov - 0.03, D / 2 + ov + 0.03):
             mid2 = Vector((s * (W / 4 + oe / 2), y, (ez + zt + Hr) / 2 - 0.06))
             k.box(mid2, ((W / 2 + oe) / math.cos(pitch) + 0.1, 0.05, 0.24), TRIM, 1.0, 0, 0.0, Matrix.Rotation(s * pitch, 3, "Y"))
+        roof_snow(k, s, Vector((s * (W / 2 + oe), 0, ez)), Vector((0, 0, zt + Hr + 0.02)), pitch, sheet_y0, sheet_y1, rnd, seed)
     k.box((0, 0, zt + Hr + 0.05), (0.22, D + 2 * ov, 0.08), IRON, 1.0)
     k.box((0, -D / 2 - ov - 0.05, zt + Hr - 0.45), (0.24, 0.05, 0.9), TRIM, 1.0)
     # the chimney through the slope near the ridge

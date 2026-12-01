@@ -133,7 +133,8 @@ What Elden Ring does, at a browser's budget:
 - Snow lies on what faces the sky: thick on flat ground and roofs, a rim on ledges, none on cliffs.
   It thins where wind scours ridges and drifts into hollows (the same noise that moves the mist).
   It has depth: every stone wears a rounded pillow of it, lumpy on top and thinning down its
-  shoulders, that casts its own shadow.
+  shoulders, that casts its own shadow; the izbas' roofs a quarter metre of it, its edge a rounded
+  lip over the eave with icicles under it; the spruces' boughs rounded loads.
 - The season's wind comes from one side (the seed's), and the snow shows it: banked up against
   every wall that faces it, scoured to the ground in a strip behind, clear under the eaves (world:
   `wind.ts`). Banks are deeper going; the lee is easy.

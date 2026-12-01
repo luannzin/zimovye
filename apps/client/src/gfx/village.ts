@@ -92,13 +92,17 @@ export function makeVillage(
     const brick = mix(color(0x5a2418), color(0x2a2522), mortar).mul(0.42);
     const stone = mix(color(0x2c2b29), color(0x4b4945), n1).mul(0.5);
     const masonry = mix(stone, brick, flag);
+    // the roofs' snow, all snow; the icicles under the eaves, clear and glossy, grey-blue
+    const roofSnow = is(0.1),
+      ice = is(0.3);
     const base = charred
       .mul(is(0))
       .add(plank.mul(is(0.2)))
       .add(trim.mul(is(0.4)))
       .add(iron.mul(is(0.6)))
       .add(glass.mul(is(0.8)))
-      .add(masonry.mul(is(1)));
+      .add(masonry.mul(is(1)))
+      .add(vec3(0.5, 0.58, 0.66).mul(0.5).mul(ice));
     // (a thin board seen from behind faces the other way: its back isn't plastered; on wood the snow
     // catches along the grain's splits first)
     const snow = mood
@@ -107,14 +111,16 @@ export function makeVillage(
         wp,
         nw.mul(faceDirection),
       )
-      .mul(float(1).sub(is(0.8)));
-    m.colorNode = mix(base.mul(ao), mood.SNOW, snow);
+      .mul(float(1).sub(is(0.8)).sub(ice))
+      .max(roofSnow);
+    m.colorNode = mix(base.mul(ao), mood.SNOW.mul(ao.mul(0.3).add(0.7)), snow);
     m.roughnessNode = mix(
       W.rough
         .mul(isWood)
         .add(float(0.9).mul(is(1)))
         .add(mix(float(0.45), float(0.85), rust).mul(is(0.6)))
-        .add(float(0.08).mul(is(0.8))),
+        .add(float(0.08).mul(is(0.8)))
+        .add(float(0.06).mul(ice)),
       float(0.6),
       snow,
     );
