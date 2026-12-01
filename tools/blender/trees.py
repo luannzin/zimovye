@@ -544,28 +544,32 @@ def shrub(seed):
         up = max(0.0, min(1.0, p.z / h))
         return (min(1.0, up * up * 0.8 + tip * 0.25), 0.5 + 0.45 * up, 0.0)
 
-    def twig(m, start, d, L, r0, sides, kids):
+    def twig(m, start, d, L, r0, sides, kids, tw):
         pts = [start + d * (L * k / 3) + Vector((0, 0, 0.04 * L * (k / 3) ** 2)) for k in range(4)]
         rads = [max(0.007, r0 * (1 - 0.35 * k / 3)) for k in range(4)]
         tube(m, pts, rads, sides, lambda i, k: colour(pts[i], 1.0))
-        for _ in range(kids):
-            s = rng.uniform(0.35, 0.8)
+        # (the twiglets' randoms drawn on both levels, so the far level's twigs land where the near's do)
+        for _ in range(1 if L > 0.38 else 0):
+            s = tw.uniform(0.35, 0.8)
             p = pts[0].lerp(pts[3], s)
             side = d.cross(Vector((0, 0, 1)))
             if side.length < 1e-3:
                 side = Vector((1, 0, 0))
-            sd = (d + side.normalized() * rng.choice((-1, 1)) * 0.8 + Vector((0, 0, 0.5))).normalized()
+            sd = (d + side.normalized() * tw.choice((-1, 1)) * 0.8 + Vector((0, 0, 0.5))).normalized()
             q = [p + sd * (0.16 * L * k / 2) for k in range(3)]
-            tube(m, q, [0.007] * 3, 3, lambda i, k: colour(q[i], 1.0))
+            if kids:
+                tube(m, q, [0.007] * 3, 3, lambda i, k: colour(q[i], 1.0))
 
     for lod in (0, 1):
         m = Mesh()
+        # (the twigs' own randoms, the same on both levels)
+        tw = random.Random(seed + 140)
         for pts, r0 in stems:
             rads = [max(0.007, r0 * (1 - 0.55 * k / 8)) for k in range(9)]
             tube(m, pts, rads, 5 if lod == 0 else 4, lambda i, k, pts=pts: colour(pts[i], i / 8))
             # alternate twigs up the upper two thirds, longest in the middle
             k = 0
-            s = rng.uniform(0.3, 0.4)
+            s = tw.uniform(0.3, 0.4)
             while s < 0.95:
                 i = int(s * 8)
                 p = pts[i].lerp(pts[min(8, i + 1)], s * 8 - i)
@@ -574,11 +578,11 @@ def shrub(seed):
                 if side.length < 1e-3:
                     side = Vector((1, 0, 0))
                 turn = side.normalized() * (1 if k % 2 else -1)
-                d = (t * 0.7 + turn * 0.75 + Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 0.1))).normalized()
-                L = (0.22 + 0.4 * math.sin(math.pi * s)) * rng.uniform(0.8, 1.2)
-                twig(m, p, d, L, 0.0095, 4 if lod == 0 else 3, (1 if L > 0.38 else 0) if lod == 0 else 0)
+                d = (t * 0.7 + turn * 0.75 + Vector((tw.uniform(-0.2, 0.2), tw.uniform(-0.2, 0.2), 0.1))).normalized()
+                L = (0.22 + 0.4 * math.sin(math.pi * s)) * tw.uniform(0.8, 1.2)
+                twig(m, p, d, L, 0.0095, 4 if lod == 0 else 3, lod == 0, tw)
                 k += 1
-                s += rng.uniform(0.11, 0.17)
+                s += tw.uniform(0.11, 0.17)
         m.make(f"shrub{seed}_bark_lod{lod}")
 
 

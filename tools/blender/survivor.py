@@ -46,6 +46,7 @@ from mathutils.kdtree import KDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import castao  # noqa: E402
 import mocap  # noqa: E402
 
 try:
@@ -1495,48 +1496,18 @@ rigid(parts["hand_lantern"][0], "lantern")
 rigid(parts["hand_lantern_l"][0], "lantern_l")
 
 # --- ambient occlusion, cast from each vertex (b), each piece with the body round it ---------------
-# (rays from each vertex over the hemisphere its normal faces, out to a hand's breadth: how much of
-# them the clothes stop. Cast here rather than baked: deterministic, and blind to what's inside)
-RAYS = []
-for i in range(24):
-    # a cosine-weighted spiral over the hemisphere about +z
-    r = math.sqrt((i + 0.5) / 24)
-    a = i * 2.39996
-    RAYS.append(Vector((math.cos(a) * r, math.sin(a) * r, math.sqrt(max(0.0, 1 - r * r)))))
+# (castao.py: 24 rays out to a hand's breadth, how many of them the clothes stop)
+RAYS = castao.rays(24)
 
 
 def occluders(obs):
-    verts, polys = [], []
-    for o in obs:
-        base = len(verts)
-        verts += [v.co.copy() for v in o.data.vertices]
-        polys += [tuple(base + i for i in p.vertices) for p in o.data.polygons]
-    return BVHTree.FromPolygons(verts, polys)
+    return castao.occluders([o.data for o in obs])
 
 
 def cast_ao(ob, tree, reach=0.09):
     me = ob.data
     col = me.color_attributes["Col"]
-    ao = []
-    for v in me.vertices:
-        n = v.normal
-        t = n.orthogonal().normalized()
-        bt = n.cross(t)
-        o = v.co + n * 0.004
-        hit = 0
-        for d in RAYS:
-            w = t * d.x + bt * d.y + n * d.z
-            if tree.ray_cast(o, w, reach)[0] is not None:
-                hit += 1
-        ao.append(1 - hit / len(RAYS))
-    # softened once over the mesh's edges
-    nb = [[] for _ in me.vertices]
-    for e in me.edges:
-        a, b = e.vertices
-        nb[a].append(b)
-        nb[b].append(a)
-    for i in range(len(me.vertices)):
-        s = (ao[i] * 2 + sum(ao[j] for j in nb[i])) / (2 + len(nb[i]))
+    for i, s in enumerate(castao.cast(me, tree, RAYS, reach, 0.004)):
         c = col.data[i].color
         col.data[i].color = (c[0], c[1], max(0.2, min(1.0, s)), 1.0)
 

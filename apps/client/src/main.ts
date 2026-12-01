@@ -436,6 +436,8 @@ async function boot() {
   const lens = (v: Video) => {
     const p = makePost(renderer, scene, camera, mood, v, detail);
     p.target = budget(v.fps);
+    // (the shadows' filter turns its taps each frame only where the upscaler averages them)
+    mood.temporal = v.aa > 0;
     return p;
   };
   // what's built, and from which settings
@@ -562,8 +564,9 @@ async function boot() {
   function warmSnow() {
     dark = Math.min(1, Math.max(0.2, 1.6 - mood.u.sunPower.value));
     if (lantern.intensity > 0.05) pushLamp(lantern.position, lantern.intensity / 9);
-    if (fire.at.distanceToSquared(camera.position) < 80 * 80) post.lamp(fire.at, FIRE, fire.strength * 1.5);
     wanderers.each(pushBody, pushLamp);
+    // (the fire after the lanterns: the air holds four, and a lantern beside you outweighs it)
+    if (fire.at.distanceToSquared(camera.position) < 80 * 80) post.lamp(fire.at, FIRE, fire.strength * 1.5);
     d.particles.light(fire.at, 8, FIRE, (fire.strength / 7) * 2.6 * dark);
     for (let i = 0; i < W.length; i += 3)
       if ((W[i] - camera.position.x) ** 2 + (W[i + 2] - camera.position.z) ** 2 < 225)
@@ -752,7 +755,9 @@ async function boot() {
   // (60 fps or the display's rate, whichever is slower, less a fifth for heavier places). The best
   // that fit is kept, its scale raised while it still would (Ultra, to 200%), or Low's lowered. ---
   let benching = false;
-  const gpu = renderer.backend as { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } } & {
+  const gpu = renderer.backend as {
+    device?: { queue: { onSubmittedWorkDone(): Promise<void> }; lost: Promise<unknown> };
+  } & {
     gl?: { finish(): void };
   };
   async function timeFrame() {
@@ -1652,24 +1657,29 @@ async function boot() {
   renderer.setAnimationLoop(() => {
     // the loading screen stays until the world runs: its first frames compile what's left and stall,
     // so they're drawn behind it, and only then does the title let the world in (ui/intro.tsx)
+    // (only frames drawn count toward the warm-up)
     if (warm < WARM) {
-      frame();
-      if (++warm === WARM) ui.set({ phase: "menu", progress: 1, stage: "A zona está pronta" });
+      if (frame() && ++warm === WARM) ui.set({ phase: "menu", progress: 1, stage: "A zona está pronta" });
     } else if (!survey) frame();
     if (survey) drawSurvey();
   });
+  // (a lost device never finishes its frames: the count lets go, or drawing would stop for good)
+  void gpu.device?.lost.then(() => {
+    inFlight = 0;
+  });
+  /** Steps and draws a frame; false when it was skipped. */
   function frame() {
     // the detection test draws its own frames
-    if (benching) return;
+    if (benching) return false;
     // at most one frame waits behind the one the GPU is drawing (A7): uncapped, the queue ran 3.7
     // frames deep, so what the hands did showed on screen 45 to 75 ms late
-    if (inFlight > 1) return;
+    if (inFlight > 1) return false;
     const now = performance.now();
     // the frame-rate cap: display frames are skipped until the next is due (a little early, so a cap
     // at the display's own rate keeps every frame); `due` keeps the average on the cap
     if (want.fps) {
       const gap = 1000 / want.fps;
-      if (now < due - 1.5) return;
+      if (now < due - 1.5) return false;
       due = Math.max(due, now - gap) + gap;
     }
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -1838,6 +1848,7 @@ async function boot() {
       });
       statT = frames = 0;
     }
+    return true;
   }
   /**
    * Visits the nine viewpoints with the render scale held at `scale`, lets each settle 3 s and

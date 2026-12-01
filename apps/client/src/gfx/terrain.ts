@@ -793,10 +793,7 @@ export function groundShade(
     cover,
   ).mul(float(1).sub(splash.mul(0.8)));
   // glints: ice crystals in the snow (snowlight.ts), fewer in the trodden snow
-  const G = glint(wp);
-  const crystal = G.crystal.mul(cover).mul(float(1).sub(trail.mul(0.5)));
-  const n = normalize(mix(n0, normalize(n0.add(G.tilt)), crystal));
-  const rough = mix(rough0, float(0.12), crystal);
+  const { normal: n, rough } = glint(wp, n0, rough0, cover.mul(float(1).sub(trail.mul(0.5))));
   // (the scans carry their own small occlusion in their colour; this is the ground's slow swell, and
   // the sky the land round it hides: valley floors and gullies take less of the overcast)
   const ao = mix(C.y.mul(0.3).add(0.75), float(1), cover.mul(0.7))

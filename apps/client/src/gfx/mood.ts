@@ -416,8 +416,9 @@ export function makeMood(
   /** the near box: its centre, its axes across and up the sun's way, and half its size along each */
   const nearBox = {
     center: new THREE.Vector3(),
-    right: new THREE.Vector3(),
-    up: new THREE.Vector3(),
+    // (the sun's own axes, laid each frame below)
+    right,
+    up: up2,
     hx: NEAR,
     hy: NEAR,
   };
@@ -887,16 +888,15 @@ export function makeMood(
       .multiplyScalar(Math.round(look.dot(right) / tx) * tx)
       .addScaledVector(up2, Math.round(look.dot(up2) / ty) * ty)
       .addScaledVector(L, look.dot(L));
-    nearBox.right.copy(right);
-    nearBox.up.copy(up2);
     nearBox.hy = hy;
     near.target.position.copy(nearBox.center);
     near.position.copy(nearBox.center).addScaledVector(L, NEAR_BACK);
     near.updateMatrixWorld();
     near.target.updateMatrixWorld();
     nearU.extent.value.set(2 * NEAR, 2 * hy);
-    // (Jimenez's step for interleaved gradient noise over frames)
-    nearU.turn.value = (frame++ % 64) * 5.588238;
+    // (Jimenez's step for interleaved gradient noise over frames; still without the upscaler, where
+    // nothing averages it and turning would shimmer)
+    nearU.turn.value = self.temporal ? (frame++ % 64) * 5.588238 : 0;
     dome.position.copy(p);
   }
 
@@ -920,6 +920,8 @@ export function makeMood(
   const self = {
     /** how far into the night it is, 0..1 (set from the clock: sim.ts `nightAt`) */
     night: 0,
+    /** whether the upscaler settles the image over frames (the lens's setting, main.ts) */
+    temporal: true,
     u,
     sun,
     /** the near shadow box (flora.ts draws into it only what can cast into it) and its camera */

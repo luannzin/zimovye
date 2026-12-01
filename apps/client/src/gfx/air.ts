@@ -173,7 +173,7 @@ export function makeAir(
     target,
     /**
      * A light the air holds round it this frame, `intensity` as three's (candela): the first
-     * `LAMPS` given (the nearest first) are drawn.
+     * `LAMPS` given are drawn, so the one that matters most comes first.
      */
     lamp(p: THREE.Vector3, c: THREE.Color, intensity: number) {
       if (nLamps >= LAMPS) return;

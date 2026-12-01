@@ -14,6 +14,7 @@ import {
   diffuseColor,
   dot,
   float,
+  mix,
   normalView,
   positionViewDirection,
   select,
@@ -78,23 +79,24 @@ class SnowLight extends THREE.PhysicalLightingModel {
 /**
  * Glints: ice crystals in snow at `wp`, each a tiny mirror turned its own way (after Wang and Bowles
  * 2016): seeds jittered through a 3.5 cm lattice, a crystal wherever the surface passes near one.
- * They're mirrors in the lighting itself (a surface takes `crystal` of a normal turned by `tilt` and
- * a gloss of 0.12), so one flashes only where the sun or a lantern reflects off it into the eye,
- * none in the shade, and the field shifts as the eye moves, thickest toward a low sun. Turned only
- * a few degrees off the snow, so their diffuse light doesn't change (no dots), and gone past 26 m,
- * where a crystal would fall under a pixel and the upscaler turn it to crawling noise.
+ * They're mirrors in the lighting itself, so one flashes only where the sun or a lantern reflects off
+ * it into the eye, none in the shade, and the field shifts as the eye moves, thickest toward a low
+ * sun. Turned only a few degrees off the snow, so their diffuse light doesn't change (no dots), and
+ * gone past 26 m, where a crystal would fall under a pixel and the upscaler turn it to crawling noise.
+ * Given the surface's normal `n` (world or view space: the turns are random) and roughness, and how
+ * much of it is snow, hands back both with the crystals in.
  */
-export function glint(wp: Node3) {
+export function glint(wp: Node3, n: Node3, rough: Node1, snow: Node1) {
   const gq = wp.div(0.035),
     gc = gq.floor();
   const gk = rand(gc.x.add(rand(gc.y.add(rand(gc.z).mul(1000))).mul(1000)));
   const gr = (k: number) => rand(gk.add(k));
-  return {
-    crystal: smoothstep(0.2, 0.08, gq.sub(gc.add(vec3(gr(1), gr(2), gr(3)))).length())
-      .mul(select(gk.lessThan(0.45), float(1), float(0)))
-      .mul(smoothstep(26, 7, wp.sub(cameraPosition).length())),
-    tilt: vec3(gr(4), gr(5), gr(6)).sub(0.5).mul(0.5),
-  };
+  const crystal = smoothstep(0.2, 0.08, gq.sub(gc.add(vec3(gr(1), gr(2), gr(3)))).length())
+    .mul(select(gk.lessThan(0.45), float(1), float(0)))
+    .mul(smoothstep(26, 7, wp.sub(cameraPosition).length()))
+    .mul(snow);
+  const facet = n.add(vec3(gr(4), gr(5), gr(6)).sub(0.5).mul(0.5)).normalize();
+  return { normal: mix(n, facet, crystal).normalize(), rough: mix(rough, float(0.12), crystal) };
 }
 
 /** Gives a material the snow's light, wherever its colour says it's snow. */

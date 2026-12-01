@@ -295,25 +295,30 @@ export function makePost(
     const iceCol = vec3(0.8, 0.86, 0.92).mul(needles.mul(0.12).add(milk.mul(0.1)).add(0.85));
     t.assign(mix(t, vec3(l).mul(vec3(0.92, 0.97, 1.04)), frost.mul(0.22)));
     t.assign(mix(t, iceCol, rime.mul(0.55)));
-    const s = pow(t.max(0), vec3(1 / 2.2)) as unknown as V3;
+    return vec4(pow(t.max(0), vec3(1 / 2.2)), 1);
+  })();
+  // the upscaler's resolve is soft: a contrast-adaptive sharpen gives the detail back (more of it
+  // the further the image was scaled up)
+  const sharpness = uniform(0.6);
+  let shown = graded as unknown as THREE.Node<"vec4">;
+  if (temporal) {
+    const sh = sharpen(graded, sharpness);
+    owned.push(sh);
+    shown = sh as unknown as THREE.Node<"vec4">;
+  }
+  // last, over the sharpened image (the sharpen would amplify them): a dither against banding, and
+  // the grain, new each frame, strongest in the midtones (none in black or white), 1.5% at grey
+  pipe.outputNode = Fn(() => {
+    const s = shown.rgb;
     const n = interleavedGradientNoise(screenCoordinate.xy)
       .add(interleavedGradientNoise(screenCoordinate.xy.add(37)))
       .sub(1);
-    // the grain: new each frame, strongest in the midtones (none in black or white), 1.5% at grey
     const ls = dot(s, vec3(0.2126, 0.7152, 0.0722)).clamp(0, 1);
     const grain = rand(screenCoordinate.x.mul(1.618).add(screenCoordinate.y.mul(3001)).add(grainSeed))
       .sub(0.5)
       .mul(ls.mul(ls.oneMinus()).mul(0.12));
     return vec4(s.add(n.div(255)).add(grain), 1);
   })();
-  // the upscaler's resolve is soft: a contrast-adaptive sharpen gives the detail back (more of it
-  // the further the image was scaled up)
-  const sharpness = uniform(0.6);
-  if (temporal) {
-    const sh = sharpen(graded, sharpness);
-    owned.push(sh);
-    pipe.outputNode = sh;
-  } else pipe.outputNode = graded;
 
   // Resolution: `ratio` is the share of the display's own pixels the scene renders. With the
   // upscaler the canvas keeps the display's pixels (more, over 100%, which the page scales down) and
@@ -376,7 +381,7 @@ export function makePost(
     adapt,
     frame,
     setScale,
-    /** A light the marched air holds round it this frame (air.ts `lamp`): the nearest first. */
+    /** A light the marched air holds round it this frame (air.ts `lamp`): what matters most first. */
     lamp(p: THREE.Vector3, c: THREE.Color, intensity: number) {
       air?.lamp(p, c, intensity);
     },

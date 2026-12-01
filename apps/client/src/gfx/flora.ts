@@ -151,9 +151,12 @@ function still(): Place {
   };
 }
 
+type Cap = (wp: THREE.Node<"vec3">, up: Node1) => Node1;
+
 /**
- * `cap`: metres of snow lying on what faces up (S2): its top pushed up by that much, in lumps,
- * thinning to nothing down the shoulders, so a rock wears a rounded pillow, not a white stain.
+ * `cap(wp, up)`: metres of snow lying at `wp` on a face whose normal's height is `up` (S2): its top
+ * pushed up by that much, in lumps, so a rock wears a rounded pillow, not a white stain; read per
+ * vertex as the colour reads it per pixel, so the pillow is where the white is.
  */
 function placed(
   s: Slot,
@@ -161,7 +164,7 @@ function placed(
   flutter: number,
   over: THREE.Texture,
   boughs?: Boughs,
-  cap?: Node1,
+  cap?: Cap,
 ): Place {
   const { inst, sc } = s;
   const c = cos(inst.w),
@@ -195,7 +198,8 @@ function placed(
         .mul(sin(lp.z.mul(3.7).add(inst.z)))
         .mul(0.35)
         .add(1);
-      lp.y.addAssign(smoothstep(0.35, 0.9, normalLocal.y).mul(cap).mul(lumps));
+      // (where it stands, unturned: the snow's patches are metres across)
+      lp.y.addAssign(cap(inst.xyz.add(lp), normalLocal.y).mul(lumps));
     }
     if (wind > 0) {
       const ph = inst.x.mul(0.071).add(inst.z.mul(0.053));
@@ -249,7 +253,7 @@ function barkMat(
   moss: number,
   crown = Infinity,
 ) {
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = snowLit(new THREE.MeshStandardNodeMaterial());
   if (P.position) m.positionNode = P.position;
   const B = t.surfaces.triplanar(skin, P.local, normalLocal);
   const nw = near ? P.turn(B.normal) : P.world;
@@ -291,7 +295,7 @@ function mipLift(t: Tex) {
 /** An oak's dead leaves: they hold little snow (they hang and curl), a dusting on the outer ones. */
 function leafMat(P: Place, t: Tex, mood: MoodState, colA: number, colB: number) {
   // (an alpha test, not a hashed alpha: the hash's dither freezes into the cached shadow map)
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
+  const m = snowLit(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 }));
   if (P.position) m.positionNode = P.position;
   m.normalNode = P.normal;
   const tx = texture(t.atlas, uv());
@@ -336,7 +340,7 @@ function leafMat(P: Place, t: Tex, mood: MoodState, colA: number, colB: number) 
  * with dark gaps between them.
  */
 function needleMat(P: Place, t: Tex, mood: MoodState) {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
+  const m = snowLit(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 }));
   if (P.position) m.positionNode = P.position;
   m.normalNode = P.normal;
   const tx = texture(t.atlas, uv());
@@ -386,7 +390,7 @@ function needleMat(P: Place, t: Tex, mood: MoodState) {
  * isn't there; as the snowfall lays it back it comes in patches.
  */
 function snowMat(P: Place, t: Tex, mood: MoodState) {
-  const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 });
+  const m = snowLit(new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }));
   if (P.position) m.positionNode = P.position;
   const wp = positionWorld;
   const n1 = texture(t.detail, wp.xz.mul(0.9).add(wp.y.mul(0.37))),
@@ -399,9 +403,9 @@ function snowMat(P: Place, t: Tex, mood: MoodState) {
   m.colorNode = mood.SNOW.mul(ao.mul(0.25).add(0.75)).mul(n2.x.mul(0.08).add(0.94));
   // its crystals glint as the ground's do (snowlight.ts); the tilts are random, so view space serves
   const nb = bump(P.normal as never, n1.y.mul(0.03).add(n2.x.mul(0.012)));
-  const G = glint(wp);
-  m.normalNode = normalize(mix(nb, normalize(nb.add(G.tilt)), G.crystal));
-  m.roughnessNode = mix(float(0.62), float(0.12), G.crystal);
+  const G = glint(wp, nb, float(0.62), float(1));
+  m.normalNode = G.normal;
+  m.roughnessNode = G.rough;
   return m;
 }
 
@@ -431,7 +435,7 @@ function bladeMat(P: Place, mood: MoodState) {
  */
 /** `near`: the full shader; far off, the scan's colour alone, the shape's own normal. */
 function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolean, near: boolean) {
-  const m = new THREE.MeshStandardNodeMaterial();
+  const m = snowLit(new THREE.MeshStandardNodeMaterial());
   if (P.position) m.positionNode = P.position;
   // its joints, the hollows under its beds and its foot in the ground see less sky (rocks.py casts it)
   m.aoNode = attribute("ao", "float");
@@ -460,10 +464,9 @@ function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolea
     .mul(float(1).sub(splash));
   if (near) {
     // its snow's crystals glint as the ground's do (snowlight.ts)
-    const G = glint(wp);
-    const crystal = G.crystal.mul(snow);
-    m.normalNode = transformNormalToView(normalize(mix(R.normal, normalize(R.normal.add(G.tilt)), crystal)));
-    m.roughnessNode = mix(m.roughnessNode as Node1, float(0.12), crystal);
+    const G = glint(wp, R.normal, m.roughnessNode as Node1, snow);
+    m.normalNode = transformNormalToView(G.normal);
+    m.roughnessNode = G.rough;
   }
   const wetStone = mix(stone.mul(float(1).sub(splash.mul(0.55))), vec3(0.55, 0.62, 0.68), collar.mul(0.8));
   if (!mossy) {
@@ -536,8 +539,9 @@ export function makeFlora(
   const group = new THREE.Group();
   const q = distance;
   /**
-   * A part's material on an instance, or as it stands for the bake; its snow lit as snow
-   * (snowlight.ts), and down in a hollow it takes as little of the sky as the ground round it.
+   * A part's material on an instance, or as it stands for the bake; down in a hollow it takes as
+   * little of the sky as the ground round it. (What carries snow is lit as snow, snowlight.ts: the
+   * bark, leaves, needles, boughs' snow and stone; not the reeds or the caps.)
    */
   const at =
     (
@@ -545,11 +549,11 @@ export function makeFlora(
       flutter: number,
       mat: (P: Place) => THREE.MeshStandardNodeMaterial,
       b?: Boughs,
-      cap?: Node1,
+      cap?: Cap,
     ): Part =>
     (s) => {
       const P = s ? placed(s, wind, flutter, t.canopy, b, cap) : still();
-      const m = snowLit(mat(P));
+      const m = mat(P);
       m.aoNode = m.aoNode ? mul(m.aoNode as Node1, P.sky) : P.sky;
       return m;
     };
@@ -563,8 +567,15 @@ export function makeFlora(
     crown?: number,
   ): Part => at(wind, 0, (P) => barkMat(P, t, mood, skin, near, tint, moss, crown), b);
   const leaf = (a: number, c: number, wind: number): Part => at(wind, 0.05, (P) => leafMat(P, t, mood, a, c));
-  // (a pillow of snow on every stone's top, as deep as the weather lays it: 18 cm where it all lies)
-  const cap = mood.u.snow.mul(0.18);
+  // a pillow of snow on every stone's top, 18 cm where all of it lies, as the colour lays it
+  // (`snowOn`, read per vertex), none where the water keeps the stone wet (stoneMat's splash line)
+  const cap: Cap = (wp, up) => {
+    const above = wp.y.sub(texture(t.level, wp.xz.add(HALF).div(SIZE)).level(float(0)).r);
+    return mood
+      .snowOn(up, wp)
+      .mul(smoothstep(0.05, 0.7, above))
+      .mul(0.18);
+  };
   const stone = (tint: number, mossy: boolean, near = true): Part =>
     at(0, 0, (P) => stoneMat(P, t, mood, tint, mossy, near && q > 0), undefined, cap);
   const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -733,16 +744,18 @@ export function makeFlora(
     const nearPart = part(bake ? `${spec.kind} near` : spec.kind),
       farPart = bake ? part(`${spec.kind} far`) : nearPart,
       flatPart = bake ? part(`${spec.kind} impostors`) : nearPart;
+    const castFar = spec.shadow && spec.lodAt < 40;
     const lists = spec.variants.map((v, vi) => {
       const near = slot(n),
         far = v.far ? slot(n) : null,
         flat = bake ? slot(n) : null;
-      // only the near detail casts: the far shadow box (95 m) sits inside the near range
+      // the near detail casts (the far shadow box, 95 m, sits inside the near range), and the far
+      // too where it begins inside the near shadow box, or a shadow would come and go at the swap
       const mk = (parts: [THREE.BufferGeometry, Part][], sl: Slot, near: boolean) =>
         parts.map(([g, part]) => {
           const mesh = new THREE.Mesh(g, part(sl));
           mesh.frustumCulled = false;
-          mesh.castShadow = spec.shadow && near;
+          mesh.castShadow = near ? spec.shadow : castFar;
           if (mesh.castShadow) {
             // into the near shadow map, drawn every frame, only the instances that can cast into it
             // (at least two: three keys a mesh's draw on whether it has more than one instance)
@@ -779,7 +792,7 @@ export function makeFlora(
         flatMeshes: flatMesh ? [flatMesh] : [],
       };
     });
-    return { spec, data, n, nv, lists };
+    return { spec, data, n, nv, lists, castFar };
   });
 
   const sphere = new THREE.Sphere(),
@@ -858,7 +871,7 @@ export function makeFlora(
           data,
           o,
           near && rows ? rows[i] : -1,
-          !near || !spec.shadow || castsNear(x, data[o + 1], z, spec.radius * data[o + 4]),
+          !(near ? spec.shadow : f.castFar) || castsNear(x, data[o + 1], z, spec.radius * data[o + 4]),
         );
       }
       for (const l of f.lists) {
