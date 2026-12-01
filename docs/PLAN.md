@@ -297,10 +297,11 @@ leave, by what it buys:
 **Picking it up on another machine.** Everything the game needs is in git, the scans' outputs
 included (`apps/client/public/surfaces`): `bun install`, then `bun run dev`. Blender 5.1 is needed
 only to change a scan (`tools/blender/surfaces.py` fetches its sources again into its gitignored
-cache). How the user runs these passes is in AGENTS.md (*User preferences*). The decisions that
-stand: AgX is the tone curve (ACES kept behind `T`), dynamic resolution is off by default, and the
-best source wins (CC0 scans, licensed assets, Blender, code; every outside asset in
-`assets/LICENSES.md`, never another game's files).
+cache) and Khronos's `ktx` tool unpacked into `tools/blender/out/ktx`. How the user runs these
+passes is in AGENTS.md (*User preferences*); the brief for the agent who continues is
+docs/NEXT.md. The decisions that stand: AgX is the tone curve (ACES kept behind `T`), dynamic
+resolution is off by default, and the best source wins (CC0 scans, licensed assets, Blender, code;
+every outside asset in `assets/LICENSES.md`, never another game's files).
 
 ### What the references teach about cost
 

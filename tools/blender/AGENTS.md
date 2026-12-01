@@ -18,6 +18,7 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 | `mocap.py` | Retargeting motion capture onto the survivor |
 | `items.py` | The small things' pictures for the HUD: each Soviet object modelled, lit and outlined, rendered in Cycles to a 256 px PNG (`-- apps/client/public/items [kind ...]`; a list of kinds renders only those). Given `-- apps/client/public/models/items.glb` instead, the things that lie about as models at their real size and a quarter of the detail, each part's colour in COLOR_0 (`gfx/loot.ts`) |
 | `surfaces.py` | The scanned surfaces (CC0, from Poly Haven and ambientCG): four snows, rock, two barks, weathered wood, leaf litter, soil, pebbles, lake ice. Fetched into `out/surfaces` (gitignored), packed into two KTX2 texture arrays in `apps/client/public/surfaces` (`color.ktx2` with height in alpha; `surface.ktx2` at half size, the normal's x and y and the roughness) and `surfaces.json`; writes `assets/LICENSES.md` from its list. Encodes with Khronos's `ktx` (KTX-Software 4.4: on the PATH, or its Windows installer unpacked with 7-Zip into `out/ktx`); about 12 minutes |
+| `surfaces.check.ts` | Checks `surfaces.py`'s outputs as the game reads them (Verification) |
 | `setup.sh` | Fetches what `survivor.py` needs into `out/` (gitignored) |
 
 ## Local contracts
@@ -29,7 +30,13 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
   with `BLENDER_USER_RESOURCES` pointing at `tools/blender/out/blender-user`, the header of
   `setup.sh`). The surfaces start from Poly Haven's and ambientCG's CC0 scans (`surfaces.py`). Every
   outside asset is in `assets/LICENSES.md`.
+- **A new scan is measured before it's trusted:** its normal's mean tilt (the pipeline levels it and
+  prints it; Poly Haven's snows came 12 to 19 degrees off) and its colour's percentiles before any
+  threshold is set on them (the ice's crack planes are its brightest tenth).
 
 ## Verification
 
-The script runs and writes its `.glb`. The user checks the model in the game.
+The script runs and writes its `.glb`. The user checks the model in the game. After `surfaces.py`,
+`bun tools/blender/surfaces.check.ts` transcodes both arrays with three's own Basis transcoder (the
+one the game ships) and checks every layer against `surfaces.json`: the normal level, the
+roughness in blue, the height in the colour's alpha. It prints `ok`.

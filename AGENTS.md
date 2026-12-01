@@ -66,6 +66,7 @@ own rules, this one at the root.
 | `bun run lint` | Biome over the repo (follows `.gitignore`) | no errors |
 | `bun apps/client/src/sim.check.ts` | the game's rules | `ok` |
 | `bun apps/client/src/gear.check.ts` | the kit's rules | `ok` |
+| `bun tools/blender/surfaces.check.ts` | the scanned surfaces as the game reads them | `ok` |
 
 Run the rows that cover what changed. What only the screen shows is the user's to check (above).
 

@@ -53,6 +53,16 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
 - **Every pass has a name** that reads in the `H` overlay and the bench (`profile.ts` `label`): a
   `pass()` gets `.name`, a scene of its own `.name`, a render target its depth texture's name, a
   compute dispatch `.name`.
+- **TSL's traps,** each of which has cost a broken shader or a wrong image:
+  - `a.mix(b, t)` chains as `mix(b, t, a)`: call `mix(a, b, t)`.
+  - A texture read with implicit derivatives must run where every pixel runs. Inside an `If` or a
+    `Loop`, read with `.grad()` or `.level()`; `If` and `Loop` live only inside a `Fn`; and every
+    value a branch reads is settled with `.toVar()` at the `Fn`'s top, before the branch, or its
+    first use lands inside it (`surfaces.ts` `parallax`).
+  - A vector met with a bare number in `max`, `min` or `clamp` isn't valid WGSL: give `vec3(0.7)`.
+  - A node from a raw constructor (`shadow()`) has no chaining: combine it with `mul()` and friends.
+  - A material's `receivedShadowNode` runs once per shadow map, and the sun has two: a factor in it
+    takes its square root (`terrain.ts`).
 
 ## Verification
 
