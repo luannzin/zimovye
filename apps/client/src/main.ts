@@ -62,6 +62,7 @@ import { makeRelief } from "./gfx/relief";
 import { makeRipples } from "./gfx/ripples";
 import { makeSteam } from "./gfx/steam";
 import { makeCave, makeRuins } from "./gfx/stone";
+import { loadSurfaces } from "./gfx/surfaces";
 import { makeSurvey, type SurveyView } from "./gfx/survey";
 import { makeTerrain } from "./gfx/terrain";
 import { detailTexture, foliageAtlas, groundTextures } from "./gfx/textures";
@@ -230,7 +231,7 @@ async function boot() {
   const begun = (!linked && !stored.length) || sessionStorage.getItem(MADE) === secret;
   sessionStorage.removeItem(MADE);
   history.replaceState(null, "", `#${secret}`);
-  const [world, models, survivor] = await Promise.all([
+  const [world, models, survivor, surfaces] = await Promise.all([
     buildWorld(
       say,
       (s) => {
@@ -241,6 +242,8 @@ async function boot() {
     ),
     loadModels(["rocks.glb", "trees.glb", "architecture.glb", "village.glb", "items.glb"]),
     loadRig("survivor.glb"),
+    // the photographed snow and rock (gfx/surfaces.ts)
+    loadSurfaces(),
   ]);
   const refresh = intervals.length > 20 ? intervals.sort((a, b) => a - b)[intervals.length >> 1] : 1000 / 60;
   say("Iluminando o mundo…", 0.85);
@@ -347,7 +350,7 @@ async function boot() {
   const shared = new Set<THREE.BufferGeometry>(models.values());
   function dress(v: Details) {
     const atlas = foliageAtlas(v.textures > 0 ? 1024 : 512);
-    const terrain = makeTerrain(tex, detail, mood, v.shadows, trails, v.distance);
+    const terrain = makeTerrain(tex, detail, mood, v.shadows, trails, v.distance, surfaces);
     const flora = makeFlora(
       world,
       { ground0: tex.ground0, detail, atlas, level: tex.level },

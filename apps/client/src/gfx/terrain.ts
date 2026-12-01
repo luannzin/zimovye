@@ -32,6 +32,7 @@ import {
 import * as THREE from "three/webgpu";
 import type { MoodState } from "./mood";
 import { rand } from "./rand";
+import type { Surfaces } from "./surfaces";
 import { type GroundTex, WELL_ROW } from "./textures";
 import type { Trails } from "./trails";
 
@@ -151,6 +152,8 @@ export function makeTerrain(
   trails: Trails,
   /** the view distance setting (video.ts): how finely the snow layer is meshed (40, 20 or 13 cm) */
   distance: number,
+  /** the photographed snow and rock */
+  surfaces: Surfaces,
 ) {
   const group = new THREE.Group();
   // the drifts banked against the walls stand up out of the ground, and round the big spruces' trunks
@@ -262,7 +265,7 @@ export function makeTerrain(
   function material(position: THREE.Node<"vec3">, pressed: boolean) {
     const m = new THREE.MeshStandardNodeMaterial();
     m.positionNode = position;
-    const shade = groundShade(tex, detail, mood, pressed ? trails : undefined);
+    const shade = groundShade(tex, detail, mood, surfaces, pressed ? trails : undefined);
     m.colorNode = shade.color;
     m.normalNode = shade.normal;
     m.roughnessNode = shade.rough;
@@ -364,7 +367,13 @@ export function wellDip(tex: GroundTex, xz: Node2) {
 }
 
 /** Albedo, normal (view space) and roughness of the ground at positionWorld. */
-export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodState, trails?: Trails) {
+export function groundShade(
+  tex: GroundTex,
+  detail: THREE.Texture,
+  mood: MoodState,
+  surfaces: Surfaces,
+  trails?: Trails,
+) {
   const wp = positionWorld;
   const uv = wp.xz.add(HALF + 0.5).div(SIZE);
   const g0 = texture(tex.ground0, uv),
@@ -533,6 +542,12 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
   // with the soil showing in the ruts; stones and the odd tussock break through where it's thin
   const drift = A.y.mul(0.5).add(C.x.mul(0.3)).add(0.55);
   const fresh = mood.SNOW.mul(drift.mul(0.12).add(0.9));
+  // The snow itself, photographed (surfaces.ts): powder, and trodden where the trails and roads run.
+  // Laid flat at its real size, turned off the world's axes and drifted by the slow noise, so its
+  // two-metre repeat never lines up into rows.
+  const snowUV = rot(wp.xz).add(A.xy.sub(0.5).mul(0.8));
+  const powder = surfaces.layer("snow").at(snowUV),
+    trodden = surfaces.layer("snow_trodden").at(snowUV);
   // the road under snow: packed grey, and two wheel ruts along it (bands of the road mask's rise from
   // its edge to its middle), wet and dark where the soil comes through, broken up by the noise
   const rutBand = g1.y.sub(0.72).div(0.08);
@@ -565,7 +580,14 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
   // (thin snow lies in patches, not a grey film: the drift's edge is broken by the noise)
   const cover = snow
     .mul(float(1).sub(channel.mul(0.5)))
-    .mul(smoothstep(0.12, 0.55, dr.add(B.y.sub(0.5).mul(0.4)).add(C.x.sub(0.5).mul(0.15))))
+    // (and by the snow's own relief: thin snow lies in its hollows first)
+    .mul(
+      smoothstep(
+        0.12,
+        0.55,
+        dr.add(B.y.sub(0.5).mul(0.4)).add(C.x.sub(0.5).mul(0.15)).sub(powder.height.sub(0.5).mul(0.2)),
+      ),
+    )
     .mul(float(1).sub(splash.mul(0.9)))
     .mul(float(1).sub(bed))
     .toVar();
@@ -608,6 +630,16 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
       k.mul(trails.deepest / 0.1),
     );
   }
+  // the scanned snow trodden where the trails press it and along the roads, its colour the scan's
+  // variation over the mood's own snow, its slope turned from the scan's frame back into the world's
+  const trodW = rd.mul(float(1).sub(rk)).max(trail);
+  const snowScan = mix(powder.color, trodden.color, trodW);
+  const snowN = mix(powder.normal, trodden.normal, trodW);
+  const snowSlope = vec3(
+    snowN.x.mul(0.825).add(snowN.y.mul(0.565)),
+    0,
+    snowN.y.mul(0.825).sub(snowN.x.mul(0.565)),
+  );
   const albedo = mix(
     mix(
       mix(mix(ground, rock, rk), road, rd.mul(float(1).sub(rk.mul(0.7)))),
@@ -617,7 +649,8 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
     mix(fresh, slush, rd.mul(float(1).sub(rk)))
       // packed snow is denser: a little greyer and bluer than the powder around it
       .mul(mix(vec3(1, 1, 1), vec3(0.84, 0.88, 0.94), trail))
-      .mul(rim.mul(0.4).add(1)),
+      .mul(rim.mul(0.4).add(1))
+      .mul(snowScan),
     cover,
   )
     // (wet stone is darker, under a glaze of clear ice; under the water darker still)
@@ -677,7 +710,7 @@ export function groundShade(tex: GroundTex, detail: THREE.Texture, mood: MoodSta
           .mul(float(1).sub(cover)),
       )
       .add(side.mul(float(1).sub(cover)))
-      .add(vec3(dB.x.negate(), 0, dB.y.negate()).mul(cover.mul(2.5)))
+      .add(snowSlope.mul(cover))
       .add(vec3(wd.x, 0, wd.y).mul(ripple).mul(cover).mul(float(1).sub(trail)))
       .add(vec3(bankN.x.negate(), 0, bankN.y.negate()))
       .add(trailN),

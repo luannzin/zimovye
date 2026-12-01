@@ -607,9 +607,12 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 *M. Materials: the largest single gain.*
 
 - **M1. The pipeline and the licence ledger** (above), proven on one material.
-- **M2. Snow, scanned.** Fresh, wind-packed, trampled and slush from scans, blended by height
-  (snow fills the low parts first), with parallax occlusion near the camera so its relief has depth
-  without tessellation; the glints, trails and drift banks kept on top.
+- **M2. Snow, scanned.** Built (`gfx/terrain.ts`): Poly Haven's powder (`snow_02`) over the ground's
+  snow, its trodden snow (`snow_01`) where the trails press and the roads run, laid at their real two
+  metres, turned off the world's axes and drifted by the slow noise so the repeat never lines up;
+  their colour is the scan's variation over the mood's calibrated snow, their normal the snow's
+  relief, and thin snow lies in the scan's hollows first. The glints, trails, drift banks and wind
+  ripples sit on top. Still to do: parallax occlusion near the camera; wind-packed and slush scans.
 - **M3. Rock, scanned.** Cliff rock with strata on the terrain's steep faces and the crags,
   triplanar; snow decided from the detailed normal so it lies on every small ledge with dark rock
   between (Crimson Desert's cliff, RDR2's Grizzlies).

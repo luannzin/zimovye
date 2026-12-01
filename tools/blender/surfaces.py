@@ -126,8 +126,9 @@ def build(out_dir):
             f"{authors} | CC0 |"
         )
         print(f"surface {name}: {pid}, {size[0]} x {size[1]} m, roughness {layers[-1]['rough']}")
-    with open(os.path.join(out_dir, "surfaces.json"), "w", encoding="utf-8") as f:
-        json.dump({"res": RES, "layers": layers}, f, indent=2)
+    with open(os.path.join(out_dir, "surfaces.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"layers": layers}, f, indent=2)
+        f.write("\n")
     os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
     with open(LEDGER, "w", encoding="utf-8", newline="\n") as f:
         f.write(

@@ -2,7 +2,7 @@
 // stacked into two texture arrays, colour and surface (the normal's x and y, height), so a shader reads
 // every surface through the same two textures: WebGPU allows sixteen a shader stage, and the ground
 // alone reads a dozen others. Sampled through `layer`, in world space, at each scan's real size.
-import { float, texture, vec2, vec3 } from "three/tsl";
+import { float, int, texture, vec2, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 type Node1 = THREE.Node<"float">;
@@ -68,8 +68,8 @@ export async function loadSurfaces() {
       rough: l.rough,
       at(uv: Node2) {
         const p = uv.mul(scale);
-        const c = texture(color, p).depth(float(l.index));
-        const s = texture(surface, p).depth(float(l.index));
+        const c = texture(color, p).depth(int(l.index));
+        const s = texture(surface, p).depth(int(l.index));
         // (the images' rows run top to bottom, so the OpenGL normal's green points along -uv.y)
         const nx = s.x.mul(2).sub(1),
           ny = s.y.mul(2).sub(1).negate();
@@ -82,8 +82,35 @@ export async function loadSurfaces() {
       },
     };
   }
+  /**
+   * A surface laid on a shape from three sides (rock on cliffs and crags), at world position `p` with
+   * world normal `n`: the colour and height blended by how square each side faces, and the normal in
+   * world space by Ben Golus's whiteout blend, each side's projection flipped where it faces away so
+   * the grain isn't mirrored (its normal's x flipped with it).
+   */
+  function triplanar(name: string, p: Node3, n: Node3) {
+    const L = layer(name);
+    const w0 = n.abs().pow(vec3(4));
+    const w = w0.div(w0.x.add(w0.y).add(w0.z));
+    const sx = n.x.greaterThanEqual(0).select(float(1), float(-1)),
+      sy = n.y.greaterThanEqual(0).select(float(1), float(-1)),
+      sz = n.z.greaterThanEqual(0).select(float(1), float(-1));
+    const X = L.at(vec2(p.z.mul(sx), p.y)),
+      Y = L.at(vec2(p.x.mul(sy), p.z)),
+      Z = L.at(vec2(p.x.mul(sz.negate()), p.y));
+    const tX = vec3(X.normal.x.mul(sx).add(n.z), X.normal.y.add(n.y), X.normal.z.abs().mul(n.x)),
+      tY = vec3(Y.normal.x.mul(sy).add(n.x), Y.normal.y.add(n.z), Y.normal.z.abs().mul(n.y)),
+      tZ = vec3(Z.normal.x.mul(sz.negate()).add(n.x), Z.normal.y.add(n.y), Z.normal.z.abs().mul(n.z));
+    return {
+      rough: L.rough,
+      color: X.color.mul(w.x).add(Y.color.mul(w.y)).add(Z.color.mul(w.z)) as Node3,
+      height: X.height.mul(w.x).add(Y.height.mul(w.y)).add(Z.height.mul(w.z)) as Node1,
+      normal: tX.zyx.mul(w.x).add(tY.xzy.mul(w.y)).add(tZ.mul(w.z)).normalize() as Node3,
+    };
+  }
   return {
     layer,
+    triplanar,
     dispose() {
       color.dispose();
       surface.dispose();
