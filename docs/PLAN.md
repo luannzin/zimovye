@@ -278,6 +278,26 @@ What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's
 the grass (about 2), the near oaks' leaf cards (about 2); everything far costs little. Frames queue
 about 3.7 deep behind the GPU (A7).
 
+**M4 and M5, as reviewed** (December 2026, not built yet):
+
+- **A bug to fix first.** Under a `positionNode`, three assigns the placed position to
+  `positionLocal` (NodeMaterial `setupPosition`), so in `gfx/flora.ts` `barkMat` it's the world
+  position, swaying: the bark's projection mixes world coordinates with the local normal's weights,
+  the roots' moss (`positionLocal.y < 4`) never shows, and the crown's lee is always on. Use
+  `positionGeometry` (scaled by the instance) for the tree's own space.
+- **The scans chosen** (Poly Haven, CC0, square): `pine_bark` on the spruces, `bark_brown_02` on the
+  oaks, `rough_wood` (weathered grey, no plank seams) on the village's logs, boards and trim and on
+  the dead trees (bare silver snags); for the ground, `forest_leaves_04` under the crowns,
+  `forest_ground_04` for bare soil and roads, `dry_river_pebbles` for stream beds, banks and gravel.
+  The soil's normal replaces the ground's procedural bump (four fetches), the pebbles replace the
+  stone texture (four fetches and a binding), so the ground ends with fewer fetches than now.
+- **Memory.** Every scan costs about 45 MB of video memory at 2K. Before adding six: height into the
+  colour array's alpha and the normal in an RG8 array (a quarter less, same two fetches); scans of a
+  metre or less fetched at 1K (the same texel density as the 2 m ones at 2K); the scans at 1K when
+  the textures detail is low. Compression (P3) after: BC1, BC4 and BC5 can be encoded in numpy.
+- Grain on the village's horizontal logs: the side projections transposed (`uv.yx`, the normal's
+  x and y swapped). Ice and its cracks need ambientCG (no ice on Poly Haven): left for later.
+
 **Next,** by *The AAA plan*'s order: L1 (cascaded shadows), L2 (occlusion at every scale), L5
 (exposure and grade), then F1 to F3. Threads left open inside the steps built: parallax occlusion
 on the near snow; wind-packed and slush scans; KTX2 compression of the scans; glints on the trees'
