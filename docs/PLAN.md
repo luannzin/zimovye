@@ -763,7 +763,9 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 - **C1. The survivor and villagers, rebuilt.** MPFB2 bodies dressed in Blender (telogreika, ushanka,
   valenki, mittens), scanned fabric and leather, cloth simulated and baked, hair cards; skin with
-  subsurface scattering.
+  subsurface scattering. Begun: the boots, cut from the bare foot, showed its toes through the felt
+  and leather; each boot's foot is now drawn out onto the hull of its own foot and eased into the
+  shaft above the ankle, so it stands on a blunt last (`tools/blender/survivor.py` `boot`).
 - **C2. Motion.** Motion capture for walking, wading, carrying; feet placed on the snow by IK; the
   pack and straps swinging; breath.
 - **C3. Faces.** Blinks and expressions for the villagers in talk.

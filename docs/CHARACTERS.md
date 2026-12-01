@@ -42,7 +42,7 @@ wear is kept between visits and told to the others, who draw it.
 | Coat | Telogreika (quilted channels, to mid-thigh), sheepskin polushubok (hide out, fleece at the collar, cuffs and hem, longer), canvas wind smock (funnel neck, chest pocket, drawcord) |
 | Hands | Mittens (knitted backs, leather palms), fur-cuffed leather gauntlets over the sleeves |
 | Legs | Quilted trousers, galife breeches flared at the thigh, canvas work trousers patched at the knee |
-| Feet | Kirza boots, felt valenki with rubber at the toe, fur-rimmed hide unty with a beaded band |
+| Feet | Kirza boots, felt valenki with rubber at the toe, fur-rimmed hide unty with a beaded band; each stands on a boot's blunt last (the foot's own hull), not on the toes it was cut from |
 | Back | A plain sack on a rope (6×4 cells), the rucksack with a bedroll (8×6), an alder frame pack with a tent roll and a kettle (10×7) |
 | Slung | A bolt-action rifle on its sling, a felling axe |
 | Right hand, left hand | The hurricane lantern (lit with `F`), in either |

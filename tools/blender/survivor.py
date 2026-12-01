@@ -753,8 +753,10 @@ def long_johns():
 
 
 def boot(name, top, thick, smooth, rim, mat, relief):
-    """A boot cut from the shin and foot up to `top`, `thick(co)` out, smoothed `smooth` times; `rim`
-    (grow, rise) per ring at the shaft's top; `mat(co)` paints it, `relief(co, n)` moves it."""
+    """A boot cut from the shin and foot up to `top`, `thick(co)` out, smoothed `smooth` times, its
+    foot below the ankle drawn out onto its own convex hull, so it stands on a boot's blunt last and
+    not on toes; `rim` (grow, rise) per ring at the shaft's top; `mat(co)` paints it, `relief(co, n)`
+    moves it."""
 
     def keep(co, b):
         return (b in {"LeftLeg", "RightLeg"} and co.z < top) or b in FEET
@@ -766,6 +768,28 @@ def boot(name, top, thick, smooth, rim, mat, relief):
         for vs, c in loops(bm):
             if c.z > top - 0.05:
                 hang(bm, vs, c, len(rim), lambda co, c, k: Vector((c.x + (co.x - c.x) * rim[k][0], c.y + (co.y - c.y) * rim[k][0], co.z + rim[k][1])))
+        # the last: each foot's hollows (between the toes, under the arch) filled out to the hull of
+        # the foot, eased into the shaft above the ankle
+        for side in (1, -1):
+            foot = [v for v in bm.verts if v.co.z < 0.15 and v.co.x * side > 0]
+            if len(foot) < 8:
+                continue
+            hb = bmesh.new()
+            for v in foot:
+                hb.verts.new(v.co)
+            bmesh.ops.convex_hull(hb, input=hb.verts[:])
+            tree = BVHTree.FromBMesh(hb)
+            for v in foot:
+                near = tree.find_nearest(v.co)[0]
+                if near is not None:
+                    # (all of it up to 7 cm, none from 15)
+                    t = min(1.0, max(0.0, (0.15 - v.co.z) / 0.08))
+                    v.co = v.co.lerp(near, t * t * (3 - 2 * t))
+            hb.free()
+            # (a few passes to ease the faces the pull folded where the creases were deepest)
+            inner = [v for v in foot if not v.is_boundary]
+            for _ in range(4):
+                bmesh.ops.smooth_vert(bm, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         for v in bm.verts:
             # the sole flat on the ground
             if v.co.z < 0.018:
