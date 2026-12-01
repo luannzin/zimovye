@@ -17,6 +17,7 @@ import { sharpen } from "three/addons/tsl/display/SharpenNode.js";
 import { sss } from "three/addons/tsl/display/SSSNode.js";
 import { taau } from "three/addons/tsl/display/TAAUNode.js";
 import {
+  agxToneMapping,
   dot,
   Fn,
   float,
@@ -121,6 +122,8 @@ export function makePost(
   const frost = uniform(0);
   /** metres from the lens to the body: what's held sharp (main.ts) */
   const focus = uniform(3);
+  /** the tone curve: 1 AgX, 0 the old ACES fit (for comparing them) */
+  const curve = uniform(1);
 
   // Occlusion and contact shadows shade the scene before the upscaler, so their noise, turned each
   // frame, settles over the frames as the edges do; laid over the settled image instead, it stayed a
@@ -226,17 +229,27 @@ export function makePost(
     c.mulAssign(u.exposure);
     const q2 = screenUV.sub(0.5);
     c.mulAssign(float(1).sub(dot(q2, q2).mul(0.55)));
-    // filmic curve (Narkowicz's ACES fit)
-    const t = c
+    // The tone curve: AgX (Sobotka), whose shoulder is long enough that lit snow, two to four times
+    // middle grey, keeps its gradients; Narkowicz's ACES fit, the curve before it, pressed all of
+    // that into one flat white and turned bright colours toward yellow and cyan. Given a third of a
+    // stop more, AgX puts middle grey where the old curve did, so the moods' exposures still hold.
+    // (`curve` 0 shows the old one, for comparing them: T under H, main.ts)
+    const aces = c
       .mul(c.mul(2.51).add(0.03))
       .div(c.mul(c.mul(2.43).add(0.59)).add(0.14))
-      .clamp(0, 1)
-      .toVar();
+      .clamp(0, 1);
+    const agx = agxToneMapping(c, float(1.3)) as unknown as V3;
+    const t = mix(aces, agx, curve).toVar();
     const l0 = dot(t, vec3(0.2126, 0.7152, 0.0722));
     const l = mix(l0, l0.mul(l0).mul(float(3).sub(l0.mul(2))), u.contrast.sub(1).mul(4).add(0.3).clamp(0, 1));
     t.mulAssign(l.div(max(l0, 0.0001)));
     t.assign(mix(t, vec3(l), smoothstep(0.55, 1, l).mul(0.12)));
-    t.assign(mix(vec3(l), t, u.saturation.mul(0.93)).add(vec3(0, 0.002, 0.007).add(u.lift)));
+    // (AgX is less saturated by design: an eighth more colour keeps the moods' own)
+    t.assign(
+      mix(vec3(l), t, u.saturation.mul(mix(float(0.93), float(1.05), curve))).add(
+        vec3(0, 0.002, 0.007).add(u.lift),
+      ),
+    );
     // split tone: shadows lean cold steel, highlights a little warm, so a fire or a lit window is
     // the warmest thing in a cold frame
     t.mulAssign(mix(vec3(0.93, 0.98, 1.06), vec3(1.03, 1.0, 0.96), smoothstep(0.06, 0.6, l)));
@@ -353,6 +366,13 @@ export function makePost(
     /** Metres from the lens to what it holds sharp: the body. */
     set focus(m: number) {
       focus.value = m;
+    },
+    /** Which tone curve: AgX, or the old ACES fit to compare it with (T under H, main.ts). */
+    get agx() {
+      return curve.value > 0.5;
+    },
+    set agx(on: boolean) {
+      curve.value = on ? 1 : 0;
     },
     dispose() {
       for (const o of owned) o.dispose();

@@ -532,9 +532,14 @@ lens, which A5 answers.
   AAA pass*).
 - **B5. Trees.** Heavier clumps of snow on the spruces' boughs; a better middle distance between the
   near meshes and the impostors.
-- **B6. The lens.** Eye adaptation; a better tone curve (AgX, or ACES tuned), calibrated so grey
-  card and lit snow land where they should; bloom without a threshold; a subtle film grain (with
-  step 8 of *The AAA pass*).
+- **B6. The lens.** First pass: AgX in place of Narkowicz's ACES fit (`gfx/post.ts`). The old
+  curve pressed lit snow (two to four times middle grey) into one flat white, a large part of why
+  our snow read flat beside RDR2's; AgX's longer shoulder keeps its gradients (snow at 3 and 6
+  units reads about 0.86 and 0.93 on screen, where the old curve gave 0.98 to both). Given 1.3
+  times the exposure, AgX puts middle grey where the old curve did, so the moods' exposures hold,
+  and an eighth more saturation answers its paler colour. `T` under `H` flips back to the old curve
+  for comparing; the loser goes once the user has chosen. Still to do: eye adaptation; bloom
+  without a threshold; a subtle film grain (with step 8 of *The AAA pass*).
 - **B7. The figures.** Step 7 of *The AAA pass*: normal and occlusion maps baked in Cycles, real
   mittens and hands, wet clothes darker.
 

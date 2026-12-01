@@ -1189,6 +1189,8 @@ async function boot() {
     // with the costs shown, B runs the bench over the viewpoints, N what each part of the world costs
     if (e.code === "KeyB" && showStats && playing && !e.repeat) void bench();
     if (e.code === "KeyN" && showStats && playing && !e.repeat) void bench(1, true);
+    // and T flips the tone curve between AgX and the old one, to compare them
+    if (e.code === "KeyT" && showStats && playing && !e.repeat) post.agx = !post.agx;
     if (e.code === "KeyF" && playing) {
       if (!carrying()) ui.note("Sem lampião no cinto nem na mão");
       else if (wick > 0 && !lanternOn) ui.note("O pavio está molhado: ainda não pega");
@@ -1812,7 +1814,7 @@ async function boot() {
           ? null
           : benchRun
             ? benchNote
-            : `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}${benchNote ? `\n${benchNote}` : "\n[B] bench  [N] by part"}`,
+            : `${backend}  ${(frames / statT).toFixed(0)} fps  ${(post.ratio * 100).toFixed(0)}%  [T] ${post.agx ? "AgX" : "ACES (old)"}\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)}\n${costLines(profile.take())}${benchNote ? `\n${benchNote}` : "\n[B] bench  [N] by part"}`,
       });
       statT = frames = 0;
     }
