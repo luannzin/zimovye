@@ -728,8 +728,11 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
 
 - **S1. Trails.** A finer deformation map, soft rounded walls, a lip of clods, blue inside, packed
   snow darker (Batman: Arkham Origins, God of War Ragnarök).
-- **S2. Snow on everything.** Accumulation on every asset's upper faces, the figures included; wet
-  and melting by the fire.
+- **S2. Snow on everything.** Built in part (`gfx/flora.ts` `placed`, `cap`): every rock, crag,
+  standing stone and grave wears a pillow of snow as deep as the weather lays it (18 cm where all
+  of it lies): its top pushed up in lumps, thinning to nothing down its shoulders, so it casts and
+  silhouettes as snow, not a white stain. Still to come: logs, roofs' eaves, loot and the figures'
+  shoulders; wet and melting by the fire.
 - **S3. Snow's light.** Built in part: a lighting model (`gfx/snowlight.ts` `snowLit`) on the ground,
   every flora kind, the village, the ostrog's roofs and the banks' snow, which knows snow by its
   colour (bright and grey) and lights it as snow wherever it lies: the sky's light on it leans blue

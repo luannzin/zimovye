@@ -151,7 +151,18 @@ function still(): Place {
   };
 }
 
-function placed(s: Slot, wind: number, flutter: number, over: THREE.Texture, boughs?: Boughs): Place {
+/**
+ * `cap`: metres of snow lying on what faces up (S2): its top pushed up by that much, in lumps,
+ * thinning to nothing down the shoulders, so a rock wears a rounded pillow, not a white stain.
+ */
+function placed(
+  s: Slot,
+  wind: number,
+  flutter: number,
+  over: THREE.Texture,
+  boughs?: Boughs,
+  cap?: Node1,
+): Place {
   const { inst, sc } = s;
   const c = cos(inst.w),
     sn = sin(inst.w);
@@ -179,6 +190,13 @@ function placed(s: Slot, wind: number, flutter: number, over: THREE.Texture, bou
     const lp = positionLocal.mul(sc).toVar();
     const sw = attribute("sway", "float");
     if (spring) lp.y.addAssign(spring.mul(positionLocal.xz.length()).mul(sw).mul(sc));
+    if (cap) {
+      const lumps = sin(lp.x.mul(4.1).add(inst.x))
+        .mul(sin(lp.z.mul(3.7).add(inst.z)))
+        .mul(0.35)
+        .add(1);
+      lp.y.addAssign(smoothstep(0.35, 0.9, normalLocal.y).mul(cap).mul(lumps));
+    }
     if (wind > 0) {
       const ph = inst.x.mul(0.071).add(inst.z.mul(0.053));
       const gust = sin(time.mul(0.8).add(ph))
@@ -510,9 +528,15 @@ export function makeFlora(
    * (snowlight.ts), and down in a hollow it takes as little of the sky as the ground round it.
    */
   const at =
-    (wind: number, flutter: number, mat: (P: Place) => THREE.MeshStandardNodeMaterial, b?: Boughs): Part =>
+    (
+      wind: number,
+      flutter: number,
+      mat: (P: Place) => THREE.MeshStandardNodeMaterial,
+      b?: Boughs,
+      cap?: Node1,
+    ): Part =>
     (s) => {
-      const P = s ? placed(s, wind, flutter, t.canopy, b) : still();
+      const P = s ? placed(s, wind, flutter, t.canopy, b, cap) : still();
       const m = snowLit(mat(P));
       m.aoNode = m.aoNode ? mul(m.aoNode as Node1, P.sky) : P.sky;
       return m;
@@ -527,8 +551,10 @@ export function makeFlora(
     crown?: number,
   ): Part => at(wind, 0, (P) => barkMat(P, t, mood, skin, near, tint, moss, crown), b);
   const leaf = (a: number, c: number, wind: number): Part => at(wind, 0.05, (P) => leafMat(P, t, mood, a, c));
+  // (a pillow of snow on every stone's top, as deep as the weather lays it: 18 cm where it all lies)
+  const cap = mood.u.snow.mul(0.18);
   const stone = (tint: number, mossy: boolean, near = true): Part =>
-    at(0, 0, (P) => stoneMat(P, t, mood, tint, mossy, near && q > 0));
+    at(0, 0, (P) => stoneMat(P, t, mood, tint, mossy, near && q > 0), undefined, cap);
   const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
   const specs: Spec[] = [
