@@ -11,7 +11,7 @@ item pictures go to `apps/client/public/items` and are shown by `apps/client/src
 | File | Makes |
 |---|---|
 | `trees.py` | Spruces bough by bough with their snow, winter oaks, dead trees |
-| `rocks.py` | Crags and boulders |
+| `rocks.py` | Crags and boulders, with occlusion cast from each vertex over the rock and the ground at its foot (COLOR_0 g) |
 | `village.py` | Zarechye's houses and props |
 | `architecture.py` | The ostrog's roofs, finials and banners |
 | `survivor.py` | The survivor: body, clothes and gear variants, motion |

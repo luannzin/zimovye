@@ -354,7 +354,7 @@ async function boot() {
     const terrain = makeTerrain(tex, detail, mood, v.shadows, trails, v.distance, surfaces);
     const flora = makeFlora(
       world,
-      { ground0: tex.ground0, detail, atlas, level: tex.level, surfaces },
+      { ground0: tex.ground0, detail, atlas, level: tex.level, canopy: tex.canopy, surfaces },
       mood,
       v.distance,
       models,

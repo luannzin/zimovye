@@ -161,10 +161,20 @@ function rimeTexture(w: World) {
   return t;
 }
 
+/** The ways round a point the land's horizon is sought, and how far out along each (metres). */
+const SKY_WAYS = Array.from({ length: 12 }, (_, i) => [
+  Math.cos((i / 12) * Math.PI * 2),
+  Math.sin((i / 12) * Math.PI * 2),
+]);
+const SKY_REACH = Array.from({ length: 16 }, (_, i) => 3 * 1.35 ** i);
+
 /**
- * How much canopy is overhead, 512 x 512 (4 m a texel): each oak and pine's crown splatted as a
- * soft disc and blurred once. The ground and grass under it see less sky, and past the shadow
- * map's box less sun.
+ * What's over the ground, 512 x 512 (4 m a texel). R: how much canopy: each oak and pine's crown
+ * splatted as a soft disc and blurred once; the ground and grass under it see less sky, and past the
+ * shadow map's box less sun. G: how much of the sky the land itself leaves open (docs/PLAN.md, L2):
+ * along each of 12 ways round, the highest the land rises within 270 m above the ground's own slope
+ * that way, the sky past that horizon weighed as a flat receiver takes it (cos² of its height). Valley
+ * floors and gullies take less of the overcast's light; ridges, slopes and open snow take all of it.
  */
 function canopyTexture(w: World) {
   const N = 512,
@@ -184,6 +194,9 @@ function canopyTexture(w: World) {
   };
   splat(w.props.oak, 6.5, 0.8);
   splat(w.props.pine, 3.5, 0.6);
+  const h = w.ground.height;
+  const at = (x: number, z: number) =>
+    h[Math.min(SIZE - 1, Math.max(0, Math.round(z))) * SIZE + Math.min(SIZE - 1, Math.max(0, Math.round(x)))];
   const out = new Uint8Array(N * N * 4);
   for (let z = 0; z < N; z++)
     for (let x = 0; x < N; x++) {
@@ -192,6 +205,18 @@ function canopyTexture(w: World) {
         for (let i = -1; i <= 1; i++)
           s += acc[Math.min(N - 1, Math.max(0, z + j)) * N + Math.min(N - 1, Math.max(0, x + i))];
       out[(z * N + x) * 4] = Math.min(255, (s / 9) * 255);
+      const px = (x + 0.5) / k,
+        pz = (z + 0.5) / k,
+        h0 = at(px, pz);
+      let open = 0;
+      for (const [dx, dz] of SKY_WAYS) {
+        // the ground's own slope that way, over 3 m either side, and the land's highest rise past it
+        const plane = (at(px + dx * 3, pz + dz * 3) - at(px - dx * 3, pz - dz * 3)) / 6;
+        let top = plane;
+        for (const r of SKY_REACH) top = Math.max(top, (at(px + dx * r, pz + dz * r) - h0) / r);
+        open += Math.cos(Math.atan(top) - Math.atan(plane)) ** 2;
+      }
+      out[(z * N + x) * 4 + 1] = Math.round((open / SKY_WAYS.length) * 255);
     }
   const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.magFilter = THREE.LinearFilter;

@@ -280,7 +280,8 @@ December 2026, on the dev machine (RX 7600, 1440p, Ultra at 100%, dynamic resolu
   each read in a branch with gradients taken before it. A pixel of open snow reads 2 of the 20 scan
   fetches it read before, bare ground 6 to 12; the trails' eight slope fetches are read only in or
   near a print. The image is the same: whatever is skipped weighs under a step of 8-bit colour.
-- **L1** (*The AAA plan*). Two shadow maps blended in place of the figures' own map (`gfx/mood.ts`).
+- **L1, L2** (*The AAA plan*). Two shadow maps blended in place of the figures' own map
+  (`gfx/mood.ts`); the land's sky baked from its heights, and occlusion on the rocks.
 
 What the bench by part (*Frame budget*) leaves as the frame's cost: the ground's shader (2 to 9 ms
 before P1, not yet re-timed), the grass (about 2), the near oaks' leaf cards (about 2); everything
@@ -670,9 +671,20 @@ them as the budget (16.7 ms at Ultra, 1440p, RX 7600) asks.
   every frame): the CPU's 40 µs a draw makes each live cascade a few milliseconds, and the held map
   already serves the far ones. The marched air still reads the far map (its 100 m sit inside it).
   Not yet timed: the bench at viewpoints 6 and 7 says what the near map's draws cost.
-- **L2. Occlusion at every scale.** The land's sky visibility baked from the heightmap (gullies and
-  forest floors darker than open snow); occlusion baked into every asset in Blender; specular
-  occlusion so the shade doesn't shine.
+- **L2. Occlusion at every scale.** Built. The land's sky: at load, for every 4 m of ground, along
+  12 ways round, the highest the land rises within 270 m above the ground's own slope that way, the
+  sky past it weighed as a flat receiver takes it (cos² of the horizon's height); about 50 million
+  height reads, a fraction of a second (`gfx/textures.ts`, the canopy texture's G, so it costs no new
+  binding). The ground, the grass and every flora instance read it per vertex into their occlusion
+  (`gfx/terrain.ts`, `gfx/grass.ts`, `gfx/flora.ts` `at`): a valley floor between 30° walls takes
+  three quarters of the overcast's light, a gully half, slopes and ridges all of it. The assets' own:
+  the trees, the village and the survivor already carried theirs; the rocks now cast it from each
+  vertex over the rock and the ground at its foot (`tools/blender/rocks.py`, 32 rays out to 1.6 m),
+  the standing stones and graves darken toward their foot (`gfx/shapes.ts`). Occlusion reaches only
+  the indirect light, and three turns it into specular occlusion (`PhysicalLightingModel`), so the
+  shade stops shining. GTAO stays in the lens at 0.5 to 0.7 m, under the bakes' scale; it still
+  multiplies the sun's light too (it's laid on the lit image), which a pass of depth and normals
+  before the scene would cure. Left: the items and the ostrog's architecture carry no occlusion yet.
 - **L3. Bounce light.** An irradiance probe grid round the camera, updated a few probes a frame:
   sunlit snow lighting the shade around it, the fire warming the walls near it, interiors lit
   through their windows. Screen-space GI for the last metre, if the budget allows.

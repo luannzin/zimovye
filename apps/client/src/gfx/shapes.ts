@@ -322,7 +322,19 @@ export function slab(seed: number) {
     p.setXYZ(i, x * taper + d, y + 1.4 + (y > 1.6 ? n.n2(x * 3, z * 3) * 0.3 : 0), z * taper + d);
   }
   g.computeVertexNormals();
+  return standing(g, 0.8);
+}
+
+/**
+ * A stone set in the ground: no `sway`, and `ao` (as the Blender models carry it, gfx/models.ts)
+ * darkening over `foot` metres down to where the ground hides half its sky.
+ */
+function standing(g: THREE.BufferGeometry, foot: number) {
+  const p = g.attributes.position,
+    ao = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) ao[i] = 0.55 + 0.45 * Math.min(1, Math.max(0, p.getY(i)) / foot);
   g.setAttribute("sway", new THREE.Float32BufferAttribute(new Float32Array(p.count), 1));
+  g.setAttribute("ao", new THREE.Float32BufferAttribute(ao, 1));
   return g;
 }
 
@@ -343,8 +355,7 @@ export function grave(seed: number) {
     g = merge([a, b]);
   }
   g.rotateZ((r() - 0.5) * 0.25).rotateX((r() - 0.5) * 0.2);
-  g.setAttribute("sway", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1));
-  return g;
+  return standing(g, 0.35);
 }
 
 function merge(list: THREE.BufferGeometry[]) {

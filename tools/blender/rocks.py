@@ -1,5 +1,7 @@
 # Rocks for Zimovye: four outcrops (layered, jointed, flat-topped) and four boulders, each at two
-# levels of detail, into one GLB. Geometry only: the game shades them itself (gfx/flora.ts).
+# levels of detail, into one GLB. Geometry, and in COLOR_0 (gfx/models.ts) r = 0 (rocks don't sway)
+# and g = ambient occlusion cast from each vertex: the joints, the hollows under the beds and the foot
+# where the rock meets the ground go dark. The game shades them itself (gfx/flora.ts).
 #
 #   blender -b --factory-startup -t 4 --python tools/blender/rocks.py -- apps/client/public/models/rocks.glb
 #
@@ -10,6 +12,7 @@ import sys
 import bmesh
 import bpy
 from mathutils import Vector, noise
+from mathutils.bvhtree import BVHTree
 
 out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -56,6 +59,46 @@ def shape(seed, kind):
     return bm
 
 
+# rays over the hemisphere a vertex's normal faces, cosine-weighted (a spiral), as survivor.py casts them
+RAYS = []
+for i in range(32):
+    r = math.sqrt((i + 0.5) / 32)
+    a = i * 2.39996
+    RAYS.append(Vector((math.cos(a) * r, math.sin(a) * r, math.sqrt(max(0.0, 1 - r * r)))))
+# the ground the rock stands in: a wide plane at its foot (the game sets a rock's origin on the land)
+GROUND = BVHTree.FromPolygons(
+    [Vector((-30, -30, 0)), Vector((30, -30, 0)), Vector((30, 30, 0)), Vector((-30, 30, 0))], [(0, 1, 2, 3)]
+)
+
+
+def cast_ao(me, reach=1.6):
+    """How much of the sky each vertex sees past the rock itself and the ground, 1 open .. 0 shut in."""
+    tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
+    ao = []
+    for v in me.vertices:
+        n = v.normal
+        t = n.orthogonal().normalized()
+        bt = n.cross(t)
+        o = v.co + n * 0.01
+        hit = 0
+        for d in RAYS:
+            w = t * d.x + bt * d.y + n * d.z
+            if tree.ray_cast(o, w, reach)[0] is not None or GROUND.ray_cast(o, w, reach)[0] is not None:
+                hit += 1
+        ao.append(1 - hit / len(RAYS))
+    # softened once over the mesh's edges
+    nb = [[] for _ in me.vertices]
+    for e in me.edges:
+        a, b = e.vertices
+        nb[a].append(b)
+        nb[b].append(a)
+    col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    me.color_attributes.active_color = col
+    for i in range(len(me.vertices)):
+        s = (ao[i] * 2 + sum(ao[j] for j in nb[i])) / (2 + len(nb[i]))
+        col.data[i].color = (0.0, max(0.15, min(1.0, s)), 0.0, 1.0)
+
+
 def lods(name, bm, ratios):
     for i, ratio in enumerate(ratios):
         me = bpy.data.meshes.new(f"{name}_lod{i}")
@@ -65,7 +108,11 @@ def lods(name, bm, ratios):
         if ratio < 1:
             m = ob.modifiers.new("decimate", "DECIMATE")
             m.ratio = ratio
+            # (applied here, so the occlusion is cast from the mesh as it ships)
+            bpy.context.view_layer.objects.active = ob
+            bpy.ops.object.modifier_apply(modifier=m.name)
         ob.data.shade_smooth()
+        cast_ao(ob.data)
 
 
 for s in range(4):
@@ -80,6 +127,8 @@ bpy.ops.export_scene.gltf(
     export_materials="NONE",
     export_texcoords=False,
     export_normals=True,
+    export_vertex_color="ACTIVE",
+    export_active_vertex_color_when_no_material=True,
     export_yup=True,
 )
 print("wrote", out)

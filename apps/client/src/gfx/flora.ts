@@ -21,6 +21,7 @@ import {
   log2,
   max,
   mix,
+  mul,
   normalize,
   normalLocal,
   positionGeometry,
@@ -58,6 +59,8 @@ type Tex = {
   detail: THREE.Texture;
   atlas: THREE.Texture;
   level: THREE.Texture;
+  /** what's over the ground: the canopy, and how much sky the land leaves open (textures.ts) */
+  canopy: THREE.Texture;
   /** the photographed surfaces: rock, bark, wood */
   surfaces: Surfaces;
 };
@@ -129,6 +132,8 @@ type Place = {
   seed: Node1;
   /** how loaded this vertex's bough is with snow (1 off the spruces) */
   load: Node1;
+  /** how much of the sky the land round it leaves open (textures.ts, the canopy's G) */
+  sky: Node1;
 };
 
 /** The model as it stands in its own frame, for the impostors' bake. */
@@ -141,10 +146,11 @@ function still(): Place {
     turn: (v) => v,
     seed: float(0.5),
     load: float(1),
+    sky: float(1),
   };
 }
 
-function placed(s: Slot, wind: number, flutter: number, boughs?: Boughs): Place {
+function placed(s: Slot, wind: number, flutter: number, over: THREE.Texture, boughs?: Boughs): Place {
   const { inst, sc } = s;
   const c = cos(inst.w),
     sn = sin(inst.w);
@@ -202,6 +208,7 @@ function placed(s: Slot, wind: number, flutter: number, boughs?: Boughs): Place 
     turn,
     seed: rand(inst.x.mul(0.37).add(inst.z.mul(1.71))),
     load,
+    sky: varying(texture(over, inst.xz.add(HALF).div(SIZE)).level(float(0)).y),
   };
 }
 
@@ -404,6 +411,8 @@ function bladeMat(P: Place, mood: MoodState) {
 function stoneMat(P: Place, t: Tex, mood: MoodState, tint: number, mossy: boolean, near: boolean) {
   const m = new THREE.MeshStandardNodeMaterial();
   if (P.position) m.positionNode = P.position;
+  // its joints, the hollows under its beds and its foot in the ground see less sky (rocks.py casts it)
+  m.aoNode = attribute("ao", "float");
   const wp = positionWorld;
   const nw = P.world;
   const R = t.surfaces.triplanar("rock", wp, nw);
@@ -495,11 +504,18 @@ export function makeFlora(
 ) {
   const group = new THREE.Group();
   const q = distance;
-  /** A part's material on an instance, or as it stands for the bake. */
+  /**
+   * A part's material on an instance, or as it stands for the bake; down in a hollow it takes as
+   * little of the sky as the ground round it.
+   */
   const at =
     (wind: number, flutter: number, mat: (P: Place) => THREE.MeshStandardNodeMaterial, b?: Boughs): Part =>
-    (s) =>
-      mat(s ? placed(s, wind, flutter, b) : still());
+    (s) => {
+      const P = s ? placed(s, wind, flutter, t.canopy, b) : still();
+      const m = mat(P);
+      m.aoNode = m.aoNode ? mul(m.aoNode as Node1, P.sky) : P.sky;
+      return m;
+    };
   const bark = (
     skin: string,
     near: boolean,

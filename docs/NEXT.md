@@ -177,18 +177,12 @@ Built as two maps, near and far (PLAN, *The AAA plan*, L1, says what and why). L
 
 ### L2. Occlusion at every scale
 
-- **The land's sky visibility.**
-  - Bake a horizon-based occlusion from the height texture once at load: a GPU compute pass, or a
-    worker. Rendering data stays out of `packages/world`.
-  - Valleys, gullies and forest floors go darker; ridges stay open.
-  - Read it per vertex (a varying) so the ground's fragment stage doesn't spend a texture.
-- **Every asset's own occlusion,** baked in Blender into COLOR_0.
-  - The trees, the village and the survivor already carry an `ao` channel. Check that rocks, items
-    and the ruins have one; add it where they don't.
-  - Feed it to `aoNode` everywhere.
-  - three's physical model already turns AO into specular occlusion, so the shade stops shining
-    once AO is right.
-- **GTAO** stays in the lens. Check it doesn't double-darken what the bakes already darken.
+Built (PLAN, *The AAA plan*, L2). Left open:
+
+- The items (`items.py`) and the ostrog's architecture (`architecture.py`) carry no occlusion yet;
+  the village's buildings and the figures don't read the land's sky.
+- GTAO is laid on the lit image, so it darkens the sun's light as well as the sky's. A depth and
+  normal pass before the scene would let it feed the materials' `aoNode` instead.
 
 ### L5. Exposure and grade
 

@@ -41,6 +41,9 @@ Everything drawn, one file per system, on Three.js r187's `WebGPURenderer` with 
   with everything in it and filtered with contact hardening (`contact`). Every draw into it is CPU
   time each frame: an instanced mesh that casts lays first the instances that can cast into the box
   and draws only those there (`flora.ts`, `onBeforeShadow`).
+- **Occlusion goes to `aoNode`,** so it dims only the sky's light and three turns it into specular
+  occlusion. What stands on the land multiplies in how much of the sky the land leaves open there
+  (`textures.ts`, the canopy texture's G, read per vertex; `flora.ts` `at` does it for every kind).
 - **Each system reads its own video level where it's made** (`video.ts`).
 - **The frame budget holds:** Medium on a Ryzen 5700U's integrated GPU (`docs/PLAN.md`, *Frame
   budget*).

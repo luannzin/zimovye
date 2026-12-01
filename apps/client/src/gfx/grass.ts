@@ -152,7 +152,8 @@ export function makeGrass(
   // it; little under the crowns (none on a spruce's needles). One fetch of the noise serves the
   // tussocks and the blades' length: this runs for every vertex of every clump
   const patch = texture(detail, vec2(cx, cz).div(23)).level(float(0));
-  const shade = texture(tex.canopy, guv).level(float(0)).x;
+  const over = texture(tex.canopy, guv).level(float(0));
+  const shade = over.x;
   const tuft = smoothstep(0.5, 0.64, patch.y.mul(0.8).add(patch.z.mul(0.35)).sub(0.08)).max(
     select(c1.greaterThan(0.985), float(1), float(0)),
   );
@@ -346,12 +347,13 @@ export function makeGrass(
   m.colorNode = mix(albedo, mood.SNOW.mul(0.85), mood.rime(positionWorld).mul(vv.mul(0.5).add(0.35)));
   // matte: a sky-blue sheen on every blade reads as plastic
   m.roughnessNode = float(0.82);
-  // the sky reaches the tips, barely the roots, and less of it under the trees
+  // the sky reaches the tips, barely the roots, and less of it under the trees and down in a hollow
   const canopy = varying(shade);
   m.aoNode = vv
     .mul(0.6)
     .add(0.4)
-    .mul(float(1).sub(canopy.mul(0.6)));
+    .mul(float(1).sub(canopy.mul(0.6)))
+    .mul(varying(over.y));
   // light through the blades toward the sun
   const view = normalize(positionWorld.sub(cameraPosition));
   const back = pow(max(dot(view, mood.u.sunDir), 0), 3)

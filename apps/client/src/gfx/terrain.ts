@@ -475,8 +475,10 @@ export function groundShade(
   );
   const shade = mix(float(1), float(0.45), smoothstep(0.5, 0.62, cs.x).mul(mood.u.clouds));
   // under the crowns, a floor of fallen needles and leaves where the thin snow lets it show
-  // (read per vertex: the canopy is 4 m a texel, and every fragment of the ground pays for a fetch)
-  const canopy = varying(texture(tex.canopy, wp.xz.add(HALF).div(SIZE)).level(float(0)).x);
+  // (read per vertex: the canopy is 4 m a texel, and every fragment of the ground pays for a fetch;
+  // with it how much of the sky the land leaves open, textures.ts)
+  const over = varying(texture(tex.canopy, wp.xz.add(HALF).div(SIZE)).level(float(0)).xy);
+  const canopy = over.x;
   const under = smoothstep(0.15, 0.6, canopy).mul(float(1).sub(rk));
   // snow: a little darker in the drifts' lee; on the roads it's churned grey with the soil showing in
   // the ruts; stones and the odd tussock break through where it's thin
@@ -809,8 +811,10 @@ export function groundShade(
   const facet = normalize(n0.add(vec3(gr(4), gr(5), gr(6)).sub(0.5).mul(0.5)));
   const n = normalize(mix(n0, facet, crystal));
   const rough = mix(rough0, float(0.12), crystal);
-  // (the scans carry their own small occlusion in their colour; this is the ground's slow swell)
+  // (the scans carry their own small occlusion in their colour; this is the ground's slow swell, and
+  // the sky the land round it hides: valley floors and gullies take less of the overcast)
   const ao = mix(C.y.mul(0.3).add(0.75), float(1), cover.mul(0.7))
+    .mul(over.y)
     // (snow is translucent and bright: a print is shaded, never a dark hole)
     .mul(float(1).sub(hollow.mul(0.9).min(0.25)))
     // down in a tree well the walls and the boughs hide the sky

@@ -99,6 +99,9 @@ What Elden Ring does, at a browser's budget:
   fort. Saturation is low everywhere and spent on those.
 - **Silhouette first.** Pines, poles and roofs read as dark shapes against bright fog before any
   detail; detail is spent where the eye lands.
+- **Hollows hold the dark.** The overcast lights the land from the whole sky, so what the land hides
+  of it reads: valley floors and gullies a shade darker than the open snow, the joints of a rock and
+  its foot in the ground darker still.
 - **Albedos are real.** Soil 0.03 to 0.15, snow 0.65 to 0.8. The sun under the overcast is weak, the
   sky does most of the lighting, the grade carries the mood.
 - **Nothing is still.** Snow falls and drifts on the wind, reeds bend in gusts, the camera breathes.
