@@ -79,7 +79,6 @@ def write(path, rgb, quality):
     out = np.ones((h, w, 4), dtype=np.float32)
     out[..., :3] = np.clip(rgb, 0.0, 1.0)
     img.pixels.foreach_set(out[::-1].ravel())
-    img.filepath_raw = path
     img.file_format = "WEBP"
     img.save(filepath=path, quality=quality)
     bpy.data.images.remove(img)

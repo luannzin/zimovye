@@ -108,14 +108,8 @@ export async function loadSurfaces() {
       normal: tX.zyx.mul(w.x).add(tY.xzy.mul(w.y)).add(tZ.mul(w.z)).normalize() as Node3,
     };
   }
-  return {
-    layer,
-    triplanar,
-    dispose() {
-      color.dispose();
-      surface.dispose();
-    },
-  };
+  // (kept for the page's life: nothing disposes them)
+  return { layer, triplanar };
 }
 
 export type Surfaces = Awaited<ReturnType<typeof loadSurfaces>>;
