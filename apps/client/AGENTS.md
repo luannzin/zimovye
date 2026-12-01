@@ -55,7 +55,7 @@ Dev tools, for the user's manual tests (in the browser console while `bun run de
   costs, for docs/PLAN.md's *Frame budget*: logged, copied to the clipboard, and saved to `shots/`.
   `N` (or `__game.bench(1, true)`) instead hides each part of the world in turn at each viewpoint
   (the parts: `dress`'s `parts`, the buildings, the figures) and tables the GPU time each saves.
-  `T` under `H` flips the tone curve between AgX and the old ACES fit, while the two are compared.
+  `T` under `H` flips the tone curve from AgX (the one chosen) to the old ACES fit, kept on purpose.
 
 ## Verification
 

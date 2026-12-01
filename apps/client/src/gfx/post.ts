@@ -233,7 +233,8 @@ export function makePost(
     // middle grey, keeps its gradients; Narkowicz's ACES fit, the curve before it, pressed all of
     // that into one flat white and turned bright colours toward yellow and cyan. Given a third of a
     // stop more, AgX puts middle grey where the old curve did, so the moods' exposures still hold.
-    // (`curve` 0 shows the old one, for comparing them: T under H, main.ts)
+    // (AgX chosen in December 2026; the old curve stays a key away, `curve` 0 under T with H up,
+    // for its deeper blue night)
     const aces = c
       .mul(c.mul(2.51).add(0.03))
       .div(c.mul(c.mul(2.43).add(0.59)).add(0.14))

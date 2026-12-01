@@ -537,11 +537,47 @@ lens, which A5 answers.
   our snow read flat beside RDR2's; AgX's longer shoulder keeps its gradients (snow at 3 and 6
   units reads about 0.86 and 0.93 on screen, where the old curve gave 0.98 to both). Given 1.3
   times the exposure, AgX puts middle grey where the old curve did, so the moods' exposures hold,
-  and an eighth more saturation answers its paler colour. `T` under `H` flips back to the old curve
-  for comparing; the loser goes once the user has chosen. Still to do: eye adaptation; bloom
+  and an eighth more saturation answers its paler colour. The user chose AgX; the old curve stays
+  behind `T` under `H`, kept on purpose for its deeper blue night. Still to do: eye adaptation; bloom
   without a threshold; a subtle film grain (with step 8 of *The AAA pass*).
 - **B7. The figures.** Step 7 of *The AAA pass*: normal and occlusion maps baked in Cycles, real
   mittens and hands, wet clothes darker.
+
+**The biggest gains left, against the references** (December 2026, after the air and AgX, from
+`refs/trees/rdr2-spruce-valley-fog.webp`, `refs/mountains/rdr2-grizzlies.webp`,
+`refs/snow-world/rdr2-trench-fog.webp` and `refs/crimson-desert/white-mountains-cliff-1.webp`).
+What those frames have that ours don't, the largest share of the screen first:
+
+1. **Snow on every ledge, rock between** (shader, small). Crimson Desert's cliff and RDR2's
+   Grizzlies read as enormously detailed because snow lies on every small ledge and the rock shows
+   dark between: a high-frequency white-on-dark pattern over every steep face. Ours decides snow
+   from the coarse normal, so a crag is either white or grey. Snow decided from the detailed normal
+   (the bump and the triplanar strata) puts it on the micro-ledges of the crags, rocks, cliffs and
+   walls. Shapes B4.
+2. **The ground near the camera** (new instanced field, medium). Crimson Desert's scree is thousands
+   of stones each with a cap of snow; RDR2's slopes have bare shrubs and dry stalks standing out of
+   the drift. Ours is smooth snow to the feet. Stones, twig bushes and dry tufts, generated and
+   scattered by the same noise as the grass, near the camera only. Shapes B4.
+3. **Spruces** (Blender, medium to large). RDR2's spruces carry heavy, rounded clumps of snow on
+   drooping boughs with dark gaps and undersides between, and the crown shades itself. Ours read as
+   dark cones with white strips. `tools/blender/trees.py`: clumped snow on each bough's upper face,
+   droop under the load; the needles darker inside the crown. Shapes B5.
+4. **Light that grounds things** (medium). RDR2's tree shadows lie crisp and blue across the
+   slopes, the gullies are darker than the open snow, and the shade is lit by the snow around it.
+   Cascaded shadows near the body (A3), the land's sky occlusion baked from the heightmap and a
+   bounce off the snow (B3).
+5. **The snow's surface** (small to medium). The trench's soft rounded walls and blue inside, a lip
+   of clods; glints on the trees' and roofs' snow; light scattered blue into the shade (B1).
+6. **The air, second pass** (small). Halos round the lanterns in falling snow; the regions' layers
+   tuned so the ridges stand as flats (B2).
+7. **The figures** (large). B7.
+
+The land's own shape (ledges and outcrops at every scale where ours are smooth domes) is the
+world's, from the seed (`packages/world`): a change there is a pass of its own, after these.
+
+What isn't used: other games' files. Their assets are their makers' work under copyright, and here
+everything is generated (AGENTS.md). Screenshots and talks are references; nothing is copied from
+them.
 
 **C. Lock it in.**
 
