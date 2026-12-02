@@ -219,11 +219,14 @@ export async function loadSurfaces(renderer: THREE.WebGPURenderer, half = false)
         T = t.toVar(),
         gx = grad[0].mul(scale).toVar(),
         gy = grad[1].mul(scale).toVar();
+      // (the second layer is read only where it weighs: open powder, most of the snow, marches one)
       const height = (q: Node2) => {
-        const p = q.mul(scale);
-        const ha = texture(color, p).depth(int(A.index)).grad(gx, gy).w;
-        const hb = texture(color, p).depth(L).grad(gx, gy).w;
-        return mix(ha, hb, T);
+        const p = q.mul(scale).toVar();
+        const h = texture(color, p).depth(int(A.index)).grad(gx, gy).w.toVar();
+        If(T.greaterThan(EPS), () => {
+          h.assign(mix(h, texture(color, p).depth(L).grad(gx, gy).w, T));
+        });
+        return h;
       };
       const out = U.toVar(),
         lit = float(1).toVar();
@@ -255,6 +258,10 @@ export async function loadSurfaces(renderer: THREE.WebGPURenderer, half = false)
           Loop(SUNWARD, ({ i }) => {
             const f = float(i).add(1).div(SUNWARD).mul(float(1).sub(h0));
             over.assign(over.max(height(out.add(rise.mul(f))).sub(h0.add(f))));
+            // (past a quarter the shade is whole: the steps left can't change it)
+            If(over.greaterThanEqual(0.25), () => {
+              Break();
+            });
           });
           lit.assign(float(1).sub(smoothstep(0, 0.25, over).mul(0.8)));
         });
